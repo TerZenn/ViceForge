@@ -9,8 +9,14 @@ partial class Manager{
    var url=request.RequestUri!.AbsoluteUri;
    if(url=="https://github.com/demo/racer/releases/download/v1/multi.zip")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Found){Headers={Location=new Uri("https://release-assets.githubusercontent.com/test")}}); 
    if(url=="https://release-assets.githubusercontent.com/test")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new ByteArrayContent(bundle)});
+   const string registry="https://gitlab.com/api/v4/projects/42/packages/generic/demo/1/multi.zip";
+   if(url==registry+".bad")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(new string('0',64))});
+   if(url==registry)return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new ByteArrayContent(bundle)});
+   if(url==registry+".sha256")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(Convert.ToHexString(SHA256.HashData(bundle))+"  multi.zip")});
    if(url==Feed&&offline)throw new HttpRequestException("Simulated Portwatch outage");
    var data=url switch{
+    "https://gitlab.com/api/v4/projects/team%2Fdemo"=>"""{"id":42,"path_with_namespace":"team/demo"}""",
+    "https://gitlab.com/api/v4/projects/42/releases?per_page=1"=>"""[{"tag_name":"v1","assets":{"links":[{"url":"https://gitlab.com/api/v4/projects/42/packages/generic/demo/1/multi.zip"},{"url":"https://gitlab.com/api/v4/projects/42/packages/generic/demo/1/multi.zip.sha256"},{"url":"https://gitlab.com/api/v4/projects/43/packages/generic/demo/1/wrong.zip"},{"url":"https://gitlab.com/-/project/42/uploads/key/setup.exe"},{"url":"https://gitlab.com.evil/-/project/42/uploads/key/bad.dll"},{"url":"https://gitlab.com/team/demo/-/archive/v1/demo.zip"}]}}]""",
     Feed=>"""{"mods":[{"repo":"dev/sample","name":"Sample"}]}""",
     "https://api.github.com/repos/dev/sample/releases/latest"=>"""{"tag_name":"v2.0","assets":[]}""",
     _=>throw new Exception("Unexpected URL "+url)
@@ -130,6 +136,19 @@ partial class Manager{
    handler.bundle=File.ReadAllBytes(package);
    var asset=new Asset("multi.zip","https://github.com/demo/racer/releases/download/v1/multi.zip",handler.bundle.Length,"sha256:"+Digest(package));
    Assert(Allowed(asset,"demo/racer"),"ZIP offered as an installable asset");
+   const string labRepo="gitlab.com/team/demo";
+   window.catalog.Add(new Item{Repo=labRepo});
+   var labTask=window.Latest(labRepo);Pump(labTask);
+   var lab=(LabAsset)labTask.Result.assets.Single();
+   Assert(lab.name=="multi.zip"&&lab.Checksum!=null&&Allowed(lab,labRepo)&&!Allowed(lab,"gitlab.com/team/other"),"GitLab project, package, checksum and origin checks");
+   Pump(window.WithDownload(lab,(path,hash)=>{
+    Assert(hash==Digest(package)&&Unpack(path,fixture,folder).Count==7,"GitLab ZIP checksum, Defender and extraction");
+    return Task.CompletedTask;
+   }));
+   var rejected=false;
+   try{Pump(window.WithDownload(lab with {Checksum=new Uri(lab.Link.AbsoluteUri+".bad")},(_,_)=>Task.CompletedTask));}
+   catch(InvalidDataException ex){rejected=ex.Message.Contains("checksum mismatch");}
+   Assert(rejected,"invalid GitLab checksum blocked");
    string work="";
    foreach(bool fail in new[]{false,true}){
     try{

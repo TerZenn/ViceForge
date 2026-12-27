@@ -4,7 +4,7 @@ using System.IO.Compression;
 using System.Reflection.PortableExecutable;
 partial class Manager{
  const string Feed="https://portwatch-vi.xyz/data/mods.json";
- static HttpClient Http=new(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.All}){Timeout=TimeSpan.FromSeconds(25),MaxResponseContentBufferSize=32_000_000,DefaultRequestHeaders={{"User-Agent","ViceForge/1.0"}}};
+ static HttpClient Http=new(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.All}){Timeout=TimeSpan.FromSeconds(25),MaxResponseContentBufferSize=32_000_000,DefaultRequestHeaders={{"User-Agent","ViceForge/1.0.1"}}};
  static readonly Regex RepoId=new(@"\A[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}\z");
  static bool ValidRepo(string id)=>RepoId.IsMatch(id)&&!id.EndsWith("/.")&&!id.EndsWith("/..");
  static string? RepoValue(string raw,bool shorthand){
@@ -116,6 +116,7 @@ partial class Manager{
  record Asset(string name,string browser_download_url,long size,string? digest);
  record ReleaseData(string tag_name,string? body,Asset[] assets);
  static bool Allowed(Asset a,string repo){
+  if(a is LabAsset lab)return lab.Project==repo&&GitLab(repo)&&LabUrl(new Uri(lab.browser_download_url),repo,lab.Id)&&LabName(lab.name);
   return a.size is >0 and <=1073741824&&Regex.IsMatch(a.name,@"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(zip|dll|asi)$",RegexOptions.IgnoreCase)
    &&Uri.TryCreate(a.browser_download_url,UriKind.Absolute,out var uri)&&uri.AbsoluteUri.StartsWith("https://github.com/"+repo+"/releases/download/",StringComparison.OrdinalIgnoreCase)&&uri.Segments.Last()==a.name;
  }
@@ -161,6 +162,10 @@ partial class Manager{
  });
  bool Confirm(string text)=>MessageBox.Show(this,text,"ViceForge",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
  static async Task Download(Asset asset,string path){
+  if(asset is LabAsset lab){
+   await DownloadLab(lab,path);
+   return;
+  }
   var url=new Uri(asset.browser_download_url);
   for(int k=0;k<4;k++){
    using var timeout=new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -187,14 +192,14 @@ partial class Manager{
   if(!pe.PEHeaders.IsDll||pe.PEHeaders.CoffHeader.Machine!=Machine.Amd64)throw new Exception("Expected a Windows x64 plugin.");
  }
  async Task Deploy(string repo,Item? target){
-  if(!ValidRepo(repo))throw new Exception("Automatic installation is unavailable for this host. Use View release for GitLab metadata.");
+  if(!ValidRepo(repo)&&!GitLab(repo))throw new Exception("Automatic installation is unavailable for this host.");
   var p=Ready();if(cached||DateTime.UtcNow>=freshUntil)await Load();
   if(cached||!catalog.Any(i=>i.Repo.Equals(repo,StringComparison.OrdinalIgnoreCase)))throw new Exception("Download blocked. No current Portwatch listing for "+repo);
   var r=await Latest(repo);
   var notes=r.body??"";
   var family=p.Family=="Vodka"?"vodka|vise":p.Family;
   var assets=r.assets.Where(a=>Allowed(a,repo)).OrderByDescending(a=>Regex.IsMatch(a.name,family,RegexOptions.IgnoreCase)).ToArray();
-  if(assets.Length==0)throw new Exception("No supported ZIP, ASI or DLL release assets.");
+  if(assets.Length==0)throw new Exception(GitLab(repo)?"No project-hosted ZIP, ASI or DLL in this GitLab release. Source archives, EXE installers and external links are excluded.":"No supported ZIP, ASI or DLL release assets.");
   if(!p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f))))throw new Exception("No supported mod folder detected.");var chosen=Choose(p,repo,r.tag_name,notes,assets,target);
   if(chosen==null)return;
   var (asset,folder)=chosen.Value;
