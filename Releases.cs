@@ -1,0 +1,244 @@
+using System.Net;
+using System.Net.Http;
+using System.IO.Compression;
+using System.Reflection.PortableExecutable;
+partial class Manager{
+ const string Feed="https://portwatch-vi.xyz/data/mods.json";
+ static HttpClient Http=new(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.All}){Timeout=TimeSpan.FromSeconds(25),MaxResponseContentBufferSize=32_000_000,DefaultRequestHeaders={{"User-Agent","ViceForge/1.0"}}};
+ static readonly Regex RepoId=new(@"\A[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}\z");
+ static bool ValidRepo(string id)=>RepoId.IsMatch(id)&&!id.EndsWith("/.")&&!id.EndsWith("/..");
+ static string? RepoValue(string raw,bool shorthand){
+  string id=raw.Trim();
+  if(Uri.TryCreate(id,UriKind.Absolute,out var u)){
+   if(u.Scheme!="https"||u.Host!="github.com"||u.UserInfo!=""||!u.IsDefaultPort)return null;
+   var parts=u.AbsolutePath.Trim('/').Split('/');
+   if(parts.Length<2||(parts.Length>2&&parts[2]!="releases"))return null;
+   id=parts[0]+"/"+parts[1];
+  }else if(!shorthand)return null;
+  id=Regex.Replace(id,@"\.git$","",RegexOptions.IgnoreCase);
+  return ValidRepo(id)?id:null;
+ }
+ static List<Item> ParseFeed(string json){
+  using var doc=JsonDocument.Parse(json.TrimStart('\uFEFF'));
+  var found=new Dictionary<string,Item>(StringComparer.OrdinalIgnoreCase);
+  string Field(JsonElement obj,params string[] names){
+   if(obj.ValueKind==JsonValueKind.Object)foreach(var f in obj.EnumerateObject())
+    if(f.Value.ValueKind==JsonValueKind.String&&names.Contains(f.Name,StringComparer.OrdinalIgnoreCase))return f.Value.GetString()??"";
+   return "";
+  }
+  void Visit(JsonElement node,int depth,string? mapKey=null){
+   if(depth>7)return;
+   if(node.ValueKind==JsonValueKind.Array){foreach(var x in node.EnumerateArray())Visit(x,depth+1);return;}
+   if(node.ValueKind!=JsonValueKind.Object)return;
+   var host=Field(node,"host","forge","provider","platform");
+   var listingId=Field(node,"id","slug");
+   var title=Field(node,"name","title","displayName");
+   var url=Field(node,"repoUrl","repo_url","repositoryUrl","repository_url","url","link");
+   var project=Field(node,"repo","repository","github","fullName","full_name");
+   if(listingId!=""||title!=""){
+    if(project==""&&mapKey!=null&&ValidRepo(mapKey))project=mapKey;
+    if(listingId=="")listingId="entry-"+found.Count;
+    var item=Listing(node,listingId,title,host,url,project);
+    found.TryAdd("id:"+listingId,item);
+    return;
+   }
+   if(host!=""&&!host.Equals("github",StringComparison.OrdinalIgnoreCase))return;
+   string? repo=null;
+   foreach(var key in new[]{"github","github_repo","githubRepo","github_url","githubUrl","repo_url","repoUrl","repository_url","repositoryUrl","repository","repo","full_name","fullName","url","source","link"}){
+    var raw=Field(node,key);
+    if(raw=="")continue;
+    repo=RepoValue(raw,key is "github" or "githubRepo" or "github_repo" or "repo" or "repository" or "full_name" or "fullName");
+    if(repo!=null)break;
+   }
+   if(repo==null&&mapKey!=null&&depth<=3)repo=RepoValue(mapKey,true);
+   if(repo!=null){
+    var name=Field(node,"name","title","displayName");
+    found.TryAdd(repo,new Item{Art=CoverField(node),Hints=Targets(node),Repo=repo,Name=name.Length is >0 and <120?name:repo.Split('/')[1],Detail="github.com/"+repo,State="Portwatch"});
+    return;
+   }
+   foreach(var prop in node.EnumerateObject()){
+    if(Regex.IsMatch(prop.Name,@"^(releases?|assets?|dependencies|authors?|links|comments?|reports?|pending|rejected|unlisted|waiting|screenshots|images|testers|endorsements|builds|compatibility)$",RegexOptions.IgnoreCase))continue;
+    Visit(prop.Value,depth+1,prop.Name);
+   }
+  }
+  var root=doc.RootElement;
+  if(root.ValueKind==JsonValueKind.Object&&root.TryGetProperty("mods",out var mods))root=mods;
+  Visit(root,0);
+  if(found.Count==0)throw new InvalidDataException("Portwatch returned JSON without mod entries.");
+  return found.Values.OrderBy(i=>i.Name).ToList();
+ }
+ string Cache=Path.Combine(Path.GetDirectoryName(Settings)!,"portwatch.json");
+  bool cached;
+ DateTime freshUntil;
+ static bool MatchMod(Item mod,Item row){
+  string Clean(string input)=>Regex.Replace(input.ToLowerInvariant(),"[^a-z0-9]","");
+  var name=Clean(Path.GetFileNameWithoutExtension(mod.Name));
+  return name.Length>=3&&(name==Clean(row.Name)||name==Clean(row.Repo.Split('/').Last()));
+ }
+ void Suggestions(){
+  foreach(var mod in installed.Where(m=>!m.Core&&m.Repo=="")){
+   mod.Update=catalog.Any(row=>MatchMod(mod,row))?"Possible match • link":"Unlinked";mod.Status();
+  }
+  
+ }
+ async Task Load(){
+  Say("Fetching "+Feed);
+  try{
+   var json=await Http.GetStringAsync(Feed);
+   var rows=await Task.Run(()=>ParseFeed(json));
+   images.Clear();catalog=rows;cached=false;freshUntil=DateTime.UtcNow.AddHours(2);
+   try{
+    Directory.CreateDirectory(Path.GetDirectoryName(Cache)!);
+    await File.WriteAllTextAsync(Cache+".tmp",json);File.Move(Cache+".tmp",Cache,true);
+   }catch(Exception e){Say("Cache write failed • "+e.Message);}
+   Say($"Portwatch • {rows.Count} listings loaded.");
+  }catch(Exception ex){
+   cached=true;
+   Say("Portwatch feed failed • "+(ex is TaskCanceledException?"Timed out":ex.Message));
+   if(catalog.Count==0&&File.Exists(Cache))catalog=ParseFeed(await File.ReadAllTextAsync(Cache));
+   foreach(var row in catalog)row.State="Cached";
+   if(catalog.Count>0)Say("Offline catalog • "+File.GetLastWriteTime(Cache)+" • downloads require a live listing.");
+   else Say("No cached catalog yet. Previously linked mods can still check GitHub.");
+  }
+  Describe();Suggestions();if(online)View(true);else Display();
+ }
+ async void Catalog(object s,RoutedEventArgs e)=>await Run(Load);
+ async void Link(object s,RoutedEventArgs e)=>await Run(async()=>{
+  var it=Pick();if(it.Core)throw new Exception("Protected component.");
+  linking=it;View(true);if(cached||DateTime.UtcNow>=freshUntil)await Load();
+ });
+ async void Pair(object s,RoutedEventArgs e)=>await Run(async()=>{
+  var it=linking??throw new Exception("Choose an installed mod and click Link to Portwatch first.");
+  if(cached||DateTime.UtcNow>=freshUntil)throw new Exception("Refresh Portwatch before linking a new mod.");var repo=Pick().Repo;if(!ValidRepo(repo)&&!GitLab(repo))throw new Exception("This host supports display only.");
+  if(!Confirm($"Track {repo} for {it.Name}? Verify the creator and project name. This only changes tracking."))return;
+  cfg.Data[it.Key]=new(repo,it.Version,it.Hash);Save();linking=null;ReadLocal();View(false);await Check(it.Key);
+ });
+ record Asset(string name,string browser_download_url,long size,string? digest);
+ record ReleaseData(string tag_name,string? body,Asset[] assets);
+ static bool Allowed(Asset a,string repo){
+  return a.size is >0 and <=1073741824&&Regex.IsMatch(a.name,@"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(zip|dll|asi)$",RegexOptions.IgnoreCase)
+   &&Uri.TryCreate(a.browser_download_url,UriKind.Absolute,out var uri)&&uri.AbsoluteUri.StartsWith("https://github.com/"+repo+"/releases/download/",StringComparison.OrdinalIgnoreCase)&&uri.Segments.Last()==a.name;
+ }
+ async Task<ReleaseData> Latest(string repo){
+  if((!ValidRepo(repo)&&!GitLab(repo))||(!installed.Any(i=>i.Repo==repo)&&!catalog.Any(i=>i.Repo==repo)))throw new Exception("Unknown repository.");
+  if(GitLab(repo))return await GitLabLatest(repo);
+  using var response=await Http.GetAsync("https://api.github.com/repos/"+repo+"/releases/latest");
+  if(response.StatusCode==HttpStatusCode.NotFound)throw new Exception(repo+" • no public stable release found.");
+  if((int)response.StatusCode is 403 or 429)throw new Exception("GitHub refused the request or reached its rate limit. Retry later.");
+  response.EnsureSuccessStatusCode();var json=await response.Content.ReadAsStringAsync();
+  var r=JsonSerializer.Deserialize<ReleaseData>(json)!;
+  Say(repo+" • "+r.tag_name+" • "+string.Join(", ",r.assets.Select(a=>a.name)));
+  return r;
+ }
+ async void Release(object s,RoutedEventArgs e)=>await Run(async()=>{
+  var it=Pick();if(!ValidRepo(it.Repo)&&!GitLab(it.Repo)){Say("Listing only • "+it.Detail);return;}var r=await Latest(it.Repo);it.State=r.tag_name;Say((r.body??"No release notes.")[..Math.Min(1800,(r.body??"No release notes.").Length)]);
+ });
+ static string Compare(string a,string b){
+  if(a=="")return "Latest "+b;
+  a=a.TrimStart('v','V');b=b.TrimStart('v','V');
+  if(a==b)return "Current";
+  if(Version.TryParse(a,out var old)&&Version.TryParse(b,out var next))return next>old?"Update "+b:next==old?"Current":"Local newer";
+  return "Compare "+b;
+ }
+ async Task Check(string? key=null){
+  foreach(var i in installed.Where(x=>x.Repo!=""&&(key==null||x.Key==key))){
+   try{var r=await Latest(i.Repo);i.Update=Compare(i.Version,r.tag_name);
+    if(i.Hash!=""&&!i.Hash.Equals(await Task.Run(()=>Digest(i.PathName)),StringComparison.OrdinalIgnoreCase))i.Update="Modified • "+r.tag_name;
+   }catch(Exception ex){i.Update="Check failed";Say("Release check • "+i.Repo+" • "+ex.Message);}i.Status();
+  }
+ }
+ async void Updates(object s,RoutedEventArgs e)=>await Run(async()=>{
+  if(!installed.Any(x=>x.Repo!="")){if(cached||DateTime.UtcNow>=freshUntil)await Load();else Suggestions();Say("No linked mods yet. Choose an installed file → Link to Portwatch. Verify each suggested match.");return;}
+  await Check();if(catalog.Count>0)Suggestions();Say("Update check finished. Select an unlinked file and use Link to Portwatch to track it.");
+ });
+ async void Review(object s,RoutedEventArgs e)=>await Run(async()=>{
+  var target=Pick();if(target.Core||target.Repo=="")throw new Exception("Select a linked, unprotected mod.");
+  await Deploy(target.Repo,target);
+ });
+ async void Install(object s,RoutedEventArgs e)=>await Run(async()=>{
+  if(linking!=null)throw new Exception("Use Link selected to track this file, or click Portwatch to leave linking mode.");
+  await Deploy(Pick().Repo,null);
+ });
+ bool Confirm(string text)=>MessageBox.Show(this,text,"ViceForge",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+ static async Task Download(Asset asset,string path){
+  var url=new Uri(asset.browser_download_url);
+  for(int k=0;k<4;k++){
+   using var timeout=new CancellationTokenSource(TimeSpan.FromMinutes(5));
+   using var res=await Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
+   if((int)res.StatusCode is >=300 and <400&&res.Headers.Location!=null){
+    url=new Uri(url,res.Headers.Location);
+    if(url.Scheme!="https"||!url.IsDefaultPort||url.UserInfo!=""||url.Host is not ("release-assets.githubusercontent.com" or "objects.githubusercontent.com" or "github-releases.githubusercontent.com"))throw new Exception("Unapproved download redirect.");
+    continue;
+   }
+   res.EnsureSuccessStatusCode();
+   using(var file=File.Open(path,FileMode.CreateNew,FileAccess.Write)){
+    using var stream=await res.Content.ReadAsStreamAsync(timeout.Token);byte[] buf=new byte[81920];int n;
+    while((n=await stream.ReadAsync(buf,timeout.Token))>0){if(file.Length+n>asset.size)throw new Exception("Unexpected download size.");await file.WriteAsync(buf.AsMemory(0,n),timeout.Token);}
+    if(file.Length!=asset.size)throw new Exception("Incomplete download.");
+   }
+   if(asset.digest!=null&&!asset.digest.Equals("sha256:"+await Task.Run(()=>Digest(path)),StringComparison.OrdinalIgnoreCase))throw new Exception("Release checksum mismatch.");
+   return;
+  }
+  throw new Exception("Too many redirects.");
+ }
+ static void Validate(string file){
+  if(Protected(Path.GetFileName(file))||Regex.IsMatch(Path.GetFileName(file),@"^(con|aux|nul|prn|com\d|lpt\d)\.",RegexOptions.IgnoreCase))throw new Exception("Reserved component name.");
+  using var pe=new PEReader(File.OpenRead(file));
+  if(!pe.PEHeaders.IsDll||pe.PEHeaders.CoffHeader.Machine!=Machine.Amd64)throw new Exception("Expected a Windows x64 plugin.");
+ }
+ async Task Deploy(string repo,Item? target){
+  if(!ValidRepo(repo))throw new Exception("Automatic installation is unavailable for this host. Use View release for GitLab metadata.");
+  var p=Ready();if(cached||DateTime.UtcNow>=freshUntil)await Load();
+  if(cached||!catalog.Any(i=>i.Repo.Equals(repo,StringComparison.OrdinalIgnoreCase)))throw new Exception("Download blocked. No current Portwatch listing for "+repo);
+  var r=await Latest(repo);
+  var notes=r.body??"";
+  var family=p.Family=="Vodka"?"vodka|vise":p.Family;
+  var assets=r.assets.Where(a=>Allowed(a,repo)).OrderByDescending(a=>Regex.IsMatch(a.name,family,RegexOptions.IgnoreCase)).ToArray();
+  if(assets.Length==0)throw new Exception("No supported ZIP, ASI or DLL release assets.");
+  if(!p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f))))throw new Exception("No supported mod folder detected.");var chosen=Choose(p,repo,r.tag_name,notes,assets,target);
+  if(chosen==null)return;
+  var (asset,folder)=chosen.Value;
+  await WithDownload(asset,async (path,hash)=>await InstallParts(path,hash,p,folder,repo,r.tag_name,target));
+ }
+ async Task WithDownload(Asset asset,Func<string,string,Task> process){
+  var dir=Directory.CreateTempSubdirectory("ViceForgeScan-");
+  try{
+   if(SafeRelative(asset.name)!=Path.GetFileName(asset.name)||Regex.IsMatch(asset.name,@"^(con|aux|nul|prn|com\d|lpt\d)\.",RegexOptions.IgnoreCase))throw new Exception("Invalid asset name.");var path=Path.Combine(dir.FullName,asset.name);
+   Say("Downloading to temporary storage • "+asset.name);
+   await Download(asset,path);Say("Scanning with Microsoft Defender…");
+   var hash=await Scan(path);Say(asset.name+" • No threats found • "+hash);
+   if(!Binary(path)&&vtKey!="")Say(asset.name+" • "+await Reputation(hash));
+   await process(path,hash);
+  }finally{
+   for(int attempt=0;attempt<4;attempt++){
+    try{if(dir.Exists)dir.Delete(true);break;}
+    catch(Exception ex){if(attempt==3)Say("Temporary cleanup failed • "+dir.FullName+" • "+ex.Message);else await Task.Delay(300);}
+   }
+  }
+ }
+ (Asset,string)? Choose(Profile p,string repo,string tag,string notes,Asset[] assets,Item? target){
+  var win=new Window{Owner=this,Title="Review release",Width=680,Height=605,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,FontSize=14};
+  var panel=new StackPanel{Margin=new Thickness(22)};win.Content=panel;
+  panel.Children.Add(new TextBlock{Text=p.Label+"   /   "+repo+"   /   "+tag,FontSize=17,TextWrapping=TextWrapping.Wrap});
+  var files=new ComboBox{ItemsSource=assets,DisplayMemberPath="name",SelectedIndex=0,Margin=new Thickness(0,12,0,8),Padding=new Thickness(8)};
+  var folders=new ComboBox{ItemsSource=target!=null?new[]{Path.GetDirectoryName(target.Key)!}:p.Folders.Select(f=>Path.Combine(p.Dir,f)).Where(Directory.Exists).ToArray(),SelectedIndex=0,Padding=new Thickness(8)};
+  panel.Children.Add(files);panel.Children.Add(folders);
+  var info=new TextBox{Height=195,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=notes,Margin=new Thickness(0,10,0,10)};
+  panel.Children.Add(info);
+  var hint=new TextBlock{TextWrapping=TextWrapping.Wrap};panel.Children.Add(hint);
+  var ack=new CheckBox{Content="I understand the compatibility risk and checked the folder and dependencies.",Foreground=Foreground,Margin=new Thickness(0,12,0,12)};
+  panel.Children.Add(ack);var go=new Button{Content="Download and scan"};panel.Children.Add(go);
+  void Update(){
+   ack.IsChecked=false;
+   var family=p.Family=="Vodka"?"Vodka|vise":p.Family;
+   var name=((Asset)files.SelectedItem).name;
+   var conflict=Regex.IsMatch(name,"vodka|vise|victory|larp|scarlett|americas|pengvin",RegexOptions.IgnoreCase)&&!Regex.IsMatch(name,family,RegexOptions.IgnoreCase);
+   hint.Text=conflict?$"Warning • This file targets another launcher and may not work on {p.Family}.":WarningFor(p.Family,name+" "+notes);
+   hint.Foreground=System.Windows.Media.Brushes.Wheat;
+   go.IsEnabled=folders.SelectedItem!=null;
+  }
+  files.SelectionChanged+=(_,_)=>Update();folders.SelectionChanged+=(_,_)=>Update();Update();
+  go.Click+=(_,_)=>{if(ack.IsChecked==true)win.DialogResult=true;else hint.Text="Confirm compatibility above before downloading.";};
+  return win.ShowDialog()==true?((Asset)files.SelectedItem,(string)folders.SelectedItem):null;
+ }
+}

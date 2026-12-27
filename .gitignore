@@ -1,0 +1,17 @@
+/bin/
+/obj/
+/DesktopApp/
+/Portable/
+/G6Tests-*/
+/preview.png
+*.zip
+*.user
+*.suo
+.vs/
+.env
+.env.*
+*.pfx
+*.pem
+*.key
+profiles.json
+portwatch.json

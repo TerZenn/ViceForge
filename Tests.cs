@@ -1,0 +1,196 @@
+using System.Net.Http;
+using System.Windows.Media.Imaging;
+using System.IO.Compression;
+partial class Manager{
+ sealed class TestServer:HttpMessageHandler{
+  public bool offline;
+  public byte[] bundle=[];
+  protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct){
+   var url=request.RequestUri!.AbsoluteUri;
+   if(url=="https://github.com/demo/racer/releases/download/v1/multi.zip")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Found){Headers={Location=new Uri("https://release-assets.githubusercontent.com/test")}}); 
+   if(url=="https://release-assets.githubusercontent.com/test")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new ByteArrayContent(bundle)});
+   if(url==Feed&&offline)throw new HttpRequestException("Simulated Portwatch outage");
+   var data=url switch{
+    Feed=>"""{"mods":[{"repo":"dev/sample","name":"Sample"}]}""",
+    "https://api.github.com/repos/dev/sample/releases/latest"=>"""{"tag_name":"v2.0","assets":[]}""",
+    _=>throw new Exception("Unexpected URL "+url)
+   };
+   return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(data)});
+  }
+ }
+ static void Pump(Task t){
+  while(!t.IsCompleted){System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.Background);Thread.Sleep(5);}
+  t.GetAwaiter().GetResult();
+ }
+ static int Test(){
+  var dir=Directory.CreateDirectory(Path.GetFullPath("G6Tests-"+Guid.NewGuid()));
+  try{
+   void Assert(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
+   new Application(); SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+   var window=new Manager{promptVT=false};
+   var feedFile=window.Cache;
+   if(File.Exists(feedFile)){var rows=ParseFeed(File.ReadAllText(feedFile));using var rawFeed=JsonDocument.Parse(File.ReadAllText(feedFile));var ids=rawFeed.RootElement.GetProperty("mods").EnumerateArray().Select(m=>m.GetProperty("id").ToString()).ToHashSet();Assert(rows.Count==ids.Count&&ids.SetEquals(rows.Select(r=>r.ListingId)),"every live Portwatch ID present");var sprint=rows.Single(i=>i.Name=="Sprint Indoors & Hotel Fast Travel");Assert(GitLab(sprint.Repo)&&MatchMod(new Item{Name="SprintIndoorsHotelFastTravel.asi"},sprint)&&Matches(sprint,"https://portwatch-vi.xyz/mods/#sprint-indoors-hotel-fast-travel"),"Sprint GitLab identity, local match and URL filter");Console.WriteLine($"Actual feed {rows.Count} items, {rows.Count(i=>i.Art!="")} images, {rows.Count(i=>ArtUri(i.Art,i.Repo)!=null)} supported");}
+   var testRoot=Environment.GetEnvironmentVariable("VICEFORGE_TEST_ROOT")??"";
+   var profiles=Profile.Find(testRoot).ToArray();
+   if(profiles.Length>0){
+    window.cfg=new Config{Root=testRoot};window.Reload();
+    foreach(var profile in profiles){
+     window.Profiles.SelectedItem=profile;
+     Console.WriteLine(profile.Label+" "+window.installed.Count);
+    }
+    window.Profiles.SelectedItem=profiles.FirstOrDefault(p=>p.Family=="Vodka")??profiles.First();
+    Pump(window.GetArt(window.installed.First()));foreach(var i in window.installed.Where(i=>i.LocalArt!=""))Pump(window.GetArt(i));window.Hero(window.Rows.SelectedItem as Item);window.ShowActivated=false;window.ShowInTaskbar=false;window.Left=-5000;window.WindowStartupLocation=WindowStartupLocation.Manual;window.Show();window.Measure(new Size(1210,865));window.Arrange(new Rect(0,0,1210,865));window.UpdateLayout();
+    window.Rows.ScrollIntoView(window.Rows.SelectedItem);window.UpdateLayout();System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);Assert(window.HeroImage.Source!=null&&((Item)window.Rows.SelectedItem).Picture!=null,"local cover and thumbnail");
+    var bmp=new RenderTargetBitmap(1210,865,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+    bmp.Render(window);
+    var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));using var img=File.Create("preview.png");png.Save(img);
+   }
+   profiles=[new Profile("Vodka",dir.FullName,"Vodka","vodka.exe"),new Profile("Scarlett",dir.FullName,"Scarlett","scarlett.exe")];
+   window.Profiles.ItemsSource=profiles;
+   window.Profiles.SelectedItem=profiles[0];
+   window.catalog=ParseFeed("""{"mods":[{"repo":"dev/mod-A","launchers":["Scarlett"],"cover":"/data/a.jpg"},{"repo":"dev/mod-B","launchers":["Vodka"]}]}""");
+   window.View(true);
+   Assert(window.Rows.Items.Count==2&&window.catalog[0].Warning.Contains("May not work on Vodka"),"other launcher visible with warning");
+   Assert(ArtUri(window.catalog[0].Art,"dev/mod-A")?.Host=="portwatch-vi.xyz"&&ArtUri("https://example.com/test","dev/mod-A")==null,"cover origin restrictions");
+   window.Profiles.SelectedItem=profiles.First(p=>p.Family=="Scarlett");
+   Assert(window.online&&window.Rows.Items.Count==2&&window.catalog[1].Warning.Contains("May not work on Scarlett"),"switch profiles in catalog");
+   window.View(false);
+   var folder=Directory.CreateDirectory(Path.Combine(dir.FullName,"demo","mods")).FullName;
+   File.WriteAllText(Path.Combine(dir.FullName,"demo","vodka.exe"),"fixture");
+   var mod=Path.Combine(folder,"Sample.asi");File.WriteAllText(mod,"test plugin");
+   Assert(SearchDrives([dir.FullName],default,new Progress<string>()).Count==1,"folder search");
+   window.cfg=new Config{Root=dir.FullName};window.Reload();
+   Assert(window.installed.Single().Enabled,"fixture detected");
+   Console.WriteLine(window.installed.Single().PathName+" to "+window.installed.Single().Key);var b=new Button{DataContext=window.installed.Single()};
+   window.Toggle(b,new());
+   Console.WriteLine(window.Log.Text);Assert(File.Exists(mod+".disabled")&&!File.Exists(mod),"disable");
+   b.DataContext=window.installed.Single();
+   window.Toggle(b,new());
+   while(window.busy){System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.Background);Thread.Sleep(10);}
+   Console.WriteLine(window.Log.Text.Split('\n').LastOrDefault(x=>x!=""));
+   Assert(window.Rows.SelectedItem==window.installed.Single(),"selection after toggle");
+   Assert(File.Exists(mod)&&File.ReadAllText(mod)=="test plugin","Defender and enable");
+   var future=ParseFeed("""{"mods":[{"id":"first","name":"Future","forge":"future","repo":"a/b","repoUrl":"https://future.example/a/b"},{"id":"second","name":"No URL"},{"id":"third","repo":"a/b"},{"id":"fourth","repo":"a/b"}]}""");
+   Assert(future.Count==4&&future.Where(x=>x.ListingId=="first"||x.ListingId=="second").All(x=>!ValidRepo(x.Repo)),"new hosts, absent links and shared repos");
+   var feed=ParseFeed("""{"mods":[{"name":"Plugin","repo":"author/test"},{"github_url":"https://github.com/author/test/releases"},{"repository":"https://github.com.evil/owner/repo"},{"repo":"https://codeberg.org/test/mod"},{"repo":"other/fork","host":"gitlab"},{"url":"https://github.com/new/mod.git"}],"pending":[{"repo":"bad/test"}]}""");
+   Assert(feed.Count==3&&feed.Any(x=>x.Repo=="author/test")&&feed.Any(x=>x.Repo=="new/mod"),"feed URL validation and deduplication");
+   Assert(ParseFeed("""[{"repo":"https://github.com/owner/test"}]""").Single().Repo=="owner/test","top-level array");
+   Assert(ParseFeed("""{"mods":{"user/project":{"name":"Title"}}}""").Single().Repo=="user/project","repository map");
+   try{ParseFeed("""{"mods":[]}""");throw new Exception("Empty feed accepted");}catch(InvalidDataException){}
+   Assert(Compare("v1.0","1.2")=="Update 1.2","versions");
+   var sha=new string('A',64);
+   Assert(ReportSite(Report(sha)) && !ReportSite("https://www.virustotal.com.fake.test/gui/file/a") && !ReportSite("http://www.virustotal.com/gui/file/a") && !ReportSite("file:///gui/file/a"),"report navigation boundary");
+   Assert(Report(sha).Contains(sha.ToLowerInvariant()),"manual VirusTotal hash URL");
+   var clean="""{"data":{"id":"HASH","attributes":{"last_analysis_date":1700000000,"last_analysis_stats":{"malicious":0,"suspicious":0,"undetected":72,"harmless":0}}}}""".Replace("HASH",sha);
+   Assert(Verdict(clean,sha).Contains("0/72"),"VT engine summary");
+   foreach(var report in new[]{clean.Replace("malicious\":0","malicious\":1"),clean.Replace("suspicious\":0","suspicious\":1"),clean.Replace(sha,"different"),clean.Replace("72","0")}){
+    try{Verdict(report,sha);throw new Exception("Invalid VT report accepted");}catch(InvalidDataException){}
+   }
+   Console.WriteLine("PASS flagged, mismatched and empty VT results blocked");
+   var handler=new TestServer();Http=new HttpClient(handler);
+   window.Cache=Path.Combine(dir.FullName,"cache.json");
+   Pump(window.Load());
+   var plugin=window.installed.Single();
+   Assert(plugin.Update.Contains("Possible match")&&plugin.Repo=="","candidate shown without automatic trust");
+   handler.offline=true;window.catalog.Clear();Pump(window.Load());
+   Assert(window.cached&&window.catalog.Single().Repo=="dev/sample","cached catalog on outage");
+   plugin.Repo="dev/sample";plugin.Version="1.0";window.catalog.Clear();
+   Pump(window.Check());Assert(plugin.Update=="Update 2.0","linked update metadata during Portwatch outage");
+   try{Pump(window.Deploy(plugin.Repo,plugin));throw new Exception("Offline install allowed");}catch(Exception ex)when(ex.Message.Contains("Download blocked")){Console.WriteLine("PASS stale downloads blocked");}
+   var zip=Path.Combine(dir.FullName,"test.zip");using(var z=ZipFile.Open(zip,ZipArchiveMode.Create))z.CreateEntry("../bad.dll");
+   try{Unpack(zip,window.profile!,folder);throw new Exception("bad archive accepted");}catch(InvalidDataException){}
+   Console.WriteLine("PASS traversal blocked");
+   var fixture=window.profile!;var ini=Path.ChangeExtension(mod,"ini");File.WriteAllText(ini,"settings");
+   MoveToTrash(fixture,plugin,VerifyPlugin(fixture,plugin));window.RefreshFiles();
+   Assert(!File.Exists(mod)&&window.installed.Count==0&&File.Exists(ini),"delete active plugin only");
+   var removed=Deleted(fixture).Single();
+   File.WriteAllText(mod,"replacement");
+   try{ChangeDeleted(fixture,removed,false);throw new Exception("Overwrite allowed");}catch(IOException){}
+   Assert(File.ReadAllText(mod)=="replacement","restore collision refused");File.Delete(mod);
+   ChangeDeleted(fixture,removed,false);window.RefreshFiles();
+   var disabled=window.installed.Single();Assert(!disabled.Enabled&&File.ReadAllText(disabled.PathName)=="test plugin","restore disabled");
+   MoveToTrash(fixture,disabled,VerifyPlugin(fixture,disabled));ChangeDeleted(fixture,Deleted(fixture).Single(),true);
+   Assert(Deleted(fixture).Count==0&&File.Exists(ini),"purge disabled plugin only");
+   var core=Path.Combine(folder,"ViceHook.dll");File.WriteAllText(core,"core");window.RefreshFiles();
+   try{VerifyPlugin(fixture,window.installed.Single());throw new Exception("Protected component accepted");}catch(IOException){}
+   Assert(File.Exists(core),"protected plugin retained");
+   var package=Path.Combine(dir.FullName,"multipart.zip");
+   using(var archive=ZipFile.Open(package,ZipArchiveMode.Create)){
+    void Add(string name,string content){using var writer=new StreamWriter(archive.CreateEntry("Demo-v1/"+name).Open());writer.Write(content);}
+    var dll=Path.Combine(Environment.SystemDirectory,"version.dll");
+    archive.CreateEntryFromFile(dll,"Demo-v1/mods/Racer.asi");
+    archive.CreateEntryFromFile(dll,"Demo-v1/plugins/Extra.dll");
+    Add("mods/Racer.ini","defaults");
+    Add("mods/Racer/ui/theme.json","theme");
+    Add("mods/Racer/shared.png","shared contents");
+    Add("mods/Racer/existing.ini","replace?");
+    Add("mods/common/settings.ini","shared");
+    Add("README.md","docs");
+   }
+   handler.bundle=File.ReadAllBytes(package);
+   var asset=new Asset("multi.zip","https://github.com/demo/racer/releases/download/v1/multi.zip",handler.bundle.Length,"sha256:"+Digest(package));
+   Assert(Allowed(asset,"demo/racer"),"ZIP offered as an installable asset");
+   string work="";
+   foreach(bool fail in new[]{false,true}){
+    try{
+     Pump(window.WithDownload(asset,(path,hash)=>{
+      work=Path.GetDirectoryName(path)!;
+      Assert(Unpack(path,fixture,folder).Count==7,"redirected ZIP download and Defender scan");
+      if(fail)throw new IOException("test failure");
+      return Task.CompletedTask;
+     }));
+    }catch(IOException ex)when(ex.Message=="test failure"){}
+    Assert(!Directory.Exists(work),"temporary files removed after "+(fail?"failure":"success"));
+   }
+   var original=Path.Combine(folder,"Racer","existing.ini");Directory.CreateDirectory(Path.GetDirectoryName(original)!);File.WriteAllText(original,"keep mine");
+   var shared=Path.Combine(folder,"Racer","shared.png");
+   var stage=Path.Combine(dir.FullName,"extracted");
+   Pump(Scan(package));
+   var parts=Unpack(package,fixture,folder);
+   Assert(parts.Count==7&&parts.Count(x=>x.Plugin)==2,"multi-binary ZIP with wrapper, mods and plugins");
+   foreach(var part in parts){var scan=Scan(part.Source);Pump(scan);part.Hash=scan.Result;if(part.Plugin)Validate(part.Source);}
+   window.Plan(parts,"demo/racer",null);
+   try{window.Commit(parts,"demo/racer","1",()=>throw new IOException("injected save failure"));throw new Exception("failure missed");}catch(IOException){}
+   Assert(!File.Exists(shared)&&!File.Exists(Path.Combine(folder,"Racer.asi.disabled"))&&File.ReadAllText(original)=="keep mine","rollback and preserve pre-existing config");
+   window.Commit(parts,"demo/racer","1",()=>{});window.ReadLocal();
+   var racer=window.installed.Single(x=>x.Name=="Racer.asi");
+   Assert(!racer.Enabled&&window.installed.Any(x=>x.Name=="Extra.dll"&&!x.Enabled)&&File.ReadAllText(original)=="keep mine","two plugin locations and settings preservation");
+   var second=new Part(parts.Single(x=>x.Key==shared).Source,shared,false){Hash=Digest(shared)};
+   var secondPlugin=new Part(racer.PathName,Path.Combine(folder,"Second.asi"),true){Hash=Digest(racer.PathName)};
+   window.Plan([second,secondPlugin],"demo/second",null);window.Commit([second,secondPlugin],"demo/second","1",()=>{});
+   var own=window.Exclusive(fixture,racer);
+   Assert(own.Count==2&&!own.Contains(original)&&!own.Contains(shared),"exclude cross-package shared and pre-existing files");
+   var settings=Path.Combine(folder,"Racer.ini");File.WriteAllText(settings,"edited");
+   window.TrashGroup(fixture,racer,VerifyPlugin(fixture,racer),own,()=>{});
+   var trash=Deleted(fixture).Single();
+   Assert(!File.Exists(settings)&&!Directory.Exists(Path.Combine(folder,"Racer","ui"))&&File.Exists(shared)&&File.Exists(original),"only private files and empty owned directories removed");
+   File.WriteAllText(settings,"new");
+   try{window.RecoverGroup(fixture,trash,false,()=>{});throw new Exception("conflict missed");}catch(IOException){}
+   Assert(File.ReadAllText(settings)=="new"&&!File.Exists(racer.PathName),"restore refuses replacement");
+   File.Delete(settings);window.RecoverGroup(fixture,trash,false,()=>{});
+   Assert(File.ReadAllText(settings)=="edited"&&File.Exists(racer.PathName)&&File.Exists(shared),"restore config and disabled plugin");
+   return 0;
+  }catch(Exception ex){Console.WriteLine(ex);return 1;}
+  finally{dir.Delete(true);}
+ }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
