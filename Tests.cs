@@ -34,6 +34,7 @@ partial class Manager{
    void Assert(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
    new Application(); SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
    var window=new Manager{promptVT=false};
+   Assert(window.VersionLabel.Text=="v"+typeof(Manager).Assembly.GetName().Version!.ToString(3),"header shows running version");
    var feedFile=window.Cache;
    if(File.Exists(feedFile)){var rows=ParseFeed(File.ReadAllText(feedFile));using var rawFeed=JsonDocument.Parse(File.ReadAllText(feedFile));var ids=rawFeed.RootElement.GetProperty("mods").EnumerateArray().Select(m=>m.GetProperty("id").ToString()).ToHashSet();Assert(rows.Count==ids.Count&&ids.SetEquals(rows.Select(r=>r.ListingId)),"every live Portwatch ID present");var sprint=rows.Single(i=>i.Name=="Sprint Indoors & Hotel Fast Travel");Assert(GitLab(sprint.Repo)&&MatchMod(new Item{Name="SprintIndoorsHotelFastTravel.asi"},sprint)&&Matches(sprint,"https://portwatch-vi.xyz/mods/#sprint-indoors-hotel-fast-travel"),"Sprint GitLab identity, local match and URL filter");Console.WriteLine($"Actual feed {rows.Count} items, {rows.Count(i=>i.Art!="")} images, {rows.Count(i=>ArtUri(i.Art,i.Repo)!=null)} supported");}
    var testRoot=Environment.GetEnvironmentVariable("VICEFORGE_TEST_ROOT")??"";

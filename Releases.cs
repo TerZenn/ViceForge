@@ -4,7 +4,7 @@ using System.IO.Compression;
 using System.Reflection.PortableExecutable;
 partial class Manager{
  const string Feed="https://portwatch-vi.xyz/data/mods.json";
- static HttpClient Http=new(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.All}){Timeout=TimeSpan.FromSeconds(25),MaxResponseContentBufferSize=32_000_000,DefaultRequestHeaders={{"User-Agent","ViceForge/1.0.1"}}};
+ static HttpClient Http=new(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.All}){Timeout=TimeSpan.FromSeconds(25),MaxResponseContentBufferSize=32_000_000,DefaultRequestHeaders={{"User-Agent","ViceForge/"+AppVersion}}};
  static readonly Regex RepoId=new(@"\A[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}\z");
  static bool ValidRepo(string id)=>RepoId.IsMatch(id)&&!id.EndsWith("/.")&&!id.EndsWith("/..");
  static string? RepoValue(string raw,bool shorthand){

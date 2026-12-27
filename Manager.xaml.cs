@@ -63,8 +63,11 @@ partial class Manager:Window{
   SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(application.Dispatcher));
   return application.Run(new Manager());
  }
+ static string AppVersion=>typeof(Manager).Assembly.GetName().Version!.ToString(3);
  public Manager(){
-  InitializeComponent();try{if(File.Exists(Cache)&&new FileInfo(Cache).Length<32000000){catalog=ParseFeed(File.ReadAllText(Cache));cached=true;foreach(var row in catalog)row.State="Cached";}}catch{}Loaded+=(_,_)=>{if(cfg.Root=="")Folder(this,new());};
+  InitializeComponent();
+  VersionLabel.Text="v"+AppVersion;
+  try{if(File.Exists(Cache)&&new FileInfo(Cache).Length<32000000){catalog=ParseFeed(File.ReadAllText(Cache));cached=true;foreach(var row in catalog)row.State="Cached";}}catch{}Loaded+=(_,_)=>{if(cfg.Root=="")Folder(this,new());};
   SourceInitialized+=(_,_)=>{int dark=1;DwmSetWindowAttribute(new WindowInteropHelper(this).Handle,20,ref dark,4);};
   Closing+=(_,e)=>{if(busy){cancel?.Cancel();e.Cancel=true;Say("Wait for the current operation to finish.");}};
   try{if(File.Exists(Settings))cfg=JsonSerializer.Deserialize<Config>(File.ReadAllText(Settings))??new();Reload();Say("Select the launcher you use. Scans cannot guarantee safety. Close the game before changes.");}

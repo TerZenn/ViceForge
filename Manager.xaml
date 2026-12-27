@@ -54,10 +54,11 @@
   </Button>
  </StackPanel>
  <Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Click="Folder" Content="Game folder…"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Name="Detect" Click="Discover" Content="Find launchers"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Name="VtButton" Content="VirusTotal" Click="VirusTotal" ToolTip="Select a file for a manual hash report or configure automatic checks"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Click="Refresh" Content="Refresh"/>
- <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+ <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
   <Image Source="ViceForge.png" Height="50" Width="50" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,9,0"/>
   <TextBlock FontFamily="Segoe UI" VerticalAlignment="Center" FontStyle="Italic" FontSize="29" FontWeight="Black" Padding="0,0,6,2"><Run Foreground="#FF69AF">Vice</Run><Run Foreground="#52F1E4">Forge</Run></TextBlock>
- </StackPanel>
+  <TextBlock x:Name="VersionLabel" Foreground="#ACC4DD" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,8,6,0"/>
+ </StackPanel></Viewbox>
 </DockPanel><Border Height="2" Margin="0,0,0,8" VerticalAlignment="Bottom" IsHitTestVisible="False"><Border.Background><LinearGradientBrush EndPoint="1,0"><GradientStop Color="#FF529E"/><GradientStop Color="#A16BE9" Offset=".34"/><GradientStop Color="#386AA1" Offset=".65"/><GradientStop Color="#38DACE" Offset="1"/></LinearGradientBrush></Border.Background></Border>
 <Grid Grid.Row="1" Name="Body"><Grid.ColumnDefinitions><ColumnDefinition Width="225"/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
 <DockPanel><TextBlock DockPanel.Dock="Top" Foreground="#61E5DE" Margin="0,0,0,13" Text="LAUNCHER PROFILES" FontWeight="SemiBold" FontSize="12"/><TextBlock DockPanel.Dock="Bottom" Name="RootLabel" TextWrapping="Wrap" Foreground="#95A9BD" Margin="0,12,0,0"/><ListBox Name="Profiles" SelectionChanged="SelectProfile"><ListBox.ItemTemplate><DataTemplate><StackPanel ToolTip="{Binding Dir}"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Dir}" FontSize="11" Foreground="#94ABC3" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox></DockPanel>
