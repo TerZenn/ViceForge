@@ -1,0 +1,5 @@
+See what changed
+ViceForge now opens these notes the first time you run each version. Once you close them, they stay out of the way on later launches.
+
+Reopen notes anytime
+Select the version number beside ViceForge in the top-left corner. The notes travel with the app and work offline, even without a GitHub account.

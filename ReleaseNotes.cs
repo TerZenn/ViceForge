@@ -1,0 +1,50 @@
+using System.Windows.Media;
+using System.Windows.Shell;
+
+partial class Manager {
+ static string NotesFolder=>Path.Combine(Path.GetDirectoryName(Settings)!,"ReleaseNotes");
+ static string NotesText(){
+  using var stream=typeof(Manager).Assembly.GetManifestResourceStream("ViceForge.Notes.txt")
+   ??throw new InvalidDataException("Release notes are missing.");
+  using var reader=new StreamReader(stream);
+  return reader.ReadToEnd().Trim();
+ }
+ static bool ShowOnce(string folder,string version,Action show){
+  var marker=Path.Combine(folder,version+".seen");
+  if(File.Exists(marker))return false;
+  show();
+  Directory.CreateDirectory(folder);
+  File.WriteAllText(marker,"");
+  return true;
+ }
+ void FirstLaunch(object? sender,EventArgs args){
+  ContentRendered-=FirstLaunch;
+  try{ShowOnce(NotesFolder,AppVersion,ShowNotes);}
+  catch(Exception ex){Say("Release notes / "+ex.Message);}
+  if(IsVisible&&cfg.Root=="")Folder(this,new());
+ }
+ void OpenNotes(object sender,RoutedEventArgs e)=>ShowNotes();
+ void ShowNotes(){
+  var dialog=new Window{
+   Owner=this,Title="ViceForge "+AppVersion+" — Release notes",ShowInTaskbar=false,
+   WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=536,SizeToContent=SizeToContent.Height,
+   Background=Background,Foreground=Foreground,ResizeMode=ResizeMode.NoResize,FontFamily=FontFamily
+  };
+  WindowChrome.SetWindowChrome(dialog,new WindowChrome{CaptionHeight=78,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(0),CornerRadius=new CornerRadius(0),UseAeroCaptionButtons=false});
+  var panel=new StackPanel{Margin=new Thickness(28,24,28,22)};
+  dialog.Content=new Border{BorderBrush=Brushes.SlateGray,BorderThickness=new Thickness(1),Child=panel};
+  panel.Children.Add(new TextBlock{Text="VICEFORGE    /    v"+AppVersion,Foreground=Brushes.Turquoise,FontWeight=FontWeights.Bold,FontSize=13});
+  panel.Children.Add(new TextBlock{Text="What’s new",FontWeight=FontWeights.Bold,FontSize=29,Margin=new Thickness(0,4,0,4)});
+  var body=new StackPanel();
+  panel.Children.Add(new ScrollViewer{Content=body,MaxHeight=Math.Min(350,SystemParameters.WorkArea.Height*0.5),VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+  foreach(var entry in Regex.Split(NotesText(),@"\r?\n\s*\r?\n")){
+   var lines=entry.Split('\n',2);
+   body.Children.Add(new TextBlock{Text=lines[0].Trim(),FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=Brushes.HotPink,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,16,0,5)});
+   if(lines.Length>1)body.Children.Add(new TextBlock{Text=lines[1],TextWrapping=TextWrapping.Wrap,FontSize=14,LineHeight=21});
+  }
+  var done=new Button{Content="Got it",IsDefault=true,IsCancel=true,HorizontalAlignment=HorizontalAlignment.Right,Style=(Style)FindResource(typeof(Button)),Margin=new Thickness(0,22,0,0),Padding=new Thickness(25,10,25,10)};
+  done.Click+=(_,_)=>dialog.Close();
+  panel.Children.Add(done);
+  dialog.ShowDialog();
+ }
+}

@@ -2,5 +2,5 @@ $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $feed=@()
 if(Test-Path obj/feed){$feed=@('--source','obj/feed')}
-dotnet publish ViceForge.csproj -c Release -r win-x64 --self-contained true -p:RuntimeFrameworkVersion=10.0.14 -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:EnableSingleFileAnalyzer=false -p:UseSharedCompilation=false -p:DebugType=None "-p:RestorePackagesPath=$PSScriptRoot\obj\packages" -o Portable/1.0.2 @feed
+dotnet publish ViceForge.csproj -c Release -r win-x64 --self-contained true -p:RuntimeFrameworkVersion=10.0.14 -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:EnableSingleFileAnalyzer=false -p:UseSharedCompilation=false -p:DebugType=None "-p:RestorePackagesPath=$PSScriptRoot\obj\packages" -o Portable/1.0.3 @feed
 if($LASTEXITCODE){throw 'Publish failed'}
