@@ -7,3 +7,11 @@ After completing and testing requested ViceForge changes, commit and push the re
 For each future ViceForge update prepared for distribution, calculate the SHA-256 of the final portable ViceForge.exe after any signing. Look up that hash on VirusTotal and submit the exact executable for analysis or reanalysis. Standard submissions may share the binary with security partners. Keep internal test builds, source, user data, keys and mods out of submissions.
 
 Verify the completed report matches the release hash. Include the VirusTotal report link, SHA-256 and dated detection count in GitHub release notes. Investigate and report detections before distribution. If submission or verification is blocked, state that the scan is unverified. Never imply a clean scan guarantees safety. Repeat the check if the executable changes.
+
+## Automatic GitHub releases
+
+The owner authorizes publishing each completed ViceForge application update to the private TerZenn/ViceForge repository without a separate request or confirmation. Skip documentation-only edits and intermediate test builds. Respect any explicit request to hold a release.
+
+Choose the next unused version (patch by default), update the version and build paths, run the regression suite, and build the final portable Windows x64 executable. Complete the source sync and VirusTotal checks above. Pause publication and report any failed checks, unresolved detections or missing verification.
+
+Publish a stable GitHub release marked Latest with tag v<version> at the verified source commit. Attach the exact scanned ViceForge.exe as a release asset. Include user-facing changes since the previous release, upgrade instructions, the VirusTotal report link, dated detection count and SHA-256 in the notes. Preserve previous releases and repository visibility. Verify the published tag, commit, download link and asset digest against the scanned file. Return the release, download and report links and disclose any blockers.
