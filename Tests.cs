@@ -165,13 +165,70 @@ partial class Manager{
    var core=Path.Combine(folder,"ViceHook.dll");File.WriteAllText(core,"core");window.RefreshFiles();
    try{VerifyPlugin(fixture,window.installed.Single());throw new Exception("Protected component accepted");}catch(IOException){}
    Assert(File.Exists(core),"protected plugin retained");
+   string MakeZip(string label,params string[] names){
+    var home=Directory.CreateDirectory(Path.Combine(dir.FullName,label));
+    var path=Path.Combine(home.FullName,"test.zip");
+    using var archive=ZipFile.Open(path,ZipArchiveMode.Create);
+    foreach(var name in names)archive.CreateEntry(name);
+    return path;
+   }
+   var deep=MakeZip("deep","cover.png","Build/release/win64/First.asi","Build/release/win64/First.ini","Build/release/win64/First/ui/icon.png","Other/Mods/sub/dist/Second.dll","Other/Mods/sub/dist/data/options.json","Extra/Plugins/wrapper/pack/Third.asi");
+   var mapped=Unpack(deep,fixture,folder,Path.Combine(folder,"Second.dll"));
+   Assert(mapped.Count==7&&mapped.Any(x=>x.Key==Path.Combine(folder,"First.asi"))&&mapped.Any(x=>x.Key==Path.Combine(folder,"First.ini"))&&mapped.Any(x=>x.Key==Path.Combine(folder,"First","ui","icon.png"))&&mapped.Any(x=>x.Key==Path.Combine(folder,"data","options.json"))&&mapped.Any(x=>x.Key==Path.Combine(fixture.Dir,"plugins","Third.asi")),"branch-specific wrappers with root artwork and nested data");
+   void Refuse(string path,string message,string? expected=null){
+    try{Unpack(path,fixture,folder,expected);throw new Exception("accepted "+path);}
+    catch(InvalidDataException ex){Assert(ex.Message.Contains(message)&&!Directory.Exists(Path.Combine(Path.GetDirectoryName(path)!,"extracted")),"preflight "+message);}
+   }
+   Refuse(MakeZip("ambiguous","A/bin/Mod.asi","B/release/mod.ASI"),"Conflicting ZIP entries");
+   Refuse(MakeZip("protected","A/mods/B/version.dll"),"Protected plugin");
+   Refuse(MakeZip("reserved","ModStore/Release/Test.asi"),"Reserved location");
+   Refuse(MakeZip("empty","A/data/config.ini"),"No ASI or DLL");
+   Refuse(MakeZip("wrong","A/B/Other.asi"),"Other.asi",Path.Combine(folder,"Missing.asi"));
+   var larp=fixture with {Family="Larp",Exe=@"bin\larp.exe"};
+   var binMods=Unpack(MakeZip("binmods","Update/bin/mods/x64/Example.asi"),larp,folder);
+   Assert(binMods.Single().Key==Path.Combine(fixture.Dir,"bin","mods","Example.asi"),"nested Larp destination");
+   Refuse(MakeZip("loose","mods/a.asi","scripts/main.luau"),"valid vise.mod.json");
+   var viseZip=MakeZip("vise-fixture","Release/packages/demo/scripts/main.luau");
+   using(var z=ZipFile.Open(viseZip,ZipArchiveMode.Update)){
+    using var writer=new StreamWriter(z.CreateEntry("Release/packages/demo/vise.mod.json").Open());
+    writer.Write("""{"schema":"vise.mod.v1","id":"demo","entry":"scripts/main.luau","plugins":["plugins/demo.asi"]}""");
+   }
+   Refuse(viseZip,"Missing or protected VISE plugin");
+   using(var z=ZipFile.Open(viseZip,ZipArchiveMode.Update))z.CreateEntry("Release/packages/demo/plugins/demo.asi");
+   var demoParts=Unpack(viseZip,larp,folder);
+   Assert(demoParts.Count==3&&demoParts.All(x=>x.Key.StartsWith(Path.Combine(fixture.Dir,"bin","packages","demo")+"\\")),"VISE package beside nested launcher");
+   if(File.Exists("obj/atm.zip")){
+    var atm=Path.Combine(Directory.CreateDirectory(Path.Combine(dir.FullName,"atm-test")).FullName,"atm.zip");
+    File.Copy("obj/atm.zip",atm);
+    Assert(Digest(atm)=="561F6A13486516B8FE35D1EBFED2D6DAFB121544388B217B14FCC1826729DAD4","Better ATMs 1.1.1 release checksum");
+    Pump(Scan(atm));
+    var packageParts=Unpack(atm,fixture,folder);
+    Assert(packageParts.Count==15&&packageParts.Count(x=>Script(x.Key))==13&&packageParts.Count(x=>x.Plugin)==1,"Better ATMs manifest, ASI and scripts");
+    foreach(var part in packageParts){var scan=Scan(part.Source);Pump(scan);part.Hash=scan.Result;if(part.Plugin)Validate(part.Source);}
+    const string project="clock-worked/better-atms";
+    window.CommitPackage(fixture,packageParts,project,"v1.1.1",null,()=>{});
+    window.ReadLocal();
+    var atmItem=window.installed.Single(x=>x.PackageId=="atm_mod");
+    Assert(!atmItem.Enabled&&atmItem.Repo==project&&atmItem.Version=="1.1.1"&&File.Exists(Path.Combine(Path.GetDirectoryName(atmItem.PathName)!,"scripts","lib","atm_bank.luau")),"Better ATMs tracked disabled with intact script tree");
+    Pump(window.TogglePackage(fixture,atmItem));window.ReadLocal();
+    var activeAtm=window.installed.Single(x=>x.PackageId=="atm_mod");
+    Assert(activeAtm.Enabled&&File.Exists(Path.Combine(fixture.Dir,"packages","atm_mod","plugins","atm-mod.asi")),"enable complete VISE directory");
+    Pump(window.TogglePackage(fixture,activeAtm));window.ReadLocal();
+    atmItem=window.installed.Single(x=>x.PackageId=="atm_mod");
+    Assert(!atmItem.Enabled&&!Directory.Exists(Path.Combine(fixture.Dir,"packages","atm_mod")),"disable complete VISE directory");
+    try{window.CommitPackage(fixture,packageParts,project,"v1.1.1",atmItem,()=>throw new IOException("test rollback"));throw new Exception("rollback missed");}catch(IOException e)when(e.Message=="test rollback"){}
+    Assert(File.Exists(atmItem.PathName)&&!ArchivedPackages(fixture).Any(),"VISE update rollback restores old folder");
+    ArchivePackage(fixture,VerifyPackage(fixture,atmItem),atmItem.PackageId);
+    RestorePackage(fixture,ArchivedPackages(fixture).Single(),false);
+    Assert(File.Exists(atmItem.PathName),"VISE Trash restore");
+   }
    var package=Path.Combine(dir.FullName,"multipart.zip");
    using(var archive=ZipFile.Open(package,ZipArchiveMode.Create)){
     void Add(string name,string content){using var writer=new StreamWriter(archive.CreateEntry("Demo-v1/"+name).Open());writer.Write(content);}
     var dll=Path.Combine(Environment.SystemDirectory,"version.dll");
-    archive.CreateEntryFromFile(dll,"Demo-v1/mods/Racer.asi");
-    archive.CreateEntryFromFile(dll,"Demo-v1/plugins/Extra.dll");
-    Add("mods/Racer.ini","defaults");
+    archive.CreateEntryFromFile(dll,"Demo-v1/mods/Package/bin/Racer.asi");
+    archive.CreateEntryFromFile(dll,"Other/win64/plugins/Release/Extra.dll");
+    Add("mods/Package/bin/Racer.ini","defaults");
     Add("mods/Racer/ui/theme.json","theme");
     Add("mods/Racer/shared.png","shared contents");
     Add("mods/Racer/existing.ini","replace?");

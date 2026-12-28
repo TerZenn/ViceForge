@@ -213,9 +213,10 @@ partial class Manager{
   var family=p.Family=="Vodka"?"vodka|vise":p.Family;
   var assets=r.assets.Where(a=>Allowed(a,repo)).OrderByDescending(a=>Regex.IsMatch(a.name,family,RegexOptions.IgnoreCase)).ToArray();
   if(assets.Length==0)throw new Exception(GitLab(repo)?"No project-hosted ZIP, ASI or DLL in this GitLab release. Source archives, EXE installers and external links are excluded.":"No supported ZIP, ASI or DLL release assets.");
-  if(!p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f))))throw new Exception("No supported mod folder detected.");var chosen=Choose(p,repo,r.tag_name,notes,assets,target);
+  var chosen=Choose(p,repo,r.tag_name,notes,assets,target);
   if(chosen==null)return;
   var (asset,folder)=chosen.Value;
+  if(target?.PackageId.Length>0||!p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f))))folder=Path.Combine(p.Dir,p.Folders[0]);
   await WithDownload(asset,async (path,hash)=>await InstallParts(path,hash,p,folder,repo,r.tag_name,target));
  }
  async Task WithDownload(Asset asset,Func<string,string,Task> process){
@@ -239,8 +240,11 @@ partial class Manager{
   var panel=new StackPanel{Margin=new Thickness(22)};win.Content=panel;
   panel.Children.Add(new TextBlock{Text=p.Label+"   /   "+repo+"   /   "+tag,FontSize=17,TextWrapping=TextWrapping.Wrap});
   var files=new ComboBox{ItemsSource=assets,DisplayMemberPath="name",SelectedIndex=0,Margin=new Thickness(0,12,0,8),Padding=new Thickness(8)};
-  var folders=new ComboBox{ItemsSource=target!=null?new[]{Path.GetDirectoryName(target.Key)!}:p.Folders.Select(f=>Path.Combine(p.Dir,f)).Where(Directory.Exists).ToArray(),SelectedIndex=0,Padding=new Thickness(8)};
+  var destinations=p.Folders.Select(f=>Path.Combine(p.Dir,f)).Where(Directory.Exists).ToArray();
+  var packageOnly=target?.PackageId.Length>0||destinations.Length==0;
+  var folders=new ComboBox{ItemsSource=packageOnly?new[]{PackageRoot(p)+" (VISE packages only)"}:target!=null?new[]{Path.GetDirectoryName(target.Key)!}:destinations,SelectedIndex=0,Padding=new Thickness(8)};
   panel.Children.Add(files);panel.Children.Add(folders);
+  panel.Children.Add(new TextBlock{Text="VISE packages use the packages folder beside the launcher automatically.",FontSize=12,Margin=new Thickness(0,5,0,0)});
   var info=new TextBox{Height=195,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=notes,Margin=new Thickness(0,10,0,10)};
   panel.Children.Add(info);
   var hint=new TextBlock{TextWrapping=TextWrapping.Wrap};panel.Children.Add(hint);
@@ -253,7 +257,7 @@ partial class Manager{
    var conflict=Regex.IsMatch(name,"vodka|vise|victory|larp|scarlett|americas|pengvin",RegexOptions.IgnoreCase)&&!Regex.IsMatch(name,family,RegexOptions.IgnoreCase);
    hint.Text=conflict?$"Warning • This file targets another launcher and may not work on {p.Family}.":WarningFor(p.Family,name+" "+notes);
    hint.Foreground=System.Windows.Media.Brushes.Wheat;
-   go.IsEnabled=folders.SelectedItem!=null;
+   go.IsEnabled=folders.SelectedItem!=null&&(!packageOnly||name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase));
   }
   files.SelectionChanged+=(_,_)=>Update();folders.SelectionChanged+=(_,_)=>Update();Update();
   go.Click+=(_,_)=>{if(ack.IsChecked==true)win.DialogResult=true;else hint.Text="Confirm compatibility above before downloading.";};

@@ -42,7 +42,7 @@ partial class Manager{
     rows.Add(new(path,m.Groups[2].Value,relative,when.ToString("yyyy-MM-dd HH:mm:ss")));
    }
   }
-  return rows.OrderByDescending(x=>x.Time).ToList();
+  return rows.Concat(ArchivedPackages(p)).OrderByDescending(x=>x.Time).ToList();
  }
  static void ChangeDeleted(Profile p,DeletedMod row,bool permanently){
   Guard(row.PathName);
@@ -61,6 +61,13 @@ partial class Manager{
  async void DeleteMod(object sender,RoutedEventArgs e)=>await Run(async()=>{
   var p=Ready();var it=Pick();
   if(online||!installed.Contains(it))throw new IOException("Select an installed mod.");
+  if(it.PackageId!=""){
+   var dir=VerifyPackage(p,it);
+   if(Confirm("Move the entire VISE package, including its private settings, to Trash?\n"+dir)&&Ready()==p){
+    ArchivePackage(p,VerifyPackage(p,it),it.PackageId);RefreshFiles();
+   }
+   return;
+  }
   var stamp=VerifyPlugin(p,it);
   List<string> extras=[];
   try{if(cfg.Resources.Any(r=>r.Owners.Contains(it.Key,Paths)))extras=await Task.Run(()=>Exclusive(p,it));}
@@ -90,8 +97,9 @@ partial class Manager{
    if(list.SelectedItem is not DeletedMod row)return;
    try{
     if(Ready()!=p)throw new IOException("Profile changed.");
-    if(permanent&&MessageBox.Show(win,$"Permanently delete {row.Name} and {cfg.TrashFiles.GetValueOrDefault(row.PathName)?.Count??0} companion files?\n\n{row.PathName}\n\nThis cannot be undone.","ViceForge Trash",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-    RecoverGroup(p,row,permanent,Save);Say(row.Name+(permanent?" permanently deleted.":" restored disabled."));ReloadTrash();RefreshFiles();
+    if(permanent&&row.Folder=="VISE"&&!Confirm("Permanently delete this entire archived VISE folder and all its contents?\n"+row.PathName))return;
+    if(permanent&&row.Folder!="VISE"&&MessageBox.Show(win,$"Permanently delete {row.Name} and {cfg.TrashFiles.GetValueOrDefault(row.PathName)?.Count??0} companion files?\n\n{row.PathName}\n\nThis cannot be undone.","ViceForge Trash",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+    if(row.Folder=="VISE")RestorePackage(p,row,permanent);else RecoverGroup(p,row,permanent,Save);Say(row.Name+(permanent?" permanently deleted.":" restored disabled."));ReloadTrash();RefreshFiles();
    }catch(Exception ex){note.Text=ex.Message;}
   }
   list.SelectionChanged+=(_,_)=>{restore.IsEnabled=purge.IsEnabled=list.SelectedItem!=null;if(list.SelectedItem is DeletedMod row)note.Text=$"{cfg.TrashFiles.GetValueOrDefault(row.PathName)?.Count??0} companion files • Restored plugins start disabled.";};

@@ -13,8 +13,9 @@ partial class Manager{
  record Part(string Source,string Key,bool Plugin){
   public string Hash="",Dest="",Previous="";
   public bool Keep;
+  public string PackageId="";
  }
- static List<Part> Unpack(string path,Profile profile,string folder){
+ static List<Part> Unpack(string path,Profile profile,string folder,string? expected=null){
   if(!profile.Folders.Any(f=>Paths.Equals(Path.Combine(profile.Dir,f),folder)))throw new InvalidDataException("Unknown plugin destination.");
   if(Binary(path))return [new(path,Path.Combine(folder,SafeRelative(Path.GetFileName(path))),true)];
   using var zip=ZipFile.OpenRead(path);
@@ -28,34 +29,65 @@ partial class Manager{
    if(z.Length>1073741824||(total+=z.Length)>2147483648L)throw new InvalidDataException("ZIP exceeds extraction limit.");
    if(Regex.IsMatch(Path.GetFileName(name),@"^(readme|license|changelog|instructions|credits|install)([ ._-].*)?$",RegexOptions.IgnoreCase)&&!Binary(name))continue;
    if(Path.GetExtension(name).Equals(".md",StringComparison.OrdinalIgnoreCase))continue;
-   if(!Binary(name)&&!ResourceFile(name))throw new InvalidDataException("Unsupported ZIP component: "+name);
+   if(!Binary(name)&&!ResourceFile(name)&&!Script(name))throw new InvalidDataException("Unsupported ZIP component: "+name);
    if(!files.TryAdd(name,z))throw new InvalidDataException("Duplicate ZIP path: "+name);
   }
-  if(!files.Keys.Any(Binary))throw new InvalidDataException("No DLL or ASI found in ZIP.");
-  string[] roots=["mods","plugins"];
-  var skip=0;
-  while(files.Keys.All(n=>n.Split('\\').Length>skip+1)){
-   var first=files.Keys.First().Split('\\')[skip];
-   if(roots.Contains(first,Paths)||files.Keys.Any(n=>!Paths.Equals(n.Split('\\')[skip],first)))break;
-   skip++;
+  var manifests=files.Keys.Where(n=>Paths.Equals(Path.GetFileName(n),Manifest)).ToList();
+  if(manifests.Count>1)throw new InvalidDataException("Multiple VISE packages. Choose one build.");
+  var stage=Path.Combine(Path.GetDirectoryName(path)!,"extracted");
+  if(manifests.Count==1)return ExtractParts(files,stage,ViseLayout(files,manifests[0],profile,stage,expected));
+  if(files.Keys.Any(Script)||files.Keys.Any(x=>x.Split('\\').Contains("packages",Paths)))throw new InvalidDataException("A VISE package requires a valid vise.mod.json. Loose scripts cannot be installed.");
+  if(!Directory.Exists(folder))throw new IOException("Select an existing launcher plugin folder.");
+  // Resolve each branch independently. Data beneath a plugin keeps its relative path.
+  var anchors=new HashSet<string>(Paths);
+  foreach(var name in files.Keys.Where(Binary)){
+   if(Protected(Path.GetFileName(name)))throw new InvalidDataException("Protected plugin in ZIP: "+name);
+   for(var dir=Path.GetDirectoryName(name);!string.IsNullOrEmpty(dir);dir=Path.GetDirectoryName(dir))
+    anchors.Add(dir);
   }
+  if(!files.Keys.Any(Binary))throw new InvalidDataException($"Checked all {zip.Entries.Count} ZIP entries. No ASI or DLL was found.");
+
   var result=new List<Part>();
-  var seen=new HashSet<string>(Paths);
-  var stage=Path.Combine(Path.GetDirectoryName(path)!,"extracted");Directory.CreateDirectory(stage);
-  foreach(var (name,entry) in files){
-   var parts=name.Split('\\').Skip(skip).ToArray();
+  var seen=new Dictionary<string,string>(Paths);
+  foreach(var name in files.Keys){
+   var parts=name.Split('\\');
+   if(parts.Any(n=>Paths.Equals(n,"ModStore")))throw new InvalidDataException("Reserved location: "+name);
    var root=folder;
-   if(roots.Contains(parts[0],Paths)){
-    var match=profile.Folders.FirstOrDefault(f=>Paths.Equals(f,parts[0]));
-    if(match==null)throw new InvalidDataException("Launcher does not use "+parts[0]+". Choose the correct build.");
-    root=Path.Combine(profile.Dir,match);parts=parts.Skip(1).ToArray();
+   var start=0;
+   for(int i=0;i<parts.Length-1;i++){
+    if(!Paths.Equals(parts[i],"mods")&&!Paths.Equals(parts[i],"plugins"))continue;
+    if(start!=0)throw new InvalidDataException("Multiple launcher folders in one ZIP path: "+name);
+    var match=i>0&&Paths.Equals(parts[i-1],"bin")&&Paths.Equals(parts[i],"mods")
+     ?profile.Folders.FirstOrDefault(f=>Paths.Equals(f,@"bin\mods")):null;
+    match??=profile.Folders.FirstOrDefault(f=>Paths.Equals(f,parts[i]));
+    if(match==null)throw new InvalidDataException($"This launcher does not use {parts[i]}. Check the build for {name}.");
+    root=Path.Combine(profile.Dir,match);
+    start=i+1;
    }
-   if(parts.Length==0||parts.Any(n=>Paths.Equals(n,"ModStore")))throw new InvalidDataException("Reserved location.");
-   var plugin=Binary(name);
-   if(plugin&&(parts.Length!=1||Protected(parts[0])))throw new InvalidDataException("Nested or protected binary needs manual review: "+name);
-   var key=Path.Combine(root,Path.Combine(parts));Guard(key);
-   if(!seen.Add(key))throw new InvalidDataException("Two entries map to "+key);
-   var file=Path.Combine(stage,name);Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+   // Stop at the deepest common directory with a plugin, never inside its resource-only subtree.
+   for(int depth=parts.Length-1;depth>start;depth--){
+    if(!anchors.Contains(Path.Combine(parts[..depth])))continue;
+    start=depth;break;
+   }
+   var key=Path.Combine(root,Path.Combine(parts[start..]));Guard(key);
+   if(!seen.TryAdd(key,name))throw new InvalidDataException($"Conflicting ZIP entries {seen[key]} and {name} both map to {key}. Choose one build.");
+   result.Add(new(Path.Combine(stage,name),key,Binary(name)));
+  }
+  foreach(var part in result){
+   for(var parent=Path.GetDirectoryName(part.Key);parent!=null;parent=Path.GetDirectoryName(parent))
+    if(seen.ContainsKey(parent))throw new InvalidDataException("ZIP file conflicts with a folder: "+parent);
+  }
+  if(expected!=null&&!result.Any(x=>x.Plugin&&Paths.Equals(x.Key,expected))){
+   var found=string.Join(", ",result.Where(x=>x.Plugin).Select(x=>Path.GetRelativePath(profile.Dir,x.Key)).Take(10));
+   throw new InvalidDataException($"Checked all {zip.Entries.Count} entries for {Path.GetRelativePath(profile.Dir,expected)}. Found {found}. Check the selected build and folder.");
+  }
+  return ExtractParts(files,stage,result);
+ }
+ static List<Part> ExtractParts(Dictionary<string,ZipArchiveEntry> files,string stage,List<Part> result){
+  foreach(var part in result){
+   var file=part.Source;
+   var entry=files[Path.GetRelativePath(stage,file)];
+   Directory.CreateDirectory(Path.GetDirectoryName(file)!);
    using(var input=entry.Open())
    using(var output=File.Open(file,FileMode.CreateNew,FileAccess.Write)){
     byte[] buffer=new byte[81920];int n;
@@ -65,7 +97,7 @@ partial class Manager{
     }
     if(output.Length!=entry.Length)throw new InvalidDataException("Truncated ZIP entry.");
    }
-   result.Add(new(file,key,plugin));
+
   }
   return result;
  }
@@ -158,7 +190,7 @@ partial class Manager{
   var yes=w.ShowDialog()==true;include=check.IsChecked==true;return yes;
  }
  async Task InstallParts(string path,string hash,Profile p,string folder,string repo,string tag,Item? target){
-  var parts=await Task.Run(()=>Unpack(path,p,folder));
+  var parts=await Task.Run(()=>Unpack(path,p,folder,target?.Key));
   var index=0;
   foreach(var part in parts){
    Say($"Checking {++index}/{parts.Count} • {Path.GetFileName(part.Key)}");
@@ -172,8 +204,18 @@ partial class Manager{
     if(!await Gate(part.Source,part.Hash))return;
    }
   }
+  if(parts[0].PackageId!=""){
+   var id=parts[0].PackageId;
+   var root=PackageDir(p,id,true);
+   var off=PackageDir(p,id,false);
+   var preview=parts.Select(x=>Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source)+"  ->  "+Path.Combine(off,Path.GetRelativePath(root,x.Key))).ToArray();
+   if(!Preview("Review VISE package",$"{id} requires VISE. Defender checked all files, including Luau scripts. VirusTotal plugin checks cover ASI and DLL files. The whole package starts disabled."+(target==null?"":" The previous folder, including settings, moves to Trash."),preview,"Install disabled",false,out _))return;
+   if(Ready()!=p)throw new IOException("Profile changed.");
+   await Task.Run(()=>CommitPackage(p,parts,repo,tag,target,Save));ReadLocal();View(false);Say("Installed VISE package disabled / "+id);return;
+  }
+  if(target?.PackageId.Length>0)throw new IOException("Expected a VISE package.");
   await Task.Run(()=>Plan(parts,repo,target));
-  var lines=parts.Select(x=>(x.Keep?"Keep existing":x.Previous!=""?"Update with backup":x.Plugin?"Install disabled":"Add")+"   •   "+x.Dest).ToArray();
+  var lines=parts.Select(x=>(x.Source==path?Path.GetFileName(path):Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source))+"  ->  "+(x.Keep?"Keep existing":x.Previous!=""?"Update with backup":x.Plugin?"Install disabled":"Add")+"   •   "+x.Dest).ToArray();
   if(!Preview("Review installation",$"{repo}   /   {tag}\nDefender found no threats. Check each destination. New plugins start disabled. Existing settings are preserved.",lines,"Install",false,out _))return;
   if(Ready()!=p)throw new IOException("Profile changed.");
   await Task.Run(()=>Commit(parts,repo,tag,Save));

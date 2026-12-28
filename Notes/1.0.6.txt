@@ -1,0 +1,8 @@
+Nested ZIP installation
+ViceForge now finds plugins inside separate build folders, even when artwork or configuration files sit elsewhere in the ZIP. It keeps resource subfolders beside their plugins.
+
+VISE packages
+Packages such as Better ATMs 1.1.1 keep their manifest, plugins and Luau scripts together beside the launcher. Installations start disabled. Updates move the previous folder, including settings, to Trash. Install VISE separately.
+
+Check destinations before installing
+The preview shows where each file came from and where it will go. If two files conflict or an update lacks the selected plugin, ViceForge identifies the problem before extraction.

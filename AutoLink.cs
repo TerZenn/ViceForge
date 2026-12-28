@@ -21,7 +21,7 @@ partial class Manager {
  async Task AutoLink(){
   long budget=128*1024*1024;
   int linked=0;
-  foreach(var mod in installed.Where(m=>!m.Core&&m.Repo=="").ToList()){
+  foreach(var mod in installed.Where(m=>m.PackageId==""&&!m.Core&&m.Repo=="").ToList()){
    try{
     Guard(mod.PathName);
     using var handle=File.Open(mod.PathName,FileMode.Open,FileAccess.Read,FileShare.Read);

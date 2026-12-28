@@ -138,7 +138,8 @@ partial class Manager:Window{
     }
    }
   }
-  if(profile.Folders.Length==0)Say("Launcher detected. No verified plugin folder for this launcher. Installation unavailable.");else if(!profile.Folders.Any(f=>Directory.Exists(Path.Combine(profile.Dir,f))))Say("No supported mods folder exists for this profile.");Describe();LocalCovers();installed=installed.OrderBy(x=>x.Core).ThenBy(x=>x.Name).ToList();
+  ReadPackages(profile);
+  if(profile.Folders.Length==0)Say("Launcher detected. No verified plugin folder for this launcher. Installation unavailable.");else if(!profile.Folders.Any(f=>Directory.Exists(Path.Combine(profile.Dir,f))))Say("No plugin folder detected. Only supported VISE package ZIPs can be installed.");Describe();LocalCovers();installed=installed.OrderBy(x=>x.Core).ThenBy(x=>x.Name).ToList();
  }
  static string Stamp(string p)=>p+File.GetLastWriteTimeUtc(p).Ticks+":"+new FileInfo(p).Length;
  void View(bool web){
@@ -181,6 +182,9 @@ partial class Manager:Window{
  async Task Inspect(Item it){
   Say("Defender scanning "+it.Name);
   try{
+   if(it.PackageId!=""){
+    await ScanPackage(it,false);it.Scan="Package checked";it.Status();Say(it.Name+" / "+it.Scan);return;
+   }
    var hash=await ScanChecked(it.PathName);
    it.Scan="Defender clear • VT manual";
    if(it.Hash!=""&&!it.Hash.Equals(hash,StringComparison.OrdinalIgnoreCase))it.Scan="Hash mismatch";
@@ -213,6 +217,7 @@ partial class Manager:Window{
   try{
    Ready();Guard(it.PathName);Guard(it.Key);
    if(!installed.Contains(it)||it.Core)throw new Exception("Protected component.");
+   if(it.PackageId!=""){await TogglePackage(Ready(),it);return;}
    var dest=it.Enabled?it.Key+".disabled":it.Key;
    if(File.Exists(dest))throw new Exception("Destination already exists. Nothing overwritten.");
    if(!it.Enabled){Say("Defender scanning "+it.Name);
