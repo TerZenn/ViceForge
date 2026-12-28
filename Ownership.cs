@@ -36,11 +36,11 @@ partial class Manager{
   var claims=ForeignClaims(p).ToList();
   foreach(var record in cfg.Resources){
    var path=record.Path;
-   if(!record.Created||record.Owners.Count!=1||!Paths.Equals(record.Owners[0],it.Key)||!Under(p,path)||!PrivatePath(path,it.Key)||!ResourceFile(path)||!File.Exists(path))continue;
+   if(SharedSetup(path)||!record.Created||record.Owners.Count!=1||!Paths.Equals(record.Owners[0],it.Key)||!Under(p,path)||!PrivatePath(path,it.Key)||!ResourceFile(path)||!File.Exists(path))continue;
    if(claims.Any(c=>Paths.Equals(c,path)||c.EndsWith('\\')&&path.StartsWith(c,StringComparison.OrdinalIgnoreCase)))continue;
    if(installed.Any(other=>other!=it&&PrivatePath(path,other.Key)))continue;
    Guard(path);
-   if(!ConfigFile(path)&&!Paths.Equals(record.Hash,Digest(path)))continue;
+   if((!ConfigFile(path)||cfg.Setups.Any(s=>s.Files.Any(f=>Paths.Equals(f.Path,path))))&&!Paths.Equals(record.Hash,Digest(path)))continue;
    result.Add(path);
   }
   return result.Distinct(Paths).OrderBy(x=>x,Paths).ToList();

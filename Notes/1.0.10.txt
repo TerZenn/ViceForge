@@ -1,0 +1,8 @@
+External setup history
+ViceForge records changes in the selected runner's mod folders. Matching new entries can be managed after external setup. Shared loaders and uncertain companions stay in place. Finish every setup window before confirming the scan.
+
+Installation choices
+Continue after manual VirusTotal review or skip manual review. Choose Install and enable or Install disabled. Automatic detection blocks still apply.
+
+Automatic linking
+ViceForge links unique catalog matches when mods are detected. Name matches are marked unverified. Check updates also tries to verify exact files.

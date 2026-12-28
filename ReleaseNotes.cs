@@ -21,6 +21,7 @@ partial class Manager {
  }
  void FirstLaunch(object? sender,EventArgs args){
   ContentRendered-=FirstLaunch;
+  autoReady=true;QueueLinks();
   try{ShowOnce(NotesFolder,AppVersion,()=>ShowNotes(false));}
   catch(Exception ex){Say("Release notes / "+ex.Message);}
   if(IsVisible&&cfg.Root=="")Folder(this,new());

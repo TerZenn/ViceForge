@@ -26,9 +26,10 @@ partial record Profile(string Label,string Dir,string Family,string Exe){
   }
  }
 }
-record Info(string Repo="",string Version="",string Hash="");
+record Info(string Repo="",string Version="",string Hash="",bool Inferred=false);
 class Config{
  public Dictionary<string,List<string>> TrashFiles{get;set;}=new();
+ public List<SetupLog> Setups{get;set;}=new();
  public List<PackageFile> Resources{get;set;}=new();
  public List<string> CreatedFolders{get;set;}=new();
  public List<string> Working{get;set;}=new();
@@ -89,7 +90,7 @@ partial class Manager:Window{
   if(busy)return;
   busy=Busy.IsIndeterminate=true;Body.IsHitTestVisible=false;System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,System.Windows.Input.KeyboardNavigationMode.None);System.Windows.Input.Keyboard.ClearFocus();
   try{await work();}catch(Exception e){Say("Stopped • "+e.Message);}
-  finally{busy=Busy.IsIndeterminate=false;Body.IsHitTestVisible=true;System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,System.Windows.Input.KeyboardNavigationMode.Continue);}
+  finally{busy=Busy.IsIndeterminate=false;Body.IsHitTestVisible=true;System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,System.Windows.Input.KeyboardNavigationMode.Continue);if(linkPending){linkPending=false;QueueLinks();}}
  }
  void Folder(object s,RoutedEventArgs e){
   if(busy)return;
@@ -113,7 +114,7 @@ partial class Manager:Window{
  }
  static bool Binary(string file)=>Path.GetExtension(file).ToLowerInvariant() is ".asi" or ".dll";
  static string Digest(string file){using var stream=File.OpenRead(file);return Convert.ToHexString(SHA256.HashData(stream));}
- static bool Protected(string name)=>Regex.IsMatch(name,@"^(vise-(luau|menu|mnk|textures|vfs|input|console|loader)\.asi$|vise_core\.dll$|ViceHook\.|scarlett[_N]|xinput|version\.dll|dinput|dxgi\.)",RegexOptions.IgnoreCase);
+ static bool Protected(string name)=>Regex.IsMatch(name,@"^(SDL3\.dll$|AudacityHook\.dll$|RhaiHook\.asi$|ViceLuau\.asi$|ViceLua\.asi$|vise-(luau|menu|mnk|textures|vfs|input|console|loader)\.asi$|vise_core\.dll$|ViceHook\.|scarlett[_N]|xinput|version\.dll|dinput|dxgi\.)",RegexOptions.IgnoreCase);
  void ReadLocal(){
   installed=[];if(profile==null)return; RootLabel.Text=profile.Runner+"\n"+profile.HookLabel+"\n"+Profiles.Items.Count+" profiles detected";
   var versions=new Dictionary<string,Info>(StringComparer.OrdinalIgnoreCase);
@@ -144,6 +145,18 @@ partial class Manager:Window{
    }
   }
   ReadPackages(profile);
+  var loader=Path.Combine(profile.Runner,"vise_core.dll");
+  if(profile.Vise&&cfg.Data.TryGetValue(loader,out var coreInfo)&&coreInfo.Repo!=""){
+   Guard(loader);
+   var hook=new Item{Core=true,Enabled=true,Name="VISE runner",Key=loader,PathName=loader,Repo=coreInfo.Repo,Version=coreInfo.Version,Hash=coreInfo.Hash,Detail=coreInfo.Version+"   /   Shared loader • updates only"};
+   hook.Status();installed.Add(hook);
+  }
+  foreach(var row in installed){
+   if(cfg.Data.GetValueOrDefault(row.Key)?.Inferred==true)row.Detail+="   /   Automatic match • unverified";
+   if(cfg.Setups.Any(log=>log.Files.Any(f=>Paths.Equals(f.Path,row.PathName)||Paths.Equals(f.Path,row.Key))))row.Detail+="   /   External setup";
+   row.BaseDetail=row.Detail;
+  }
+  QueueLinks();
   if(profile.Folders.Length==0)Say("Launcher detected. No verified plugin folder for this launcher. Installation unavailable.");else if(!profile.Folders.Any(f=>Directory.Exists(Path.Combine(profile.Dir,f))))Say("New hook folders will be created after review.");Describe();LocalCovers();installed=installed.OrderBy(x=>x.Core).ThenBy(x=>x.Name).ToList();
  }
  static string Stamp(string p)=>p+File.GetLastWriteTimeUtc(p).Ticks+":"+new FileInfo(p).Length;
@@ -164,7 +177,12 @@ partial class Manager:Window{
   Rows.SelectedItem=Rows.Items.Cast<Item>().FirstOrDefault();if(Rows.SelectedItem!=null)Rows.ScrollIntoView(Rows.SelectedItem);Hero(Rows.SelectedItem as Item);UpdateDetails();}
  void Search(object s,TextChangedEventArgs e)=>Display();
  void Selected(object s,SelectionChangedEventArgs e){DeleteButton.IsEnabled=!online&&Rows.SelectedItem is Item {Core:false};WorksButton.Content=Rows.SelectedItem is Item i&&cfg.Working.Contains(i.Key)?"Undo confirmation":"Works here";Hero(Rows.SelectedItem as Item);UpdateDetails();}
- void ShowLocal(object s,RoutedEventArgs e){linking=null;View(false);}
+ void ShowLocal(object s,RoutedEventArgs e){
+  if(busy)return;
+  linking=null;
+  try{ReadLocal();}catch(Exception ex){Say(ex.Message);}
+  View(false);
+ }
  void ShowOnline(object s,RoutedEventArgs e){linking=null;View(true);if(cached||DateTime.UtcNow>=freshUntil)Catalog(s,e);}
  Item Pick()=>Rows.SelectedItem as Item??throw new Exception("Select a row first.");
  Profile Ready(){
@@ -223,6 +241,7 @@ partial class Manager:Window{
   try{
    Ready();Guard(it.PathName);Guard(it.Key);
    if(!installed.Contains(it)||it.Core)throw new Exception("Protected component.");
+   GuardShared(it);
    if(it.PackageId!=""){await TogglePackage(Ready(),it);return;}
    var dest=it.Enabled?it.Key+".disabled":it.Key;
    if(File.Exists(dest))throw new Exception("Destination already exists. Nothing overwritten.");

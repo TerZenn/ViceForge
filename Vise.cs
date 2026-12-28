@@ -145,10 +145,11 @@ partial class Manager {
   var dest=PackageDir(p,item.PackageId,!item.Enabled);
   EnsureParent(dest,[]);Directory.Move(dir,dest);
  }
- void CommitPackage(Profile p,List<Part> parts,string repo,string tag,Item? target,Action save){
+ void CommitPackage(Profile p,List<Part> parts,string repo,string tag,Item? target,Action save,bool activate=false){
   var id=parts[0].PackageId;
   var root=PackageDir(p,id,true);
   var off=PackageDir(p,id,false);
+  var destination=activate?root:off;
   Guard(root);Guard(off);
   if(target==null&&(Directory.Exists(root)||Directory.Exists(off)))throw new IOException("Package already installed. Use Review update.");
   if(target!=null&&(target.PackageId!=id||target.Repo!=repo))throw new IOException("Different package or source.");
@@ -169,11 +170,11 @@ partial class Manager {
     if(target.Hash!=""&&!Paths.Equals(Digest(target.PathName),target.Hash))throw new IOException("Modified VISE manifest.");
     backup=ArchivePackage(p,old,id);
    }
-   Directory.Move(work,off);moved=true;
+   Directory.Move(work,destination);moved=true;
    cfg.Data[key]=new(repo,tag,parts.Single(x=>Paths.Equals(x.Key,key)).Hash);save();
   }catch{
    if(prior!=null)cfg.Data[key]=prior;else cfg.Data.Remove(key);
-   if(moved)Directory.Move(off,work);
+   if(moved)Directory.Move(destination,work);
    if(backup!=null)Directory.Move(backup,old!);
    throw;
   }finally{if(Directory.Exists(work))Directory.Delete(work,true);}

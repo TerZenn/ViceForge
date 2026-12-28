@@ -67,7 +67,7 @@ partial class Manager {
   return !runtime.Any(x=>Binary(x)&&Protected(Path.GetFileName(x)))&&
    runtime.Any(x=>Binary(x)||Script(x)||Rhai(x)||Lua(x)||Paths.Equals(Path.GetFileName(x),Manifest));
  }
- async Task<bool> ReviewArchive(string path,Profile p,string repo){
+ async Task<bool> ReviewArchive(string path,Profile p,string repo,string tag,Item? target){
   using var zip=ZipFile.OpenRead(path);
   var files=IndexZip(zip,true);
   var choices=InstallerChoices(files.Keys);
@@ -79,6 +79,7 @@ partial class Manager {
    if(skipped>0)Say($"Skipping {skipped} setup and source files. No installer will run.");
    return true;
   }
+  if(target is {Enabled:false})throw new IOException("Enable this mod before using its external updater so it does not create a duplicate active copy.");
   var temp=Directory.CreateTempSubdirectory("ViceForgeInstaller-");
   try{
    var exe=await Task.Run(()=>StageInstaller(files,choice,temp));
@@ -88,14 +89,25 @@ partial class Manager {
    if(vtKey!="")Say(await Reputation(hash));
    else if(!ReportDialog(Path.GetFileName(exe),hash,true))return false;
    var origin=repo==""?"Local import":repo;
-   if(!Preview("External installer",$"{origin} / {Path.GetFileName(path)}\n{p.Label} / {p.Runner}\nThe complete archive will be staged, including any nested ZIPs. The installer can run other files and change your PC. You choose all prompts and paths. ViceForge cannot undo these changes.",
+   if(!Preview("External installer",$"{origin} / {Path.GetFileName(path)}\n{p.Label} / {p.Runner}\nThe complete archive will be staged, including any nested ZIPs. The installer can run other files and change your PC. Select the runner shown above. ViceForge records changes in its mod folders. Setup can modify other paths and shared files outside ViceForge's control.",
     new[]{choice,"SHA-256 "+hash,vtKey==""?"No automatic VirusTotal verdict.":"No detections reported for the selected file.","Companion files are not individually verified. Only proceed if you trust the entire bundle.","", "Bundle contents"}.Concat(files.Keys).ToArray(),"Run installer",false,out _))return false;
    await Task.Run(()=>StageSupport(files,choice,temp));
+   if(Ready()!=p||await FileHashAsync(exe)!=hash)throw new IOException("Installer or profile changed.");
+   Say("Recording existing mod files for "+p.Runner);
+   var payload=await Task.Run(()=>files.Keys.Select(n=>PayloadId(n,Digest(Path.Combine(temp.FullName,n)))).ToHashSet(Paths));
+   var before=await Task.Run(()=>Snapshot(p));
    if(Ready()!=p||await FileHashAsync(exe)!=hash)throw new IOException("Installer or profile changed.");
    using var process=Process.Start(start)??throw new IOException("Installer could not start.");
    Say("Complete setup in the installer window. ViceForge will wait.");
    await process.WaitForExitAsync();
-   ReadLocal();View(false);Say($"Installer closed with exit code {process.ExitCode}. Verify the installation in the selected profile.");
+   MessageBox.Show(this,"Wait for all setup windows to finish, then click OK to record changes in "+p.Runner+".","Finish tracking setup",MessageBoxButton.OK,MessageBoxImage.Information);
+   var changes=await Task.Run(()=>Difference(before,Snapshot(p),payload));
+   ReadLocal();
+   var log=new SetupLog(p.Runner,repo==""?"Local / "+Path.GetFileName(path):repo,tag,choice,DateTime.UtcNow,process.ExitCode,changes);
+   RecordSetup(p,log,payload,repo,Save);
+   ReadLocal();View(false);
+   Say($"Setup exit {process.ExitCode}. Added {changes.Count(f=>f.Change=="Added")} files. See Setup history for details.");
+   if(process.ExitCode!=0)Say("Setup returned an error. Files are recorded without assigning cleanup ownership.");
   }finally{CleanupImport(temp);}
   return false;
  }

@@ -1,4 +1,4 @@
-# ViceForge 1.0.9
+# ViceForge 1.0.10
 
 Windows x64 mod manager for Portwatch and aVIary. Discover Mods combines matching projects. Select a mod to see its description. Mod page opens the source listing inside ViceForge using an isolated WebView2 session. Downloads and off-site navigation are blocked in the viewer. The signed aVIary index is verified with the public key from CrumbleCode/aVIary. Unsupported formats remain visible. Check updates compares unlinked plugin hashes to signed binary history and current release digests. It can download up to 128 MiB of checksum-backed ZIPs per check for in-memory plugin comparison. Manual linking remains available for uncertain matches. Scan alerts in VirusTotal retain the latest 30 results in memory. Engine counts cannot confirm a false positive. GitLab releases support ZIP, ASI and DLL links to generic packages, uploads and raw files from the listed project. ViceForge checks matching .sha256 attachments when available. Supports launcher profiles, mod toggles, ZIP installation, manual or API-based VirusTotal review.
 
@@ -6,11 +6,13 @@ Windows x64 mod manager for Portwatch and aVIary. Discover Mods combines matchin
 
 Combine a site, category and search text. Popular ranks by repository stars. Newest uses the listing date or repository creation date. Most downloaded uses published counts when available and places missing data last.
 
-Drop local ZIP, ASI or DLL files into the app or select Import mod. Review each file separately. Imported files start unlinked and originals stay in place. Nested ZIP previews show up to 500 names without installing inner files. Skip bundled source archives to continue.
+Drop local ZIP, ASI or DLL files into the app or select Import mod. Review each file separately. Originals stay in place. ViceForge checks installed entries against live catalogs at startup, profile changes and refresh. Unique name matches are labeled unverified and require confirmation before updating. Exact hash matches can establish a version. Ambiguous matches are left for review. Nested ZIP previews show up to 500 names without installing inner files. Skip bundled source archives to continue.
 
 ViceForge does not invoke Defender or change Windows protection. SHA-256 checks identify files but do not establish safety. Use VirusTotal for manual reports or configure a personal API key for automatic reputation checks. Only hashes are submitted by ViceForge.
 
-ZIPs can offer EXE, CMD, BAT and SH installers alongside plugins. Choose **Run selected installer** to review the file hash and VirusTotal report, then confirm **Run installer**. Windows users should select Install-VISE.cmd for the VISE runner bundle or install.bat for Kerosene. SH requires Git Bash under Program Files. The installer runs interactively in its own folder with all archive companions available, including nested ZIPs. Its files and child processes can change your PC outside ViceForge. A report on the selected installer does not verify its dependencies. ViceForge waits for the selected process to exit and attempts temporary cleanup. Detached child installers might need their files longer. These external changes are outside ViceForge rollback and tracking.
+ZIPs can offer EXE, CMD, BAT and SH installers alongside plugins. Choose **Run selected installer** to review the file hash and VirusTotal report, then confirm **Run installer**. Windows users should select Install-VISE.cmd for the VISE runner bundle or install.bat for Kerosene. SH requires Git Bash under Program Files. The installer runs interactively in its own folder with all archive companions available, including nested ZIPs. Its files and child processes can change your PC outside ViceForge. A report on the selected installer does not verify its dependencies. Wait for all child setup windows to finish before clicking OK. ViceForge compares SHA-256 snapshots of the selected runner's native mod, plugin, scripts and packages directories, and top-level runner configuration and binaries. It records observed changes in **Setup history**. Changes outside those paths and earlier installations cannot be reconstructed. Avoid concurrent edits while setup runs. Third-party installers control their own writes and ViceForge cannot undo replacements.
+
+New recognized entries appear in Installed. External updates require an enabled target so setup does not create duplicate copies. Known shared components stay protected. Only newly added, unchanged, uniquely attributable companion files matching the bundle are eligible for optional cleanup. Unknown dependencies, modified settings and pre-existing resources are retained. A snapshot cannot identify every dependency or prove which process wrote a file.
 
 Choose **Skip installers and continue** when managed installation is available to merge the mod without launching setup. Core loader bundles require external setup. Cancel closes the dialog without installing.
 
@@ -44,11 +46,11 @@ GitHub installs look for a published prerelease if no stable asset is available.
 
 Install VISE separately. For ZIPs with one packages/<id>/vise.mod.json using vise.mod.v1, ViceForge validates the ID and declared plugin and script paths, then hashes the runtime files. The existing VirusTotal policy applies to the archive and native plugins. Luau scripts do not receive individual VirusTotal lookups. Multiple manifests are rejected.
 
-The manager moves the entire package between packages/.disabled and packages beside the launcher executable. New installations and updates start disabled. Updates move the previous directory including its private settings to Trash. Deleting a package moves its entire directory to Trash. Restore requires a free package ID. A mod's game build, VISE version requirements and behavior still need user review.
+The manager moves the entire package between packages/.disabled and packages beside the launcher executable. Choose **Install and enable** or **Install disabled** at final review. Existing loose entries retain their state on update. Skipping a manual VirusTotal report does not override a detection or constitute a clean result. Updates move the previous directory including its private settings to Trash. Deleting a package moves its entire directory to Trash. Restore requires a free package ID. A mod's game build, VISE version requirements and behavior still need user review.
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.9/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.10/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

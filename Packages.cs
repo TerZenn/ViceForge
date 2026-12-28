@@ -120,6 +120,7 @@ partial class Manager{
   if(target!=null&&!parts.Any(x=>x.Plugin&&Paths.Equals(x.Key,target.Key)))throw new IOException("Update does not contain the selected plugin.");
   foreach(var part in parts){
    var key=part.Key;Guard(key);
+   if(SharedSetup(key)&&part.Plugin)throw new IOException("Shared setup file: "+key);
    if(part.Plugin){
     var all=installed.Where(i=>Paths.Equals(i.Key,key)).ToList();
     if(all.Count>1)throw new IOException("Multiple copies exist: "+key);
@@ -140,7 +141,7 @@ partial class Manager{
      var record=cfg.Resources.FirstOrDefault(r=>Paths.Equals(r.Path,key));
      var ours=record!=null&&record.Created&&record.Owners.All(o=>parts.Any(x=>x.Plugin&&Paths.Equals(x.Key,o))&&cfg.Data.TryGetValue(o,out var info)&&Paths.Equals(info.Repo,repo))&&record.Hash==part.Previous;
      part.Keep=ConfigFile(key)||part.Hash==part.Previous;
-     if(!part.Keep&&!ours)throw new IOException("Existing shared or modified file differs: "+key);
+     if(!part.Keep&&(!ours||SharedSetup(key)))throw new IOException("Existing shared or modified file differs: "+key);
     }
    }
    Guard(part.Dest);
@@ -154,6 +155,10 @@ partial class Manager{
  }
  static void TrimEmpty(IEnumerable<string> dirs){
   foreach(var d in dirs.Distinct(Paths).OrderByDescending(d=>d.Length))try{Guard(d);Directory.Delete(d,false);}catch(IOException){}catch(UnauthorizedAccessException){}
+ }
+ static void ActivateNew(List<Part> parts,bool enableNew){
+  if(enableNew)foreach(var entry in parts.Where(x=>x.Plugin&&x.Previous==""))entry.Dest=entry.Key;
+  if(parts.Select(x=>x.Dest).Distinct(Paths).Count()!=parts.Count)throw new IOException("Conflicting file destinations.");
  }
  void Commit(List<Part> parts,string repo,string tag,Action save){
   var snapshot=JsonSerializer.Serialize(cfg);
@@ -191,7 +196,7 @@ partial class Manager{
    TrimEmpty(dirs);throw;
   }
  }
- bool Preview(string title,string summary,string[] lines,string action,bool optional,out bool include){
+ bool Preview(string title,string summary,string[] lines,string action,bool optional,out bool include,bool activation=false){
   var w=new Window{Owner=this,Title=title,Width=720,Height=510,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground};
   var panel=new DockPanel{Margin=new Thickness(22)};w.Content=panel;
   var info=new TextBlock{Text=summary,TextWrapping=TextWrapping.Wrap,FontSize=15,Margin=new Thickness(0,0,0,14)};DockPanel.SetDock(info,Dock.Top);panel.Children.Add(info);
@@ -202,12 +207,16 @@ partial class Manager{
   var cancelButton=new Button{Content="Cancel",IsCancel=true,Style=(Style)FindResource(typeof(Button))};
   var ok=new Button{Content=action,Style=(Style)FindResource(typeof(Button)),Background=optional?Brushes.Maroon:Brushes.SteelBlue};
   ok.Click+=(_,_)=>w.DialogResult=true;bar.Children.Add(cancelButton);bar.Children.Add(ok);
+  if(activation){
+   var enable=new Button{Content="Install and enable",Style=(Style)FindResource(typeof(Button)),Background=Brushes.Teal};
+   enable.Click+=(_,_)=>{check.IsChecked=true;w.DialogResult=true;};bar.Children.Add(enable);
+  }
   var yes=w.ShowDialog()==true;include=check.IsChecked==true;return yes;
  }
  async Task InstallParts(string path,string hash,Profile p,string folder,string repo,string tag,Item? target){
   using var locked=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
   if(!Paths.Equals(hash,await FileHashAsync(path)))throw new IOException("File changed after review.");
-  if(!Binary(path)&&!await ReviewArchive(path,p,repo))return;
+  if(!Binary(path)&&!await ReviewArchive(path,p,repo,tag,target))return;
   var parts=await Task.Run(()=>Unpack(path,p,folder,target?.Key,true));
   if(parts.Any(x=>x.Plugin&&ScriptEntry(x.Key))&&vtKey==""&&!await Gate(path,hash))return;
   var index=0;
@@ -227,17 +236,17 @@ partial class Manager{
   if(parts[0].PackageId!=""){
    var id=parts[0].PackageId;
    var root=PackageDir(p,id,true);
-   var off=PackageDir(p,id,false);
-   var preview=parts.Select(x=>Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source)+"  ->  "+Path.Combine(off,Path.GetRelativePath(root,x.Key))).ToArray();
-   if(!Preview("Review VISE package",$"{id} requires VISE. Luau scripts are included and can run in-game. VirusTotal plugin checks cover ASI and DLL files. The whole package starts disabled."+(target==null?"":" The previous folder, including settings, moves to Trash."),preview,"Install disabled",false,out _))return;
+   var preview=parts.Select(x=>Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source)+"  ->  "+x.Key).ToArray();
+   if(!Preview("Review VISE package",$"{id} requires VISE. Luau scripts are included and can run in-game. VirusTotal plugin checks cover ASI and DLL files. Paths shown are for enabled installation. Disabled packages go under packages/.disabled."+(target==null?"":" The previous folder, including settings, moves to Trash."),preview,"Install disabled",false,out var activate,true))return;
    if(Ready()!=p)throw new IOException("Profile changed.");
-   await Task.Run(()=>CommitPackage(p,parts,repo,tag,target,Save));ReadLocal();View(false);Say("Installed VISE package disabled / "+id);return;
+   await Task.Run(()=>CommitPackage(p,parts,repo,tag,target,Save,activate));ReadLocal();View(false);Say("Installed VISE package "+(activate?"enabled":"disabled")+" / "+id);return;
   }
   if(target?.PackageId.Length>0)throw new IOException("Expected a VISE package.");
   await Task.Run(()=>Plan(parts,repo,target));
-  var lines=parts.Select(x=>(x.Source==path?Path.GetFileName(path):Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source))+"  ->  "+(x.Keep?"Keep existing":x.Previous!=""?"Update with backup":x.Plugin?"Install disabled":"Add")+"   •   "+x.Dest).ToArray();
-  if(!Preview("Review installation",$"{(repo==""?"Local import":repo)}   {tag}\nCheck each destination. New plugins and script entries start disabled. Scripts can execute in game. Existing settings are preserved.",lines,"Install",false,out _))return;
+  var lines=parts.Select(x=>(x.Source==path?Path.GetFileName(path):Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source))+"  ->  "+(x.Keep?"Keep existing":x.Previous!=""?"Update with backup":x.Plugin?"New entry":"Add")+"   •   "+(x.Plugin&&x.Previous==""?x.Key:x.Dest)).ToArray();
+  if(!Preview("Review installation",$"{(repo==""?"Local import":repo)}   {tag}\nCheck each destination. Disabled installs add .disabled to new entries. Existing entries keep their state. Scripts can execute in game. Existing settings are preserved.",lines,target==null?"Install disabled":"Update • new entries off",false,out var enableNew,parts.Any(x=>x.Plugin&&x.Previous=="")))return;
   if(Ready()!=p)throw new IOException("Profile changed.");
+  ActivateNew(parts,enableNew);
   await Task.Run(()=>Commit(parts,repo,tag,Save));
   ReadLocal();View(false);Say($"Installed {parts.Count(x=>!x.Keep)} files. Kept {parts.Count(x=>x.Keep)} existing files.");
  }

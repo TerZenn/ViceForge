@@ -65,6 +65,7 @@ partial class Manager{
  async void DeleteMod(object sender,RoutedEventArgs e)=>await Run(async()=>{
   var p=Ready();var it=Pick();
   if(online||!installed.Contains(it))throw new IOException("Select an installed mod.");
+  GuardShared(it);
   if(it.PackageId!=""){
    var dir=VerifyPackage(p,it);
    if(Confirm("Move the entire VISE package, including its private settings, to Trash?\n"+dir)&&Ready()==p){

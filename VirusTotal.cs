@@ -64,7 +64,12 @@ partial class Manager{
   if(hash!=null){
    Label("Review the report inside ViceForge. The lookup sends the SHA-256 hash without uploading the file. Manual review does not automatically verify the result.");
    panel.Children.Add(new TextBox{Text=hash,IsReadOnly=true,Style=(Style)FindResource(typeof(TextBox)),FontFamily=new System.Windows.Media.FontFamily("Consolas"),Margin=new Thickness(0,0,0,12)});
-   var tools=Bar();ButtonFor(tools,"Open VirusTotal report",()=>ShowReport(win,hash));ButtonFor(tools,"Copy SHA-256",()=>Clipboard.SetText(hash));
+   var tools=Bar();ButtonFor(tools,"Open VirusTotal report",()=>{
+    if(!gate){ShowReport(win,hash);return;}
+    bool? answer=null;
+    ShowPage(win,Report(hash),"VirusTotal","ReportBrowser",ReportSite,b=>answer=b);
+    if(answer.HasValue){Say((answer.Value?"Manual review accepted / ":"VirusTotal review skipped / ")+name);win.DialogResult=true;}
+   });ButtonFor(tools,"Copy SHA-256",()=>Clipboard.SetText(hash));
   }else {
    Label("Select an installed file or paste its SHA-256 below to view a report without a key.");
    var field=new TextBox{Style=(Style)FindResource(typeof(TextBox)),FontFamily=new System.Windows.Media.FontFamily("Consolas"),Margin=new Thickness(0,0,0,12)};
@@ -73,7 +78,10 @@ partial class Manager{
   }
   if(gate){
    Label("VirusTotal has not been verified automatically. Cancel if the report is missing, suspicious or unclear.");
-   var actions=Bar();ButtonFor(actions,"Cancel",()=>win.DialogResult=false);ButtonFor(actions,"Continue without automatic verification",()=>win.DialogResult=true);
+   Label("Continue to the next step to confirm installation or activation. Skipping does not verify the file.");
+   var actions=Bar();ButtonFor(actions,"Reviewed • Continue",()=>{Say("Manual review accepted / "+name);win.DialogResult=true;});
+   ButtonFor(actions,"Skip review and continue",()=>{Say("VirusTotal review skipped / "+name);win.DialogResult=true;});
+   ButtonFor(actions,"Cancel",()=>win.DialogResult=false);
   }else{
    Label("Automatic checks   /   optional personal API key",17);
    Label("With a key, ViceForge sends hashes during scans, installation and enabling. Flagged, missing or failed results block those changes. Free personal accounts allow 4 requests per minute. The key stays in memory until you close ViceForge.");

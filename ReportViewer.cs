@@ -12,7 +12,7 @@ partial class Manager {
   Uri.TryCreate(address,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.UserInfo==""&&u.IsDefaultPort&&
   host is "aviary.at" or "portwatch-vi.xyz"&&u.Host==host&&
   (u.AbsolutePath=="/mods"||u.AbsolutePath.StartsWith("/mods/",StringComparison.Ordinal));
- void ShowPage(Window owner,string url,string site,string storage,Func<string,bool> allowed){
+ void ShowPage(Window owner,string url,string site,string storage,Func<string,bool> allowed,Action<bool>? proceed=null){
   if(!allowed(url))throw new InvalidDataException("Unapproved page.");
   var area=SystemParameters.WorkArea;
   var dialog=new Window{
@@ -36,6 +36,16 @@ partial class Manager {
    var button=new Button{Content=caption,Style=(Style)FindResource(typeof(Button))};
    button.Click+=(_,_)=>action();
    buttons.Children.Add(button);
+  }
+  if(proceed!=null){
+   var actions=new WrapPanel{Margin=new Thickness(6)};
+   DockPanel.SetDock(actions,Dock.Bottom);frame.Children.Add(actions);
+   void Choice(string name,bool answer){
+    var button=new Button{Content=name,Style=(Style)FindResource(typeof(Button))};
+    button.Click+=(_,_)=>{proceed(answer);dialog.Close();};actions.Children.Add(button);
+   }
+   Choice("Reviewed • Continue",true);
+   Choice("Skip review and continue",false);
   }
   WebView2? current=null;
   void Release(){

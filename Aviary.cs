@@ -52,7 +52,7 @@ partial class Manager {
    }
    var notes=(row.Hints==""?"":"Requires "+row.Hints+"\n")+(v.ValueKind==JsonValueKind.Object&&v.TryGetProperty("changelog",out var log)?Field(log,"en"):"");
    if(v.ValueKind==JsonValueKind.Object&&v.TryGetProperty("install",out var install)&&install.ValueKind==JsonValueKind.Array)
-    row.Plugins=install.EnumerateArray().Select(x=>Field(x,"from").Split('/').Last()).Where(Binary).ToList();
+    row.Plugins=install.EnumerateArray().Select(x=>Field(x,"from").Split('/').Last()).Where(n=>Binary(n)||ScriptEntry(n)).ToList();
    var entry=new RegistryEntry(row,new(Field(v,"version"),notes,assets));
    foreach(var version in m.GetProperty("versions").EnumerateArray()){
     if(Field(version,"available").Equals("false",StringComparison.OrdinalIgnoreCase)||!version.TryGetProperty("asset",out var releaseAsset))continue;

@@ -72,8 +72,10 @@ partial class Manager{
  DateTime freshUntil;
  static bool MatchMod(Item mod,Item row){
   string Clean(string input)=>Regex.Replace(input.ToLowerInvariant(),"[^a-z0-9]","");
-  var name=Clean(Path.GetFileNameWithoutExtension(mod.Name));
-  return row.Plugins.Contains(mod.Name,Paths)||name.Length>=3&&(name==Clean(row.Alias)||name==Clean(row.AvId)||name==Clean(row.Name)||name==Clean(row.Repo.Split('/').Last()));
+  var name=Clean(mod.PackageId!=""?mod.PackageId:Paths.Equals(mod.Name,"main.lua")&&mod.Key!=""?Path.GetFileName(Path.GetDirectoryName(mod.Key))??"":Path.GetFileNameWithoutExtension(mod.Name));
+  if(mod.PackageId!=""&&SearchKey(mod.Name)==SearchKey(row.Name)&&SearchKey(mod.Name).Length>=4)return true;
+  if(name is "main" or "init" or "index" or "plugin" or "mod" or "loader" or "config")return false;
+  return row.Plugins.Contains(mod.Name,Paths)||name.Length>=3&&(name==Clean(row.ListingId)||name==Clean(row.Alias)||name==Clean(row.AvId)||name==Clean(row.Name)||name==Clean(row.Repo.Split('/').Last()));
  }
  void Suggestions(){
   foreach(var mod in installed.Where(m=>!m.Core&&m.Repo=="")){
@@ -106,6 +108,7 @@ partial class Manager{
   catalog=Merge(catalog,entries);cached=!catalog.Any(x=>x.Live);
   freshUntil=DateTime.UtcNow.AddHours(2);
   Say($"Discover Mods / {catalog.Count} rows, {entries.Count} aVIary listings");
+  if(autoReady&&linking==null)await AutoLink(false);
   Describe();Suggestions();if(online)View(true);else Display();
  }
  async void Catalog(object s,RoutedEventArgs e)=>await Run(Load);
@@ -171,14 +174,20 @@ partial class Manager{
   }
  }
  async void Updates(object s,RoutedEventArgs e)=>await Run(async()=>{
-  if(installed.Any(x=>!x.Core&&x.Repo=="")){
+  if(installed.Any(NeedsLink)){
    if(cached||DateTime.UtcNow>=freshUntil)await Load();
    await AutoLink();
   }
   await Check();if(catalog.Count>0)Suggestions();Say("Update check finished. Use Link to mod for unmatched files.");
  });
  async void Review(object s,RoutedEventArgs e)=>await Run(async()=>{
-  var target=Pick();if(target.Core||target.Repo=="")throw new Exception("Select a linked, unprotected mod.");
+  var target=Pick();
+  if(target.Core&&Paths.Equals(Path.GetFileName(target.Key),"vise_core.dll")&&target.Repo!=""){
+   await Deploy(target.Repo,null);return;
+  }
+  if(target.Core||target.Repo=="")throw new Exception("Select a linked, unprotected mod.");
+  GuardShared(target);
+  if(cfg.Data.GetValueOrDefault(target.Key)?.Inferred==true&&!Confirm($"This automatic link lacks a verified release hash. Verify that {target.Repo} is the correct source for {target.Name} before updating. Continue?"))return;
   await Deploy(target.Repo,target);
  });
  async void Install(object s,RoutedEventArgs e)=>await Run(async()=>{

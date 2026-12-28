@@ -43,7 +43,7 @@ partial class Manager {
     var path=await StageLocal(source,temp.FullName);
     var hash=await FileHashAsync(path);
     var file=new Asset(Path.GetFileName(path),"",new FileInfo(path).Length,"sha256:"+hash);
-    var selection=Choose(p,"Local import",file.name,"Local file from "+source+"\nSHA-256 "+hash+"\nOnly install files from authors you trust. This import starts unlinked.",[file],null,true);
+    var selection=Choose(p,"Local import",file.name,"Local file from "+source+"\nSHA-256 "+hash+"\nOnly install files from authors you trust. ViceForge will check for a catalog match.",[file],null,true);
     if(selection==null)return;
     var folder=selection.Value.Item2;
     

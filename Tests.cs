@@ -337,6 +337,10 @@ partial class Manager{
     ArchivePackage(fixture,VerifyPackage(fixture,atmItem),atmItem.PackageId);
     RestorePackage(fixture,ArchivedPackages(fixture).Single(),false);
     Assert(File.Exists(atmItem.PathName),"VISE Trash restore");
+    window.CommitPackage(fixture,packageParts,project,"v1.1.1",atmItem,()=>{},true);
+    Assert(File.Exists(atmItem.Key)&&!File.Exists(atmItem.PathName),"install VISE enabled at final approval");
+    window.ReadLocal();
+    Pump(window.TogglePackage(fixture,window.installed.Single(x=>x.PackageId=="atm_mod")));
    }
    var package=Path.Combine(dir.FullName,"multipart.zip");
    using(var archive=ZipFile.Open(package,ZipArchiveMode.Create)){
@@ -401,13 +405,74 @@ partial class Manager{
    Assert(own.Count==2&&!own.Contains(original)&&!own.Contains(shared),"exclude cross-package shared and pre-existing files");
    var settings=Path.Combine(folder,"Racer.ini");File.WriteAllText(settings,"edited");
    window.TrashGroup(fixture,racer,VerifyPlugin(fixture,racer),own,()=>{});
-   var trash=Deleted(fixture).Single();
+   var trash=Deleted(fixture).Single(x=>x.Name==racer.Name);
    Assert(!File.Exists(settings)&&!Directory.Exists(Path.Combine(folder,"Racer","ui"))&&File.Exists(shared)&&File.Exists(original),"only private files and empty owned directories removed");
    File.WriteAllText(settings,"new");
    try{window.RecoverGroup(fixture,trash,false,()=>{});throw new Exception("conflict missed");}catch(IOException){}
    Assert(File.ReadAllText(settings)=="new"&&!File.Exists(racer.PathName),"restore refuses replacement");
    File.Delete(settings);window.RecoverGroup(fixture,trash,false,()=>{});
    Assert(File.ReadAllText(settings)=="edited"&&File.Exists(racer.PathName)&&File.Exists(shared),"restore config and disabled plugin");
+   var direct=new Part(racer.PathName,Path.Combine(folder,"Approved.asi"),true){Hash=Digest(racer.PathName)};
+   window.Plan([direct],"demo/approved",null);ActivateNew([direct],true);
+   window.Commit([direct],"demo/approved","1",()=>{});
+   Assert(File.Exists(direct.Key)&&!File.Exists(direct.Key+".disabled"),"enabled managed install writes active file");
+   var tracked=fixture with{Dir=Directory.CreateDirectory(Path.Combine(dir.FullName,"track")).FullName};
+   var homeMods=Directory.CreateDirectory(Path.Combine(tracked.Runner,"mods")).FullName;
+   window.profile=tracked;window.cfg=new();window.catalog.Clear();window.verified.Clear();
+   var primary=Path.Combine(homeMods,"Rain.asi");
+   var exclusive=Path.Combine(homeMods,"Rain.ini");
+   var priorFile=Path.Combine(homeMods,"Rain-old.ini");
+   var dependency=Path.Combine(homeMods,"ViceHook.dll");
+   File.WriteAllText(priorFile,"original");
+   File.WriteAllText(dependency,"loader");
+   var beforeSetup=Snapshot(tracked);
+   File.WriteAllText(priorFile,"changed");
+   File.WriteAllText(primary,"binary");
+   File.WriteAllText(exclusive,"config");
+   var complete=Snapshot(tracked);
+   var payload=complete.Select(kv=>PayloadId(kv.Key,kv.Value)).ToHashSet(Paths);
+   var changes=Difference(beforeSetup,complete,payload);
+   Assert(changes.Count(x=>x.Change=="Added")==2&&changes.Single(x=>x.Path==priorFile).Change=="Changed"&&changes.Single(x=>x.Path==dependency).Change=="Already present","setup inventory distinguishes additions and replacements");
+   window.ReadLocal();
+   window.RecordSetup(tracked,new(tracked.Runner,"dev/rain","v1","install.bat",DateTime.UtcNow,0,changes),payload,"dev/rain",()=>{});
+   window.cfg=JsonSerializer.Deserialize<Config>(JsonSerializer.Serialize(window.cfg))!;
+   window.ReadLocal();
+   var rain=window.installed.Single(x=>x.Key==primary);
+   Assert(rain.Repo=="dev/rain"&&rain.Version=="v1"&&rain.Enabled&&window.installed.Single(x=>x.Key==dependency).Core,"external entry source and protection survive restart");
+   Assert(window.Exclusive(tracked,rain).SequenceEqual(new[]{exclusive}),"external cleanup excludes pre-existing files");
+   File.WriteAllText(exclusive,"personal");
+   Assert(window.Exclusive(tracked,rain).Count==0,"external modified settings preserved");
+   File.WriteAllText(exclusive,"config");
+   var secondLog=Difference(complete,complete,payload);
+   window.RecordSetup(tracked,new(tracked.Runner,"dev/another","1","setup.exe",DateTime.UtcNow,0,secondLog),payload,"dev/another",()=>{});
+   Assert(window.Exclusive(tracked,rain).Count==0,"shared installer companions retained");
+   try{window.GuardShared(rain);throw new Exception("shared guard failed");}catch(IOException){Assert(File.Exists(primary),"shared external plugin protected");}
+   var loosePath=Path.Combine(homeMods,"ClearSkies.asi");File.WriteAllText(loosePath,"manual");
+   window.ReadLocal();
+   var listing=new Item{Live=true,Name="Clear Skies",Repo="dev/clearskies"};
+   var looseMod=window.installed.Single(x=>x.Key==loosePath);
+   Assert(UniqueListing(looseMod,[listing,new Item{Live=true,Name="Clear Skies",Repo="other/sky"}])==null,"ambiguous links stay unresolved");
+   window.catalog=[listing];
+   Pump(window.AutoLink(false,()=>{}));
+   Assert(window.cfg.Data[loosePath].Inferred&&window.cfg.Data[loosePath].Repo==listing.Repo&&window.cfg.Data[loosePath].Version=="","automatic name link does not invent a version");
+   window.verified=[new RegistryEntry(new Item{Repo="aviary:clear"},new ReleaseData("v2","",[])){Previous=[(Digest(loosePath),"v2")]}];
+   Pump(window.AutoLink(false,()=>{}));
+   Assert(!window.cfg.Data[loosePath].Inferred&&window.cfg.Data[loosePath].Version=="v2","verified hash supersedes a name match");
+   void ClickDialog(string caption){
+    window.Dispatcher.InvokeAsync(()=>{
+     var dialog=window.OwnedWindows.Cast<Window>().First(w=>w.IsVisible);
+     var controls=((Panel)dialog.Content).Children.OfType<Panel>().SelectMany(panel=>panel.Children.OfType<Button>());
+     var action=controls.SingleOrDefault(b=>(string)b.Content==caption);
+     if(action==null||!action.IsVisible||!action.IsEnabled){dialog.Close();return;}
+     action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+   }
+   foreach(var button in new[]{"Skip review and continue","Reviewed • Continue"}){
+    ClickDialog(button);Assert(window.ReportDialog("mock.asi",sha,true),"manual VirusTotal / "+button);
+   }
+   foreach(var button in new[]{"Install and enable","Install disabled"}){
+    ClickDialog(button);Assert(window.Preview("Review","Test",["demo"],"Install disabled",false,out var enabled,true)&&enabled==(button=="Install and enable"),"activation decision / "+button);
+   }
    return 0;
   }catch(Exception ex){Console.WriteLine(ex);return 1;}
   finally{dir.Delete(true);}

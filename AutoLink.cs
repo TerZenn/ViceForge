@@ -18,20 +18,51 @@ partial class Manager {
  }
  static List<(string Repo,string Tag)> ExactLinks(IEnumerable<RegistryEntry> entries,string hash)=>
   entries.SelectMany(e=>e.Previous.Where(p=>Paths.Equals(p.Hash,hash)).Select(p=>(e.Row.Repo,p.Tag))).Distinct().ToList();
- async Task AutoLink(){
+ bool autoReady,linkQueued,matching,linkPending;
+ bool NeedsLink(Item m)=>!m.Core&&(m.Repo==""||cfg.Data.GetValueOrDefault(m.Key)?.Inferred==true);
+ void QueueLinks(){
+  if(!autoReady||linkQueued||matching||!installed.Any(NeedsLink))return;
+  if(busy){linkPending=true;return;}
+  linkQueued=true;
+  Dispatcher.InvokeAsync(async ()=>{
+   linkQueued=false;
+   if(busy){linkPending=true;return;}
+   if(profile==null||!installed.Any(NeedsLink))return;
+   await Run(async ()=>{
+    if(DateTime.UtcNow>=freshUntil)await Load();
+    else await AutoLink(false);
+   });
+  },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+ }
+ static Item? UniqueListing(Item mod,IEnumerable<Item> source){
+  var rows=source.Where(r=>r.Live&&Supported(r.Repo)&&MatchMod(mod,r)).ToList();
+  var named=rows.Where(r=>r.Plugins.Contains(mod.Name,Paths)).ToList();
+  var candidates=named.Count>0?named:rows;
+  return candidates.Count==1?candidates[0]:null;
+ }
+ async Task AutoLink(bool deep=true,Action? persist=null){
+  if(matching)return;
+  matching=true;
+  try{
   long budget=128*1024*1024;
-  int linked=0;
-  foreach(var mod in installed.Where(m=>m.PackageId==""&&!m.Core&&m.Repo=="").ToList()){
+  int linked=0,inferred=0;
+  foreach(var mod in installed.Where(NeedsLink).ToList()){
    try{
     Guard(mod.PathName);
     using var handle=File.Open(mod.PathName,FileMode.Open,FileAccess.Read,FileShare.Read);
     var hash=Convert.ToHexString(await SHA256.HashDataAsync(handle));
     if(mod.Hash!=""&&!Paths.Equals(mod.Hash,hash))continue;
     var matches=ExactLinks(verified,hash);
+    if(installed.Count(x=>Paths.Equals(x.Key,mod.Key))!=1)continue;
     if(matches.Count==0){
-     var rows=catalog.Where(r=>r.Live&&Supported(r.Repo)&&MatchMod(mod,r)).Take(2).ToList();
-     if(rows.Count!=1)continue;
-     var row=rows[0];
+     var row=UniqueListing(mod,catalog);
+     if(row==null)continue;
+     if(mod.Repo==""){
+      cfg.Data[mod.Key]=new(row.Repo,mod.Version,hash,true);
+      mod.Repo=row.Repo;mod.Hash=hash;inferred++;
+      Say($"Auto-linked {mod.Name} to {row.Repo} by name. Version not verified.");
+     }
+     if(!deep||mod.PackageId!="")continue;
      var key=registry.ContainsKey("aviary:"+row.AvId)?"aviary:"+row.AvId:row.Repo;
      var release=await Latest(key);
      foreach(var asset in release.assets.Where(a=>Allowed(a,key))){
@@ -54,7 +85,12 @@ partial class Manager {
     linked++;Say($"Linked {mod.Name} to {match.Repo} {match.Tag} by SHA-256.");
    }catch(Exception e){Say("Could not match "+mod.Name+" / "+e.Message);}
   }
-  if(linked>0){Save();ReadLocal();Display();}
-  Say($"Matched {linked} installed files by SHA-256. Unverified files stay unlinked.");
+  if(linked+inferred>0){
+   var selected=(Rows.SelectedItem as Item)?.Key;
+   (persist??Save)();ReadLocal();Display();
+   if(!online&&Rows.Items.Cast<Item>().FirstOrDefault(x=>x.Key==selected) is Item prior)Rows.SelectedItem=prior;
+  }
+  if(deep||linked+inferred>0)Say($"Matched {linked} by SHA-256. {installed.Count(x=>cfg.Data.GetValueOrDefault(x.Key)?.Inferred==true)} name matches awaiting verification.");
+  }finally{matching=false;}
  }
 }
