@@ -150,13 +150,13 @@ partial class Manager:Window{
   Display();
  }
  void Display(){IEnumerable<Item> source=online?catalog:installed;
-  if(online&&linking!=null)source=catalog.OrderByDescending(row=>MatchMod(linking,row)).Select(row=>new Item{AvId=row.AvId,Live=row.Live,Project=row.Project,Alias=row.Alias,ListingId=row.ListingId,Art=row.Art,Hints=row.Hints,Name=row.Name,Repo=row.Repo,Detail=row.Detail,State=MatchMod(linking,row)?"Possible match":row.State});
+  if(online&&linking!=null)source=catalog.OrderByDescending(row=>MatchMod(linking,row)).Select(row=>new Item{Description=row.Description,AvId=row.AvId,Live=row.Live,Project=row.Project,Alias=row.Alias,ListingId=row.ListingId,Art=row.Art,Hints=row.Hints,Name=row.Name,Repo=row.Repo,Detail=row.Detail,State=MatchMod(linking,row)?"Possible match":row.State});
   var list=source.ToList();
   if(online)foreach(var row in list)row.Warning=Compatibility(row);
   Rows.ItemsSource=list.Where(i=>Matches(i,Filter.Text)).ToList();
-  Rows.SelectedItem=Rows.Items.Cast<Item>().FirstOrDefault(i=>i.LocalArt!="")??Rows.Items.Cast<Item>().FirstOrDefault();if(Rows.SelectedItem!=null)Rows.ScrollIntoView(Rows.SelectedItem);Hero(Rows.SelectedItem as Item);}
+  Rows.SelectedItem=Rows.Items.Cast<Item>().FirstOrDefault(i=>i.LocalArt!="")??Rows.Items.Cast<Item>().FirstOrDefault();if(Rows.SelectedItem!=null)Rows.ScrollIntoView(Rows.SelectedItem);Hero(Rows.SelectedItem as Item);UpdateDetails();}
  void Search(object s,TextChangedEventArgs e)=>Display();
- void Selected(object s,SelectionChangedEventArgs e){DeleteButton.IsEnabled=!online&&Rows.SelectedItem is Item {Core:false};WorksButton.Content=Rows.SelectedItem is Item i&&cfg.Working.Contains(i.Key)?"Undo confirmation":"Works here";Hero(Rows.SelectedItem as Item);}
+ void Selected(object s,SelectionChangedEventArgs e){DeleteButton.IsEnabled=!online&&Rows.SelectedItem is Item {Core:false};WorksButton.Content=Rows.SelectedItem is Item i&&cfg.Working.Contains(i.Key)?"Undo confirmation":"Works here";Hero(Rows.SelectedItem as Item);UpdateDetails();}
  void ShowLocal(object s,RoutedEventArgs e){linking=null;View(false);}
  void ShowOnline(object s,RoutedEventArgs e){linking=null;View(true);if(cached||DateTime.UtcNow>=freshUntil)Catalog(s,e);}
  Item Pick()=>Rows.SelectedItem as Item??throw new Exception("Select a row first.");

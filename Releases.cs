@@ -53,7 +53,7 @@ partial class Manager{
    if(repo==null&&mapKey!=null&&depth<=3)repo=RepoValue(mapKey,true);
    if(repo!=null){
     var name=Field(node,"name","title","displayName");
-    found.TryAdd(repo,new Item{Art=CoverField(node),Hints=Targets(node),Repo=repo,Name=name.Length is >0 and <120?name:repo.Split('/')[1],Detail="github.com/"+repo,State="Portwatch"});
+    found.TryAdd(repo,new Item{Description=PortText(node),Art=CoverField(node),Hints=Targets(node),Repo=repo,Name=name.Length is >0 and <120?name:repo.Split('/')[1],Detail="github.com/"+repo,State="Portwatch"});
     return;
    }
    foreach(var prop in node.EnumerateObject()){

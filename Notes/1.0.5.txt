@@ -1,0 +1,5 @@
+Read before installing
+Select a mod in Discover Mods to see its description beside the list. Hide the pane for more room, or bring it back with Details.
+
+Stay in ViceForge
+Mod page opens the listing inside the manager. If both sites list a mod, choose Portwatch or aVIary. Close the viewer to return to your selection. Use Scan & install for downloads.

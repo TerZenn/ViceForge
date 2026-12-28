@@ -21,7 +21,7 @@ partial class Manager{
   }else if(url==""&&(host==""||host=="github")&&RepoValue(repo,true) is string github){
    key=github;detail="github.com/"+github;
   }
-  return new Item{ListingId=id,Name=string.IsNullOrWhiteSpace(name)?id:name,Repo=key,Art=CoverField(node),Hints=Targets(node),Detail=detail,State=ValidRepo(key)?"Portwatch":GitLab(key)?"GitLab":"Listing only"};
+  return new Item{Description=PortText(node),ListingId=id,Name=string.IsNullOrWhiteSpace(name)?id:name,Repo=key,Art=CoverField(node),Hints=Targets(node),Detail=detail,State=ValidRepo(key)?"Portwatch":GitLab(key)?"GitLab":"Listing only"};
  }
  void OpenListing(object sender,RoutedEventArgs args){
   if(busy||Rows.SelectedItem is not Item item||item.ListingId==""&&item.AvId=="")return;
@@ -33,7 +33,12 @@ partial class Manager{
    }
    menu.IsOpen=true;return;
   }
-  try{Process.Start(new ProcessStartInfo(item.ListingId==""||sender is "aVIary"?"https://aviary.at/mods/"+Uri.EscapeDataString(item.AvId)+"/":"https://portwatch-vi.xyz/mods/#"+Uri.EscapeDataString(item.ListingId)){UseShellExecute=true});}
+  try{
+   var av=item.ListingId==""||sender is "aVIary";
+   var host=av?"aviary.at":"portwatch-vi.xyz";
+   var url="https://"+host+"/mods/"+(av?Uri.EscapeDataString(item.AvId)+"/":"#"+Uri.EscapeDataString(item.ListingId));
+   ShowPage(this,url,av?"aVIary":"Portwatch","CatalogBrowser",address=>CatalogPage(address,host));
+  }
   catch(Exception ex){Say(ex.Message);}
  }
  void ConfirmWorks(object sender,RoutedEventArgs args){

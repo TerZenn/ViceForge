@@ -35,7 +35,7 @@ partial class Manager {
   foreach(var m in root.GetProperty("mods").EnumerateArray()){
    var id=Field(m,"id");
    if(!Regex.IsMatch(id,@"\A[\w-][\w.-]{0,159}\z"))continue;
-   var row=new Item{AvId=id,Repo="aviary:"+id,Name=Field(m,"name"),State="Listing only",Detail=Field(m,"author")};
+   var row=new Item{Description=SummaryText(m),AvId=id,Repo="aviary:"+id,Name=Field(m,"name"),State="Listing only",Detail=Field(m,"author")};
    if(m.TryGetProperty("images",out var images)&&images.ValueKind==JsonValueKind.Array)row.Art=images.EnumerateArray().FirstOrDefault().ToString();
    if(m.TryGetProperty("requires",out var deps)&&deps.ValueKind==JsonValueKind.Array)
     row.Hints=string.Join(", ",deps.EnumerateArray().Select(d=>Field(d,"id")+" "+Field(d,"min")));
@@ -84,6 +84,7 @@ partial class Manager {
    }
    if(candidates.Length!=1||candidates[0].AvId!=""){result.Add(a);continue;}
    var p=candidates[0];
+   if(p.Description=="")p.Description=a.Description;
    p.AvId=a.AvId;p.Plugins=a.Plugins;p.Alias=a.Name;
    if(p.Art=="")p.Art=a.Art;
    if(p.Hints=="")p.Hints=a.Hints;

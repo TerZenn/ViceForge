@@ -7,11 +7,16 @@ partial class Manager {
     Uri.TryCreate(url,UriKind.Absolute,out var u) && u.Scheme=="https" && u.IsDefaultPort &&
     u.UserInfo=="" && u.Host=="www.virustotal.com" && u.AbsolutePath.StartsWith("/gui/file/",StringComparison.Ordinal);
 
- void ShowReport(Window owner,string hash){
-  string url=Report(hash);
+ void ShowReport(Window owner,string hash)=>ShowPage(owner,Report(hash),"VirusTotal","ReportBrowser",ReportSite);
+ static bool CatalogPage(string address,string host)=>
+  Uri.TryCreate(address,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.UserInfo==""&&u.IsDefaultPort&&
+  host is "aviary.at" or "portwatch-vi.xyz"&&u.Host==host&&
+  (u.AbsolutePath=="/mods"||u.AbsolutePath.StartsWith("/mods/",StringComparison.Ordinal));
+ void ShowPage(Window owner,string url,string site,string storage,Func<string,bool> allowed){
+  if(!allowed(url))throw new InvalidDataException("Unapproved page.");
   var area=SystemParameters.WorkArea;
   var dialog=new Window{
-   Owner=owner,Title="ViceForge   /   VirusTotal report",ShowInTaskbar=false,
+   Owner=owner,Title="ViceForge   /   "+site,ShowInTaskbar=false,
    WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,
    Width=Math.Min(1240,area.Width),Height=Math.Min(850,area.Height),MinWidth=640,MinHeight=400
   };
@@ -42,12 +47,12 @@ partial class Manager {
   }
   async void Load(){
    Release();
-   status.Text="VirusTotal   /   Connecting...";
+   status.Text=site+"   /   Connecting...";
    var view=new WebView2{DefaultBackgroundColor=System.Drawing.Color.FromArgb(15,22,38),AllowExternalDrop=false};
    current=view;
    frame.Children.Add(view);
    try{
-    var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"G6Manager","ReportBrowser");
+    var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"G6Manager",storage);
     var env=await CoreWebView2Environment.CreateAsync(null,folder);
     if(current!=view)return;
     var options=env.CreateCoreWebView2ControllerOptions();
@@ -69,18 +74,18 @@ partial class Manager {
     web.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
     web.LaunchingExternalUriScheme+=(_,e)=>e.Cancel=true;
     web.NavigationStarting+=(_,e)=>{
-     e.Cancel=!ReportSite(e.Uri);
-     status.Text=e.Cancel?"Only VirusTotal file reports can open here.":"VirusTotal   /   Loading report...";
+     e.Cancel=!allowed(e.Uri);
+     status.Text=e.Cancel?"Only "+site+" pages can open here.":site+"   /   Loading...";
     };
     web.NavigationCompleted+=(_,e)=>{
      if(current!=view || e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled)return;
-     status.Text=e.IsSuccess?"ViceForge   /   VirusTotal   /   Manual review":"Report unavailable. Check your connection and retry.";
+     status.Text=e.IsSuccess?"ViceForge   /   "+site+"   /   Read only":"Page unavailable. Check your connection and retry.";
     };
     web.Navigate(url);
    }catch(Exception ex){
     if(current!=view)return;
     Release();
-    status.Text="Report unavailable. Check Microsoft Edge WebView2 Runtime.";
+    status.Text="Page unavailable. Check Microsoft Edge WebView2 Runtime.";
     status.ToolTip=ex.Message;
    }
   }

@@ -46,6 +46,7 @@ partial class Manager{
     foreach(var entry in av)entry.Row.Live=true;
     foreach(var entry in pw)entry.Live=true;
     var merged=Merge(pw,av);
+    Console.WriteLine($"Descriptions {merged.Count(x=>x.Description!="")}/{merged.Count}");
     Assert(merged.Count(x=>x.AvId!="")==av.Count&&merged.Count(x=>x.ListingId!="")==pw.Count&&merged.Count<pw.Count+av.Count,"all catalog identities retained");
     Console.WriteLine($"PW {pw.Count}, AV {av.Count}, install candidates {av.Count(e=>e.Release.assets.Length>0)}, merged {merged.Count}");
     foreach(var group in merged.GroupBy(x=>SearchKey(x.Name)).Where(g=>g.Count()>1)) Console.WriteLine(string.Join(" vs ",group.Select(x=>x.Name+" "+x.Project)));
@@ -76,13 +77,29 @@ partial class Manager{
    profiles=[new Profile("Vodka",dir.FullName,"Vodka","vodka.exe"),new Profile("Scarlett",dir.FullName,"Scarlett","scarlett.exe")];
    window.Profiles.ItemsSource=profiles;
    window.Profiles.SelectedItem=profiles[0];
-   window.catalog=ParseFeed("""{"mods":[{"repo":"dev/mod-A","launchers":["Scarlett"],"cover":"/data/a.jpg"},{"repo":"dev/mod-B","launchers":["Vodka"]}]}""");
+   window.catalog=ParseFeed("""{"mods":[{"repo":"dev/mod-A","gh":{"description":"Drive","lead":"Drive a taxi."},"launchers":["Scarlett"],"cover":"/data/a.jpg"},{"repo":"dev/mod-B","launchers":["Vodka"]}]}""");
    window.View(true);
+   Assert(window.DetailsPane.Visibility==Visibility.Visible&&window.DetailsText.Text=="Drive a taxi.","selected mod description");
+   foreach(var size in new[]{new Size(930,450),new Size(1170,650)}){
+    window.Body.Measure(size);
+    window.Body.Arrange(new Rect(size));
+    window.Body.UpdateLayout();
+    Assert(window.Rows.ActualWidth>=370&&window.DetailsPane.ActualWidth>=250&&window.Rows.ActualHeight>=120,"details layout at "+size);
+   }
+   window.Rows.SelectedIndex=1;
+   Assert(window.DetailsText.Text.Contains("No description"),"selection clears previous text");
+   window.ToggleDetails(window,new());Assert(window.DetailsPane.Visibility==Visibility.Collapsed,"hide details");
+   window.ToggleDetails(window,new());
+   window.Filter.Text="match-nothing";
+   Assert(window.DetailsPane.Visibility==Visibility.Collapsed,"no results hide details");
+   window.Filter.Clear();
+   Assert(CatalogPage("https://aviary.at/mods/example/","aviary.at")&&CatalogPage("https://portwatch-vi.xyz/mods/#demo","portwatch-vi.xyz")&&!CatalogPage("https://aviary.at.example/mods/","aviary.at")&&!CatalogPage("https://aviary.at/settings","aviary.at")&&!CatalogPage("file:///mods/test","aviary.at"),"viewer restricted to catalog");
    Assert(window.Rows.Items.Count==2&&window.catalog[0].Warning.Contains("May not work on Vodka"),"other launcher visible with warning");
    Assert(ArtUri(window.catalog[0].Art,"dev/mod-A")?.Host=="portwatch-vi.xyz"&&ArtUri("https://example.com/test","dev/mod-A")==null,"cover origin restrictions");
    window.Profiles.SelectedItem=profiles.First(p=>p.Family=="Scarlett");
    Assert(window.online&&window.Rows.Items.Count==2&&window.catalog[1].Warning.Contains("May not work on Scarlett"),"switch profiles in catalog");
    window.View(false);
+   Assert(window.DetailsPane.Visibility==Visibility.Collapsed,"installed hides details");
    var folder=Directory.CreateDirectory(Path.Combine(dir.FullName,"demo","mods")).FullName;
    File.WriteAllText(Path.Combine(dir.FullName,"demo","vodka.exe"),"fixture");
    var mod=Path.Combine(folder,"Sample.asi");File.WriteAllText(mod,"test plugin");
