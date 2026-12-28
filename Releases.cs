@@ -53,7 +53,7 @@ partial class Manager{
    if(repo==null&&mapKey!=null&&depth<=3)repo=RepoValue(mapKey,true);
    if(repo!=null){
     var name=Field(node,"name","title","displayName");
-    found.TryAdd(repo,new Item{Description=PortText(node),Art=CoverField(node),Hints=Targets(node),Repo=repo,Name=name.Length is >0 and <120?name:repo.Split('/')[1],Detail="github.com/"+repo,State="Portwatch"});
+    found.TryAdd(repo,new Item{Stats=Ranking.Read(node),Description=PortText(node),Art=CoverField(node),Hints=Targets(node),Repo=repo,Name=name.Length is >0 and <120?name:repo.Split('/')[1],Detail="github.com/"+repo,State="Portwatch"});
     return;
    }
    foreach(var prop in node.EnumerateObject()){
@@ -224,8 +224,8 @@ partial class Manager{
   try{
    if(SafeRelative(asset.name)!=Path.GetFileName(asset.name)||Regex.IsMatch(asset.name,@"^(con|aux|nul|prn|com\d|lpt\d)\.",RegexOptions.IgnoreCase))throw new Exception("Invalid asset name.");var path=Path.Combine(dir.FullName,asset.name);
    Say("Downloading to temporary storage • "+asset.name);
-   await Download(asset,path);Say("Scanning with Microsoft Defender…");
-   var hash=await ScanChecked(path);Say(asset.name+" • No threats found • "+hash);
+   await Download(asset,path);
+   var hash=await FileHashAsync(path);Say(asset.name+" • SHA-256 • "+hash);
    if(!Binary(path)&&vtKey!="")Say(asset.name+" • "+await Reputation(hash));
    await process(path,hash);
   }finally{
@@ -235,7 +235,7 @@ partial class Manager{
    }
   }
  }
- (Asset,string)? Choose(Profile p,string repo,string tag,string notes,Asset[] assets,Item? target){
+ (Asset,string)? Choose(Profile p,string repo,string tag,string notes,Asset[] assets,Item? target,bool local=false){
   var win=new Window{Owner=this,Title="Review release",Width=680,Height=605,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,FontSize=14};
   var panel=new StackPanel{Margin=new Thickness(22)};win.Content=panel;
   panel.Children.Add(new TextBlock{Text=p.Label+"   /   "+repo+"   /   "+tag,FontSize=17,TextWrapping=TextWrapping.Wrap});
@@ -249,7 +249,7 @@ partial class Manager{
   panel.Children.Add(info);
   var hint=new TextBlock{TextWrapping=TextWrapping.Wrap};panel.Children.Add(hint);
   var ack=new CheckBox{Content="I understand the compatibility risk and checked the folder and dependencies.",Foreground=Foreground,Margin=new Thickness(0,12,0,12)};
-  panel.Children.Add(ack);var go=new Button{Content="Download and scan"};panel.Children.Add(go);
+  panel.Children.Add(ack);var go=new Button{Content=local?"Review import":"Download and review"};panel.Children.Add(go);
   void Update(){
    ack.IsChecked=false;
    var family=p.Family=="Vodka"?"Vodka|vise":p.Family;

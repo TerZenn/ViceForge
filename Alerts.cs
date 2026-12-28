@@ -1,19 +1,9 @@
 partial class Manager {
- sealed class ScanFailure(string hash,string message):Exception(message){public string Hash=>hash;}
  readonly List<(string Hash,string Text)> alerts=[];
  void RecordAlert(string hash,string text){
   alerts.Insert(0,(hash,$"{DateTime.Now:g}   /   SHA-256\n{hash}\n\n{text}\n\nKeep the file disabled. A false positive requires confirmation from the detecting vendor. Check a newer report for the same hash before retrying."));
   if(alerts.Count>30)alerts.RemoveAt(30);
   Say("Review this result under VirusTotal / Scan alerts.");
- }
- async Task<string> ScanChecked(string file){
-  try{return await Scan(file);}
-  catch(ScanFailure ex){
-   var result="No API key. Open the hash report for manual review.";
-   if(vtKey!="")try{result=await Reputation(ex.Hash,false);}catch(Exception e){result=e.Message;}
-   RecordAlert(ex.Hash,Path.GetFileName(file)+"\n"+ex.Message+"\n\n"+result);
-   throw;
-  }
  }
  static string Evidence(JsonElement attr,int bad,int sus,int other){
   var labels=new List<string>();

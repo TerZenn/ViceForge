@@ -35,7 +35,7 @@ partial class Manager{
   if((int)res.StatusCode==429)throw new Exception("VirusTotal quota reached. Retry later.");
   if(!res.IsSuccessStatusCode)throw new Exception("VirusTotal lookup failed • HTTP "+(int)res.StatusCode);
   try{return Verdict(await res.Content.ReadAsStringAsync(),hash);}
-  catch(InvalidDataException e){if(record)RecordAlert(hash,"Defender found no threats.\n"+e.Message);throw;}
+  catch(InvalidDataException e){if(record)RecordAlert(hash,e.Message);throw;}
  }
  async void VirusTotal(object sender,RoutedEventArgs e){
   if(busy)return;
@@ -72,7 +72,7 @@ partial class Manager{
    ButtonFor(Bar(),"Open VirusTotal report",()=>ShowReport(win,field.Text.Trim()));
   }
   if(gate){
-   Label("Defender found no threats. VirusTotal has not been verified automatically. Cancel if the report is missing, suspicious or unclear.");
+   Label("VirusTotal has not been verified automatically. Cancel if the report is missing, suspicious or unclear.");
    var actions=Bar();ButtonFor(actions,"Cancel",()=>win.DialogResult=false);ButtonFor(actions,"Continue without automatic verification",()=>win.DialogResult=true);
   }else{
    Label("Automatic checks   /   optional personal API key",17);
@@ -86,7 +86,7 @@ partial class Manager{
     if(input.Password!=""&&!Regex.IsMatch(input.Password,@"\A[0-9a-fA-F]{64}\z"))throw new Exception("Enter a 64-character hex key or clear the field.");
     vtKey=input.Password;promptVT=ask.IsChecked==true;
     VtButton.Content=vtKey==""?"VirusTotal":"VirusTotal • API";
-    Say(vtKey==""?"VirusTotal • manual mode. Defender remains active.":"VirusTotal • automatic hash checks enabled for this session.");
+    Say(vtKey==""?"VirusTotal • manual mode.":"VirusTotal • automatic hash checks enabled for this session.");
     win.DialogResult=true;
    });
   }

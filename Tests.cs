@@ -46,6 +46,13 @@ partial class Manager{
     foreach(var entry in av)entry.Row.Live=true;
     foreach(var entry in pw)entry.Live=true;
     var merged=Merge(pw,av);
+    Assert(merged.Any(x=>x.Stats.Downloads>0)&&merged.Any(x=>x.Stats.Stars>0)&&merged.Any(x=>x.Stats.Added!=null),"catalog ranking data present");
+    var byDownloads=Ranked(merged,"Most downloaded","All sites","All categories").ToList();
+    Assert(byDownloads.First().Stats.Downloads==merged.Max(x=>x.Stats.Downloads)&&byDownloads.Last().Stats.Downloads==null,"unknown download counts last");
+    Assert(Ranked(merged,"Popular","All sites","All categories").First().Stats.Stars==merged.Max(x=>x.Stats.Stars),"popular by repository stars");
+    Assert(Ranked(merged,"Newest","All sites","All categories").First().Stats.Added==merged.Max(x=>x.Stats.Added),"newest first");
+    var categoryRows=Ranked(merged,"Recently updated","aVIary","vehicles").ToList();
+    Assert(categoryRows.Count>0&&categoryRows.All(x=>x.AvId!=""&&x.Stats.Tags.Contains("vehicles"))&&categoryRows[0].Stats.Updated==categoryRows.Max(x=>x.Stats.Updated),"combined source and category filters");
     Console.WriteLine($"Descriptions {merged.Count(x=>x.Description!="")}/{merged.Count}");
     Assert(merged.Count(x=>x.AvId!="")==av.Count&&merged.Count(x=>x.ListingId!="")==pw.Count&&merged.Count<pw.Count+av.Count,"all catalog identities retained");
     Console.WriteLine($"PW {pw.Count}, AV {av.Count}, install candidates {av.Count(e=>e.Release.assets.Length>0)}, merged {merged.Count}");
@@ -84,6 +91,7 @@ partial class Manager{
     window.Body.Measure(size);
     window.Body.Arrange(new Rect(size));
     window.Body.UpdateLayout();
+    Assert(window.ImportButton.TranslatePoint(new Point(window.ImportButton.ActualWidth,0),window.Body).X<=size.Width+1,"import visible at "+size);
     Assert(window.Rows.ActualWidth>=370&&window.DetailsPane.ActualWidth>=250&&window.Rows.ActualHeight>=120,"details layout at "+size);
    }
    window.Rows.SelectedIndex=1;
@@ -114,7 +122,7 @@ partial class Manager{
    while(window.busy){System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.Background);Thread.Sleep(10);}
    Console.WriteLine(window.Log.Text.Split('\n').LastOrDefault(x=>x!=""));
    Assert(window.Rows.SelectedItem==window.installed.Single(),"selection after toggle");
-   Assert(File.Exists(mod)&&File.ReadAllText(mod)=="test plugin","Defender and enable");
+   Assert(File.Exists(mod)&&File.ReadAllText(mod)=="test plugin","integrity and enable");
    var future=ParseFeed("""{"mods":[{"id":"first","name":"Future","forge":"future","repo":"a/b","repoUrl":"https://future.example/a/b"},{"id":"second","name":"No URL"},{"id":"third","repo":"a/b"},{"id":"fourth","repo":"a/b"}]}""");
    Assert(future.Count==4&&future.Where(x=>x.ListingId=="first"||x.ListingId=="second").All(x=>!ValidRepo(x.Repo)),"new hosts, absent links and shared repos");
    var feed=ParseFeed("""{"mods":[{"name":"Plugin","repo":"author/test"},{"github_url":"https://github.com/author/test/releases"},{"repository":"https://github.com.evil/owner/repo"},{"repo":"https://codeberg.org/test/mod"},{"repo":"other/fork","host":"gitlab"},{"url":"https://github.com/new/mod.git"}],"pending":[{"repo":"bad/test"}]}""");
@@ -172,6 +180,39 @@ partial class Manager{
     foreach(var name in names)archive.CreateEntry(name);
     return path;
    }
+   Assert(Importable("Test.ZIP")&&Importable("Test.dll")&&Importable("Test.ASI")&&!Importable("setup.exe"),"local import types");
+   var nested=MakeZip("nested","Release/Mod.asi","Release/Mod.ini");
+   using(var outer=ZipFile.Open(nested,ZipArchiveMode.Update)){
+    using var stream=outer.CreateEntry("bundles/source.zip").Open();
+    using var inner=new ZipArchive(stream,ZipArchiveMode.Create);
+    inner.CreateEntry("src/Program.cs");inner.CreateEntry("tools/setup.exe");
+   }
+   using(var outer=ZipFile.OpenRead(nested)){
+    var index=IndexZip(outer);
+    var contents=InnerListing(index[@"bundles\source.zip"]);
+    Assert(contents.Any(x=>x.Contains("Program.cs"))&&InstallerChoices(index.Keys).Length==0,"preview inner names without selecting inner EXE");
+   }
+   var importDir=Directory.CreateDirectory(Path.Combine(dir.FullName,"local-import"));
+   var staged=StageLocal(nested,importDir.FullName);Pump(staged);
+   Assert(staged.Result!=nested&&Digest(staged.Result)==Digest(nested),"import makes a private working copy");
+   try{Unpack(staged.Result,fixture,folder);throw new Exception("nested archive silently ignored");}catch(InvalidDataException){}
+   var outerParts=Unpack(staged.Result,fixture,folder,null,true);
+   Assert(outerParts.Count==2&&outerParts.Any(x=>x.Plugin)&&!Directory.EnumerateFiles(Path.Combine(importDir.FullName,"extracted"),"*",SearchOption.AllDirectories).Any(x=>Nested(x)||Executable(x)),"skip source ZIP, preserve plugin and config");
+   window.CleanupImport(importDir);
+   Assert(File.Exists(nested)&&!Directory.Exists(importDir.FullName),"import cleanup preserves original");
+   Assert(InstallerChoices(["setup/Install.EXE","source.zip"]).Single()=="setup/Install.EXE"&&InstallerChoices(["setup.exe","plugin.asi"]).Length==0&&InstallerChoices(["setup.exe","vise.mod.json"]).Length==0,"installer only offered without native plugin or VISE package");
+   var exeZip=MakeZip("installer","support/info.txt");
+   var sampleExe=Path.Combine(AppContext.BaseDirectory,"ViceForge.exe");
+   using(var z=ZipFile.Open(exeZip,ZipArchiveMode.Update))z.CreateEntryFromFile(sampleExe,"bundle/Install.exe");
+   using(var z=ZipFile.OpenRead(exeZip)){
+    var temp=Directory.CreateTempSubdirectory("ViceForgeTest-");
+    try{
+     var exe=StageInstaller(IndexZip(z),@"bundle\Install.exe",temp);
+     Assert(Digest(exe)==Digest(sampleExe)&&File.ReadAllText(exe+":Zone.Identifier").Contains("ZoneId=3")&&temp.GetFiles().Length==1,"isolated EXE staging with internet zone marker");
+    }finally{temp.Delete(true);}
+   }
+   var mixed=MakeZip("mixed","Mod.ASI","setup.exe");
+   Assert(Unpack(mixed,fixture,folder,null,true).Single().Plugin,"mixed ZIP excludes executable");
    var deep=MakeZip("deep","cover.png","Build/release/win64/First.asi","Build/release/win64/First.ini","Build/release/win64/First/ui/icon.png","Other/Mods/sub/dist/Second.dll","Other/Mods/sub/dist/data/options.json","Extra/Plugins/wrapper/pack/Third.asi");
    var mapped=Unpack(deep,fixture,folder,Path.Combine(folder,"Second.dll"));
    Assert(mapped.Count==7&&mapped.Any(x=>x.Key==Path.Combine(folder,"First.asi"))&&mapped.Any(x=>x.Key==Path.Combine(folder,"First.ini"))&&mapped.Any(x=>x.Key==Path.Combine(folder,"First","ui","icon.png"))&&mapped.Any(x=>x.Key==Path.Combine(folder,"data","options.json"))&&mapped.Any(x=>x.Key==Path.Combine(fixture.Dir,"plugins","Third.asi")),"branch-specific wrappers with root artwork and nested data");
@@ -201,10 +242,10 @@ partial class Manager{
     var atm=Path.Combine(Directory.CreateDirectory(Path.Combine(dir.FullName,"atm-test")).FullName,"atm.zip");
     File.Copy("obj/atm.zip",atm);
     Assert(Digest(atm)=="561F6A13486516B8FE35D1EBFED2D6DAFB121544388B217B14FCC1826729DAD4","Better ATMs 1.1.1 release checksum");
-    Pump(Scan(atm));
+    Pump(FileHashAsync(atm));
     var packageParts=Unpack(atm,fixture,folder);
     Assert(packageParts.Count==15&&packageParts.Count(x=>Script(x.Key))==13&&packageParts.Count(x=>x.Plugin)==1,"Better ATMs manifest, ASI and scripts");
-    foreach(var part in packageParts){var scan=Scan(part.Source);Pump(scan);part.Hash=scan.Result;if(part.Plugin)Validate(part.Source);}
+    foreach(var part in packageParts){var scan=FileHashAsync(part.Source);Pump(scan);part.Hash=scan.Result;if(part.Plugin)Validate(part.Source);}
     const string project="clock-worked/better-atms";
     window.CommitPackage(fixture,packageParts,project,"v1.1.1",null,()=>{});
     window.ReadLocal();
@@ -246,7 +287,7 @@ partial class Manager{
    var lab=(LabAsset)labTask.Result.assets.Single();
    Assert(lab.name=="multi.zip"&&lab.Checksum!=null&&Allowed(lab,labRepo)&&!Allowed(lab,"gitlab.com/team/other"),"GitLab project, package, checksum and origin checks");
    Pump(window.WithDownload(lab,(path,hash)=>{
-    Assert(hash==Digest(package)&&Unpack(path,fixture,folder).Count==7,"GitLab ZIP checksum, Defender and extraction");
+    Assert(hash==Digest(package)&&Unpack(path,fixture,folder).Count==7,"GitLab ZIP checksum, hash and extraction");
     return Task.CompletedTask;
    }));
    var rejected=false;
@@ -258,7 +299,7 @@ partial class Manager{
     try{
      Pump(window.WithDownload(asset,(path,hash)=>{
       work=Path.GetDirectoryName(path)!;
-      Assert(Unpack(path,fixture,folder).Count==7,"redirected ZIP download and Defender scan");
+      Assert(Unpack(path,fixture,folder).Count==7,"redirected ZIP download and integrity check");
       if(fail)throw new IOException("test failure");
       return Task.CompletedTask;
      }));
@@ -268,10 +309,10 @@ partial class Manager{
    var original=Path.Combine(folder,"Racer","existing.ini");Directory.CreateDirectory(Path.GetDirectoryName(original)!);File.WriteAllText(original,"keep mine");
    var shared=Path.Combine(folder,"Racer","shared.png");
    var stage=Path.Combine(dir.FullName,"extracted");
-   Pump(Scan(package));
+   Pump(FileHashAsync(package));
    var parts=Unpack(package,fixture,folder);
    Assert(parts.Count==7&&parts.Count(x=>x.Plugin)==2,"multi-binary ZIP with wrapper, mods and plugins");
-   foreach(var part in parts){var scan=Scan(part.Source);Pump(scan);part.Hash=scan.Result;if(part.Plugin)Validate(part.Source);}
+   foreach(var part in parts){var scan=FileHashAsync(part.Source);Pump(scan);part.Hash=scan.Result;if(part.Plugin)Validate(part.Source);}
    window.Plan(parts,"demo/racer",null);
    try{window.Commit(parts,"demo/racer","1",()=>throw new IOException("injected save failure"));throw new Exception("failure missed");}catch(IOException){}
    Assert(!File.Exists(shared)&&!File.Exists(Path.Combine(folder,"Racer.asi.disabled"))&&File.ReadAllText(original)=="keep mine","rollback and preserve pre-existing config");

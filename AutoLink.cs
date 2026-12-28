@@ -42,7 +42,7 @@ partial class Manager {
       try{
        var path=Path.Combine(temp.FullName,"package.zip");
        await Download(asset,path);
-       await ScanChecked(path);
+       if(vtKey!="")await Reputation(await FileHashAsync(path));
        if(await Task.Run(()=>ZipMatches(path,mod.Name,handle.Length,hash))){matches.Add((key,release.tag_name));break;}
       }finally{temp.Delete(true);}
      }

@@ -15,10 +15,7 @@ partial class Manager{
   public bool Keep;
   public string PackageId="";
  }
- static List<Part> Unpack(string path,Profile profile,string folder,string? expected=null){
-  if(!profile.Folders.Any(f=>Paths.Equals(Path.Combine(profile.Dir,f),folder)))throw new InvalidDataException("Unknown plugin destination.");
-  if(Binary(path))return [new(path,Path.Combine(folder,SafeRelative(Path.GetFileName(path))),true)];
-  using var zip=ZipFile.OpenRead(path);
+ static Dictionary<string,ZipArchiveEntry> IndexZip(ZipArchive zip){
   if(zip.Entries.Count>1024)throw new InvalidDataException("ZIP exceeds 1,024 entries.");
   var files=new Dictionary<string,ZipArchiveEntry>(Paths);
   long total=0;
@@ -27,10 +24,22 @@ partial class Manager{
    if(((z.ExternalAttributes>>16)&0xf000)==0xa000||(z.ExternalAttributes&1024)!=0)throw new InvalidDataException("ZIP links blocked.");
    if(z.Name==""||z.FullName.EndsWith('\\'))continue;
    if(z.Length>1073741824||(total+=z.Length)>2147483648L)throw new InvalidDataException("ZIP exceeds extraction limit.");
-   if(Regex.IsMatch(Path.GetFileName(name),@"^(readme|license|changelog|instructions|credits|install)([ ._-].*)?$",RegexOptions.IgnoreCase)&&!Binary(name))continue;
-   if(Path.GetExtension(name).Equals(".md",StringComparison.OrdinalIgnoreCase))continue;
-   if(!Binary(name)&&!ResourceFile(name)&&!Script(name))throw new InvalidDataException("Unsupported ZIP component: "+name);
    if(!files.TryAdd(name,z))throw new InvalidDataException("Duplicate ZIP path: "+name);
+  }
+  return files;
+ }
+ static List<Part> Unpack(string path,Profile profile,string folder,string? expected=null,bool nestedReviewed=false){
+  if(!profile.Folders.Any(f=>Paths.Equals(Path.Combine(profile.Dir,f),folder)))throw new InvalidDataException("Unknown plugin destination.");
+  if(Binary(path))return [new(path,Path.Combine(folder,SafeRelative(Path.GetFileName(path))),true)];
+  using var zip=ZipFile.OpenRead(path);
+  var files=IndexZip(zip);
+  foreach(var name in files.Keys.ToArray()){
+   if(Nested(name)||Executable(name)){
+    if(!nestedReviewed)throw new InvalidDataException("Review extra archive files first: "+name);
+    files.Remove(name);continue;
+   }
+   if(Documentation(name)){files.Remove(name);continue;}
+   if(!Binary(name)&&!ResourceFile(name)&&!Script(name))throw new InvalidDataException("Unsupported ZIP component: "+name);
   }
   var manifests=files.Keys.Where(n=>Paths.Equals(Path.GetFileName(n),Manifest)).ToList();
   if(manifests.Count>1)throw new InvalidDataException("Multiple VISE packages. Choose one build.");
@@ -190,11 +199,14 @@ partial class Manager{
   var yes=w.ShowDialog()==true;include=check.IsChecked==true;return yes;
  }
  async Task InstallParts(string path,string hash,Profile p,string folder,string repo,string tag,Item? target){
-  var parts=await Task.Run(()=>Unpack(path,p,folder,target?.Key));
+  using var locked=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+  if(!Paths.Equals(hash,await FileHashAsync(path)))throw new IOException("File changed after review.");
+  if(!Binary(path)&&!await ReviewArchive(path,p,repo))return;
+  var parts=await Task.Run(()=>Unpack(path,p,folder,target?.Key,true));
   var index=0;
   foreach(var part in parts){
    Say($"Checking {++index}/{parts.Count} • {Path.GetFileName(part.Key)}");
-   part.Hash=part.Source==path?hash:await ScanChecked(part.Source);
+   part.Hash=part.Source==path?hash:await FileHashAsync(part.Source);
    if(part.Plugin){
     Validate(part.Source);
     if(vtKey!=""&&calls.Count>=4){
@@ -209,14 +221,14 @@ partial class Manager{
    var root=PackageDir(p,id,true);
    var off=PackageDir(p,id,false);
    var preview=parts.Select(x=>Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source)+"  ->  "+Path.Combine(off,Path.GetRelativePath(root,x.Key))).ToArray();
-   if(!Preview("Review VISE package",$"{id} requires VISE. Defender checked all files, including Luau scripts. VirusTotal plugin checks cover ASI and DLL files. The whole package starts disabled."+(target==null?"":" The previous folder, including settings, moves to Trash."),preview,"Install disabled",false,out _))return;
+   if(!Preview("Review VISE package",$"{id} requires VISE. Luau scripts are included and can run in-game. VirusTotal plugin checks cover ASI and DLL files. The whole package starts disabled."+(target==null?"":" The previous folder, including settings, moves to Trash."),preview,"Install disabled",false,out _))return;
    if(Ready()!=p)throw new IOException("Profile changed.");
    await Task.Run(()=>CommitPackage(p,parts,repo,tag,target,Save));ReadLocal();View(false);Say("Installed VISE package disabled / "+id);return;
   }
   if(target?.PackageId.Length>0)throw new IOException("Expected a VISE package.");
   await Task.Run(()=>Plan(parts,repo,target));
   var lines=parts.Select(x=>(x.Source==path?Path.GetFileName(path):Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source))+"  ->  "+(x.Keep?"Keep existing":x.Previous!=""?"Update with backup":x.Plugin?"Install disabled":"Add")+"   •   "+x.Dest).ToArray();
-  if(!Preview("Review installation",$"{repo}   /   {tag}\nDefender found no threats. Check each destination. New plugins start disabled. Existing settings are preserved.",lines,"Install",false,out _))return;
+  if(!Preview("Review installation",$"{(repo==""?"Local import":repo)}   {tag}\nCheck each destination. New plugins start disabled. Existing settings are preserved.",lines,"Install",false,out _))return;
   if(Ready()!=p)throw new IOException("Profile changed.");
   await Task.Run(()=>Commit(parts,repo,tag,Save));
   ReadLocal();View(false);Say($"Installed {parts.Count(x=>!x.Keep)} files. Kept {parts.Count(x=>x.Keep)} existing files.");

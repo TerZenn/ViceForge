@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup>
-<Version>1.0.6</Version><InformationalVersion>1.0.6</InformationalVersion><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AssemblyName>ViceForge</AssemblyName><Product>ViceForge</Product><ApplicationIcon>ViceForge.ico</ApplicationIcon><Description>ViceForge Mod Manager</Description>
+<Version>1.0.7</Version><InformationalVersion>1.0.7</InformationalVersion><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AssemblyName>ViceForge</AssemblyName><Product>ViceForge</Product><ApplicationIcon>ViceForge.ico</ApplicationIcon><Description>ViceForge Mod Manager</Description>
 </PropertyGroup>
 <ItemGroup Condition="'$(Configuration)' == 'Release'"><Compile Remove="Tests.cs" /></ItemGroup><ItemGroup><Resource Include="ViceForge.png"/><Resource Include="ViceForge.ico"/></ItemGroup><ItemGroup><PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" /><PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3485.44" /></ItemGroup><ItemGroup><EmbeddedResource Include="Notes/*.txt" LogicalName="ViceForge.Notes.%(Filename).txt" /></ItemGroup><Target Name="CheckNotes" BeforeTargets="PrepareForBuild"><Error Condition="!Exists('Notes/$(Version).txt')" Text="Missing release notes" /></Target></Project>
 

@@ -1,0 +1,11 @@
+Discover Mods
+Sort by newest, popularity, downloads or recent updates. Combine site, category and text filters. Missing counts appear last.
+
+Import files
+Drop ZIP, ASI or DLL files into ViceForge, or choose Import mod. Review destinations before installing. You can inspect nested ZIPs or skip them.
+
+External installers
+If an archive contains an EXE instead of a plugin, you can review the file and decide whether to run it. You control the installer.
+
+VirusTotal
+ViceForge no longer launches Defender scans. Windows security settings stay unchanged. VirusTotal reports and optional automatic hash checks remain available.

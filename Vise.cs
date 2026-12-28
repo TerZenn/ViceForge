@@ -127,7 +127,7 @@ partial class Manager {
   CheckContents(manifest,files.Select(x=>Path.GetRelativePath(dir,x)));
   var checkedFiles=new Dictionary<string,string>(Paths);
   foreach(var file in files){
-   var hash=await ScanChecked(file);
+   var hash=await FileHashAsync(file);
    checkedFiles.Add(file,hash);
    if(Paths.Equals(file,item.PathName)&&item.Hash!=""&&!Paths.Equals(hash,item.Hash))throw new IOException("VISE manifest changed.");
    if(!Binary(file))continue;

@@ -28,7 +28,7 @@ partial class Manager {
   DetailsPane.Width=Math.Clamp(e.NewSize.Width*.36,250,410);
   FitBanner(e.NewSize.Height);
  }
- void FitBanner(double height)=>Banner.Visibility=online&&height<530?Visibility.Collapsed:Visibility.Visible;
+ void FitBanner(double height)=>Banner.Visibility=online&&height<575?Visibility.Collapsed:Visibility.Visible;
  void ToggleDetails(object sender,RoutedEventArgs e){
   detailsOpen=!detailsOpen;
   UpdateDetails();
@@ -43,6 +43,7 @@ partial class Manager {
   if(!show||item==null){DetailsText.Text=DetailsTitle.Text=DetailsSource.Text=DetailsWarning.Text="";return;}
   DetailsSource.Text=item.AvId==""?"PORTWATCH":item.ListingId==""?"aVIary":"PORTWATCH   +   aVIary";
   DetailsTitle.Text=item.Name;
+  DetailsStats.Text=item.Stats.Label+(order=="Most downloaded"&&item.Stats.Downloads==null?"  Downloads unavailable":"")+(order=="Newest"&&item.Stats.Added.HasValue?$"  Added {item.Stats.Added:MMM d, yyyy}":"");
   DetailsText.Text=item.Description==""?"No description supplied. Select Mod page below to read the listing inside ViceForge.":item.Description;
   DetailsWarning.Text=item.Warning;
   DetailsScroll.ScrollToTop();

@@ -143,19 +143,20 @@ partial class Manager:Window{
  }
  static string Stamp(string p)=>p+File.GetLastWriteTimeUtc(p).Ticks+":"+new FileInfo(p).Length;
  void View(bool web){
-  online=web;Filter.Clear();
+  online=web;FilterBar.Visibility=web?Visibility.Visible:Visibility.Collapsed;Filter.Clear();
   Local.Background=new SolidColorBrush(web?Color.FromRgb(36,44,69):Color.FromRgb(159,33,100));
   Online.Background=web?new SolidColorBrush(Color.FromRgb(159,33,100)):new SolidColorBrush(Color.FromRgb(36,44,69));
   Actions.Visibility=web?Visibility.Collapsed:Visibility.Visible;CatalogActions.Visibility=web?Visibility.Visible:Visibility.Collapsed;
   Summary.Text=web?(linking==null?$"Discover Mods {(cached?"(offline)":"")}   /   {catalog.Count} mods":"Choose repository for "+linking.Name):profile==null?"Choose a game folder":profile.Family+"   /   "+installed.Count(x=>x.Enabled)+" active   ·   "+installed.Count(x=>!x.Enabled)+" disabled   ·   "+installed.Count(x=>x.Core)+" protected";
   Display();
  }
- void Display(){IEnumerable<Item> source=online?catalog:installed;
-  if(online&&linking!=null)source=catalog.OrderByDescending(row=>MatchMod(linking,row)).Select(row=>new Item{Description=row.Description,AvId=row.AvId,Live=row.Live,Project=row.Project,Alias=row.Alias,ListingId=row.ListingId,Art=row.Art,Hints=row.Hints,Name=row.Name,Repo=row.Repo,Detail=row.Detail,State=MatchMod(linking,row)?"Possible match":row.State});
+ void Display(){IEnumerable<Item> source=online?Ranked(catalog,order,siteFilter,categoryFilter):installed;
+  if(online&&linking!=null)source=source.OrderByDescending(row=>MatchMod(linking,row)).Select(row=>new Item{Stats=row.Stats,Description=row.Description,AvId=row.AvId,Live=row.Live,Project=row.Project,Alias=row.Alias,ListingId=row.ListingId,Art=row.Art,Hints=row.Hints,Name=row.Name,Repo=row.Repo,Detail=row.Detail,State=MatchMod(linking,row)?"Possible match":row.State});
   var list=source.ToList();
   if(online)foreach(var row in list)row.Warning=Compatibility(row);
   Rows.ItemsSource=list.Where(i=>Matches(i,Filter.Text)).ToList();
-  Rows.SelectedItem=Rows.Items.Cast<Item>().FirstOrDefault(i=>i.LocalArt!="")??Rows.Items.Cast<Item>().FirstOrDefault();if(Rows.SelectedItem!=null)Rows.ScrollIntoView(Rows.SelectedItem);Hero(Rows.SelectedItem as Item);UpdateDetails();}
+  if(online&&linking==null)Summary.Text=$"Discover Mods   /   {Rows.Items.Count} of {catalog.Count} mods"+(cached?" (offline)":"");
+  Rows.SelectedItem=Rows.Items.Cast<Item>().FirstOrDefault();if(Rows.SelectedItem!=null)Rows.ScrollIntoView(Rows.SelectedItem);Hero(Rows.SelectedItem as Item);UpdateDetails();}
  void Search(object s,TextChangedEventArgs e)=>Display();
  void Selected(object s,SelectionChangedEventArgs e){DeleteButton.IsEnabled=!online&&Rows.SelectedItem is Item {Core:false};WorksButton.Content=Rows.SelectedItem is Item i&&cfg.Working.Contains(i.Key)?"Undo confirmation":"Works here";Hero(Rows.SelectedItem as Item);UpdateDetails();}
  void ShowLocal(object s,RoutedEventArgs e){linking=null;View(false);}
@@ -167,28 +168,21 @@ partial class Manager:Window{
   if(Process.GetProcesses().Any(proc=>Regex.IsMatch(proc.ProcessName,"^(vodka|victory|larp|scarlettlauncher|americaslauncher|game_scarlett)",RegexOptions.IgnoreCase)))throw new Exception("Close the game and launchers first.");
   return p;
  }
- static async Task<string> Scan(string file){
+ static async Task<string> FileHashAsync(string file){
   Guard(file);
-  var defender=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"Windows Defender\MpCmdRun.exe");
   using var handle=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.Read);
-  var hash=Convert.ToHexString(await SHA256.HashDataAsync(handle));
-  using var proc=Process.Start(new ProcessStartInfo(defender){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,ArgumentList={"-Scan","-ScanType","3","-File",file,"-DisableRemediation"}})!;
-  var output=proc.StandardOutput.ReadToEndAsync();var error=proc.StandardError.ReadToEndAsync();
-  try{await proc.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(6));}catch{proc.Kill(true);throw;}
-  var result=(await output+" "+await error).Trim();
-  if(proc.ExitCode!=0||!result.Contains("found no threats",StringComparison.OrdinalIgnoreCase))throw new ScanFailure(hash,$"Defender blocked or inconclusive ({proc.ExitCode}) • "+result);
-  return hash;
+  return Convert.ToHexString(await SHA256.HashDataAsync(handle));
  }
  async Task Inspect(Item it){
-  Say("Defender scanning "+it.Name);
+  Say("Checking integrity / "+it.Name);
   try{
    if(it.PackageId!=""){
-    await ScanPackage(it,false);it.Scan="Package checked";it.Status();Say(it.Name+" / "+it.Scan);return;
+    await ScanPackage(it,false);it.Scan=vtKey==""?"VT unverified":"Package reviewed";it.Status();Say(it.Name+" / "+it.Scan);return;
    }
-   var hash=await ScanChecked(it.PathName);
-   it.Scan="Defender clear • VT manual";
+   var hash=await FileHashAsync(it.PathName);
+   it.Scan="VT unverified";
    if(it.Hash!=""&&!it.Hash.Equals(hash,StringComparison.OrdinalIgnoreCase))it.Scan="Hash mismatch";
-   else if(vtKey!=""){it.Scan="Defender clear • "+await Reputation(hash);}
+   else if(vtKey!=""){it.Scan=await Reputation(hash);}
    Say(it.Name+" • "+it.Scan+" • SHA256 "+hash);
   }catch(Exception ex){it.Scan="Blocked / error";Say(it.Name+" • "+ex.Message);}
   if(File.Exists(it.PathName))scans[Stamp(it.PathName)]=it.Scan;it.Status();
@@ -207,11 +201,18 @@ partial class Manager:Window{
     }
     await Inspect(it);
    }
-   Say($"Scan complete • {installed.Count(i=>!i.Scan.StartsWith("Defender clear"))} need review."+(vtKey==""?" VirusTotal not checked automatically.":""));
+   Say($"Scan complete • {installed.Count(i=>!i.Scan.StartsWith("VT 0/"))} need review."+(vtKey==""?" VirusTotal not checked automatically.":""));
   }catch(OperationCanceledException){Say("Profile scan canceled.");}
   finally{cancel.Dispose();cancel=null;Detect.Content="Find launchers";}
  });
- async void ScanOne(object s,RoutedEventArgs e)=>await Run(()=>Inspect(Pick()));
+ async void ScanOne(object s,RoutedEventArgs e)=>await Run(async()=>{var item=Pick();await Inspect(item);if(vtKey==""&&File.Exists(item.PathName)){
+   if(item.PackageId=="")ShowReport(this,await FileHashAsync(item.PathName));
+   else{
+    var binaries=PackageFiles(Path.GetDirectoryName(item.PathName)!).Where(Binary).ToArray();
+    if(binaries.Length==0)Say("No native plugins in this VISE package.");
+    foreach(var binary in binaries)if(!ReportDialog(Path.GetFileName(binary),await FileHashAsync(binary),true))break;
+   }
+  }});
  async void Toggle(object s,RoutedEventArgs e)=>await Run(async()=>{
   var it=(Item)((FrameworkElement)s).DataContext;
   try{
@@ -220,8 +221,8 @@ partial class Manager:Window{
    if(it.PackageId!=""){await TogglePackage(Ready(),it);return;}
    var dest=it.Enabled?it.Key+".disabled":it.Key;
    if(File.Exists(dest))throw new Exception("Destination already exists. Nothing overwritten.");
-   if(!it.Enabled){Say("Defender scanning "+it.Name);
-    var hash=await ScanChecked(it.PathName);Say(it.Name+" • Defender found no threats.");
+   if(!it.Enabled){Say("Checking integrity / "+it.Name);
+    var hash=await FileHashAsync(it.PathName);
     if(it.Hash!=""&&!hash.Equals(it.Hash,StringComparison.OrdinalIgnoreCase))throw new Exception("Recorded hash mismatch.");
     if(!await Gate(it.PathName,hash))return;
     Ready();if(await Task.Run(()=>Digest(it.PathName))!=hash)throw new Exception("File changed.");

@@ -21,7 +21,7 @@ partial class Manager{
   }else if(url==""&&(host==""||host=="github")&&RepoValue(repo,true) is string github){
    key=github;detail="github.com/"+github;
   }
-  return new Item{Description=PortText(node),ListingId=id,Name=string.IsNullOrWhiteSpace(name)?id:name,Repo=key,Art=CoverField(node),Hints=Targets(node),Detail=detail,State=ValidRepo(key)?"Portwatch":GitLab(key)?"GitLab":"Listing only"};
+  return new Item{Stats=Ranking.Read(node),Description=PortText(node),ListingId=id,Name=string.IsNullOrWhiteSpace(name)?id:name,Repo=key,Art=CoverField(node),Hints=Targets(node),Detail=detail,State=ValidRepo(key)?"Portwatch":GitLab(key)?"GitLab":"Listing only"};
  }
  void OpenListing(object sender,RoutedEventArgs args){
   if(busy||Rows.SelectedItem is not Item item||item.ListingId==""&&item.AvId=="")return;

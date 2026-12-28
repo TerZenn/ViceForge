@@ -41,6 +41,7 @@ partial class Manager {
     row.Hints=string.Join(", ",deps.EnumerateArray().Select(d=>Field(d,"id")+" "+Field(d,"min")));
    var v=m.GetProperty("versions").EnumerateArray().Where(x=>!Field(x,"available").Equals("false",StringComparison.OrdinalIgnoreCase))
     .OrderByDescending(Number).ThenByDescending(x=>Field(x,"released")).FirstOrDefault();
+   row.Stats=Ranking.Read(m,v);
    Asset[] assets=[];
    if(v.ValueKind==JsonValueKind.Object&&v.TryGetProperty("asset",out var a)){
     var url=Field(a,"url");
@@ -85,7 +86,7 @@ partial class Manager {
    if(candidates.Length!=1||candidates[0].AvId!=""){result.Add(a);continue;}
    var p=candidates[0];
    if(p.Description=="")p.Description=a.Description;
-   p.AvId=a.AvId;p.Plugins=a.Plugins;p.Alias=a.Name;
+   p.Stats=p.Stats.Merge(a.Stats);p.AvId=a.AvId;p.Plugins=a.Plugins;p.Alias=a.Name;
    if(p.Art=="")p.Art=a.Art;
    if(p.Hints=="")p.Hints=a.Hints;
    if((!Supported(p.Repo)||!p.Live)&&a.Live&&entry.Release.assets.Length>0){
