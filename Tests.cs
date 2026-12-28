@@ -17,6 +17,7 @@ partial class Manager{
    var data=url switch{
     "https://gitlab.com/api/v4/projects/team%2Fdemo"=>"""{"id":42,"path_with_namespace":"team/demo"}""",
     "https://gitlab.com/api/v4/projects/42/releases?per_page=1"=>"""[{"tag_name":"v1","assets":{"links":[{"url":"https://gitlab.com/api/v4/projects/42/packages/generic/demo/1/multi.zip"},{"url":"https://gitlab.com/api/v4/projects/42/packages/generic/demo/1/multi.zip.sha256"},{"url":"https://gitlab.com/api/v4/projects/43/packages/generic/demo/1/wrong.zip"},{"url":"https://gitlab.com/-/project/42/uploads/key/setup.exe"},{"url":"https://gitlab.com.evil/-/project/42/uploads/key/bad.dll"},{"url":"https://gitlab.com/team/demo/-/archive/v1/demo.zip"}]}}]""",
+    "https://api.github.com/repos/dev/sample/releases?per_page=100"=>"""[{"tag_name":"draft","draft":true,"prerelease":true,"assets":[{"name":"a.zip","size":1,"browser_download_url":"https://github.com/dev/sample/releases/download/draft/a.zip"}]},{"tag_name":"v3-beta","prerelease":true,"assets":[{"name":"a.zip","size":1,"browser_download_url":"https://github.com/dev/sample/releases/download/v3-beta/a.zip"}]}]""",
     Feed=>"""{"mods":[{"repo":"dev/sample","name":"Sample"}]}""",
     "https://api.github.com/repos/dev/sample/releases/latest"=>"""{"tag_name":"v2.0","assets":[]}""",
     _=>throw new Exception("Unexpected URL "+url)
@@ -154,6 +155,8 @@ partial class Manager{
    handler.offline=true;window.catalog.Clear();Pump(window.Load());
    Assert(window.cached&&window.catalog.Single().Repo=="dev/sample","cached catalog on outage");
    plugin.Repo="dev/sample";plugin.Version="1.0";window.catalog.Clear();
+   var beta=window.Latest(plugin.Repo,true);Pump(beta);
+   Assert(beta.Result.prerelease&&beta.Result.tag_name=="v3-beta","installable prerelease fallback excludes drafts");
    Pump(window.Check());Assert(plugin.Update=="Update 2.0","linked update metadata during Portwatch outage");
    try{Pump(window.Deploy(plugin.Repo,plugin));throw new Exception("Offline install allowed");}catch(Exception ex)when(ex.Message.Contains("Download blocked")){Console.WriteLine("PASS stale downloads blocked");}
    var zip=Path.Combine(dir.FullName,"test.zip");using(var z=ZipFile.Open(zip,ZipArchiveMode.Create))z.CreateEntry("../bad.dll");
@@ -228,7 +231,29 @@ partial class Manager{
    var larp=fixture with {Family="Larp",Exe=@"bin\larp.exe"};
    var binMods=Unpack(MakeZip("binmods","Update/bin/mods/x64/Example.asi"),larp,folder);
    Assert(binMods.Single().Key==Path.Combine(fixture.Dir,"bin","mods","Example.asi"),"nested Larp destination");
-   Refuse(MakeZip("loose","mods/a.asi","scripts/main.luau"),"valid vise.mod.json");
+   Assert(Unpack(MakeZip("loose","mods/a.asi","scripts/main.luau"),fixture,folder).Count==2,"loose script tree");
+   Assert(!Protected("vise-more-tiles.asi")&&Protected("vise-luau.asi"),"VISE extensions");
+   foreach(var (family,exe,suffix) in new[]{("VIctory","victory.exe",@"victory\mods"),("Darner","darner.exe",@"darner\mods"),("Tequila","tequila.exe","mods"),("VIctory","victory-amd.exe","mods")}){
+    var runner=fixture with{Family=family,Exe=exe};
+    Assert(runner.Native("").EndsWith(suffix)&&runner.Plugins==Path.Combine(fixture.Dir,"plugins"),exe);
+   }
+   foreach(var (zipName,suffix) in new[]{("EatMe-1.0.1",@"scripts\eatme.luau"),("LeonidaViva-2.1-Completo",@"plugins\LeonidaMotor.asi"),("Better-Preview-1.0.0",@".pack")}){
+    var sampleZip=Path.Combine("obj",zipName+".zip");
+    if(!File.Exists(sampleZip))continue;
+    var copy=Path.Combine(Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(deep)!,zipName)).FullName,zipName+".zip");
+    File.Copy(sampleZip,copy);
+    var plan=Unpack(copy,larp,folder);
+    Assert(plan.Any(x=>x.Key.EndsWith(suffix))&&plan.All(x=>!SkipTool(x.Key)&&x.Key.StartsWith(larp.Runner+"\\")),zipName);
+    foreach(var binary in plan.Where(x=>Binary(x.Key)))Validate(binary.Source);
+   }
+   var dual=larp with {Dir=Directory.CreateDirectory(Path.Combine(dir.FullName,"dual")).FullName};
+   Directory.CreateDirectory(dual.Runner);
+   Directory.CreateDirectory(dual.Native(""));
+   File.WriteAllText(Path.Combine(dual.Runner,"vise_core.dll"),"");
+   File.WriteAllText(Path.Combine(dual.Dir,"mods","ViceHook.dll"),"");
+   Assert(dual.ScriptDir(dual.Plugins)==Path.Combine(dual.Runner,"scripts")&&dual.ScriptDir(dual.Native(""))==Path.Combine(dual.Dir,"mods","scripts"),"dual hook Larp routing");
+   var scriptPlan=Unpack(MakeZip("rhai","mods/RhaiHook/scripts/demo.rhai"),dual,dual.Native(""));
+   Assert(scriptPlan.Single().Key==Path.Combine(dual.Dir,@"mods\RhaiHook\scripts\demo.rhai"),"RhaiHook scripts");
    var viseZip=MakeZip("vise-fixture","Release/packages/demo/scripts/main.luau");
    using(var z=ZipFile.Open(viseZip,ZipArchiveMode.Update)){
     using var writer=new StreamWriter(z.CreateEntry("Release/packages/demo/vise.mod.json").Open());

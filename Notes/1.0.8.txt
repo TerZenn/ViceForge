@@ -1,0 +1,8 @@
+Runner and hook detection
+Review the selected runner, detected hooks and destination folders before installing. VISE packages and loose plugins now follow the runner executable. Native mod folders can differ by launcher.
+
+Archive support
+Install .pack resources and supported script trees. ViceForge skips build source and Windows setup scripts without running them. Third-party vise- plugins are no longer mistaken for core files.
+
+GitHub prereleases
+If a stable download is unavailable, ViceForge checks published prereleases. Enable Include prereleases to prefer a newer preview. Check the warning before installing.

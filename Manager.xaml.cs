@@ -8,17 +8,22 @@ global using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Interop;
 using System.Runtime.InteropServices;
-record Profile(string Label,string Dir,string Family,string Exe){
+partial record Profile(string Label,string Dir,string Family,string Exe){
  public override string ToString()=>Label;
- public string[] Folders=>Family switch{"Scarlett"=>["plugins"],"Vodka"=>["mods","plugins"],"Americas"=>[],"Larp"=>["mods",@"bin\mods"],_=>["mods"]};
  public static IEnumerable<Profile> Find(string root){
   if(!Directory.Exists(root))yield break;
   var dirs=new List<string>{root};
-  for(int i=0;i<2;i++)dirs.AddRange(dirs.ToArray().Where(d=>RelativeDepth(d)==i).SelectMany(d=>Directory.EnumerateDirectories(d,"*",new EnumerationOptions{IgnoreInaccessible=true,AttributesToSkip=FileAttributes.ReparsePoint})).Take(500));
+  for(int i=0;i<3;i++)dirs.AddRange(dirs.ToArray().Where(d=>RelativeDepth(d)==i).SelectMany(d=>Directory.EnumerateDirectories(d,"*",new EnumerationOptions{IgnoreInaccessible=true,AttributesToSkip=FileAttributes.ReparsePoint})).Take(500));
   int RelativeDepth(string d)=>d==root?0:Path.GetRelativePath(root,d).Split('\\').Length;
-  foreach(var d in dirs)
-  foreach(var (exe,f) in new[]{("vodka.exe","Vodka"),("ScarlettLauncher.exe","Scarlett"),("victory-amd.exe","VIctory"),("victory.exe","VIctory"),(@"bin\larp.exe","Larp"),("AmericasLauncher.exe","Americas")})
-   if(File.Exists(Path.Combine(d,exe)))yield return new(f+(f is "Larp" or "VIctory" or "Scarlett"?"  ·  "+Path.GetFileName(d).Replace("ScarlettLauncher-",""):""),d,f,exe);
+  foreach(var d in dirs){
+   foreach(var p in At(d))yield return p;
+   if(File.Exists(Path.Combine(d,"AmericasLauncher.exe"))){
+    foreach(var runner in new[]{"vodka","larp","victory","revictory","tequila","darner"}){
+     var baseDir=Path.Combine(d,"sources",runner);
+     foreach(var sub in new[]{"","bin",@"target\release"})foreach(var p in At(Path.Combine(baseDir,sub)))yield return p;
+    }
+   }
+  }
  }
 }
 record Info(string Repo="",string Version="",string Hash="");
@@ -93,7 +98,7 @@ partial class Manager:Window{
  }
  void Refresh(object s,RoutedEventArgs e){if(!busy)try{Reload();}catch(Exception ex){Say(ex.Message);}}
  void Reload(){
-  var old=profile;var list=Profile.Find(cfg.Root).Concat(cfg.Extra.SelectMany(d=>Profile.Find(d).Where(p=>p.Dir==d))).Distinct().OrderBy(p=>p.Label).ToList();
+  var old=profile;var list=Profile.Find(cfg.Root).Concat(cfg.Extra.SelectMany(d=>Profile.Find(d).Where(p=>Paths.Equals(p.Dir,d)||Paths.Equals(p.Runner,d)))).Distinct().OrderBy(p=>p.Label).ToList();
   RootLabel.Text=cfg.Root+"\n"+list.Count+" profiles detected";
   Profiles.ItemsSource=list;Profiles.SelectedItem=list.FirstOrDefault(p=>p==old)??list.FirstOrDefault(p=>p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f)) && Directory.EnumerateFiles(Path.Combine(p.Dir,f)).Any(n=>Binary(n)&&!Protected(Path.GetFileName(n)))))??list.FirstOrDefault();
   if(list.Count==0){profile=null;installed=[];View(false);if(cfg.Root!="")Say("No supported launcher detected. Choose a game folder.");}
@@ -108,9 +113,9 @@ partial class Manager:Window{
  }
  static bool Binary(string file)=>Path.GetExtension(file).ToLowerInvariant() is ".asi" or ".dll";
  static string Digest(string file){using var stream=File.OpenRead(file);return Convert.ToHexString(SHA256.HashData(stream));}
- static bool Protected(string name)=>Regex.IsMatch(name,@"^(vise-|ViceHook\.|scarlett[_N]|xinput|version\.dll|dinput|dxgi\.)",RegexOptions.IgnoreCase);
+ static bool Protected(string name)=>Regex.IsMatch(name,@"^(vise-(luau|menu|mnk|textures|vfs|input|console|loader)\.asi$|vise_core\.dll$|ViceHook\.|scarlett[_N]|xinput|version\.dll|dinput|dxgi\.)",RegexOptions.IgnoreCase);
  void ReadLocal(){
-  installed=[];if(profile==null)return; RootLabel.Text=profile.Dir+"\n"+Profiles.Items.Count+" profiles detected";
+  installed=[];if(profile==null)return; RootLabel.Text=profile.Runner+"\n"+profile.HookLabel+"\n"+Profiles.Items.Count+" profiles detected";
   var versions=new Dictionary<string,Info>(StringComparer.OrdinalIgnoreCase);
   var manifest=Path.Combine(profile.Dir,@"mods\ModStore\installed.json");
   if(File.Exists(manifest))try{
@@ -119,14 +124,14 @@ partial class Manager:Window{
    foreach(var f in mod.GetProperty("files").EnumerateArray())
     versions[f.GetProperty("path").GetString()!]=new("",mod.GetProperty("version").ToString(),f.GetProperty("sha256").ToString());
   }catch{Say("Could not read ModStore version records.");}
-  foreach(var part in profile.Folders){
+  foreach(var part in profile.ManagedFolders()){
    var folder=Path.Combine(profile.Dir,part);Guard(folder);if(!Directory.Exists(folder))continue;
-   foreach(var loc in new[]{folder,Path.Combine(folder,".disabled"),part=="plugins"?folder+"-off":""}){
+   foreach(var loc in new[]{folder,Path.Combine(folder,".disabled"),Paths.Equals(folder,profile.Plugins)?folder+"-off":""}){
     if(!Directory.Exists(loc))continue;Guard(loc);
     foreach(var path in Directory.GetFiles(loc)){
      var off=path.EndsWith(".disabled",StringComparison.OrdinalIgnoreCase);
      var name=Path.GetFileName(off?path[..^9]:path);
-     if(!Binary(name))continue;Guard(path);
+     if(profile.Roots.Contains(folder,Paths)?!Binary(name):!ScriptEntry(name))continue;Guard(path);
      var key=Path.Combine(folder,name);
      var meta=cfg.Data.GetValueOrDefault(key)??new();
      if(meta.Version==""&&part=="mods"&&versions.TryGetValue(name,out var ver))meta=ver with{Repo=meta.Repo};
@@ -139,7 +144,7 @@ partial class Manager:Window{
    }
   }
   ReadPackages(profile);
-  if(profile.Folders.Length==0)Say("Launcher detected. No verified plugin folder for this launcher. Installation unavailable.");else if(!profile.Folders.Any(f=>Directory.Exists(Path.Combine(profile.Dir,f))))Say("No plugin folder detected. Only supported VISE package ZIPs can be installed.");Describe();LocalCovers();installed=installed.OrderBy(x=>x.Core).ThenBy(x=>x.Name).ToList();
+  if(profile.Folders.Length==0)Say("Launcher detected. No verified plugin folder for this launcher. Installation unavailable.");else if(!profile.Folders.Any(f=>Directory.Exists(Path.Combine(profile.Dir,f))))Say("New hook folders will be created after review.");Describe();LocalCovers();installed=installed.OrderBy(x=>x.Core).ThenBy(x=>x.Name).ToList();
  }
  static string Stamp(string p)=>p+File.GetLastWriteTimeUtc(p).Ticks+":"+new FileInfo(p).Length;
  void View(bool web){
@@ -165,7 +170,7 @@ partial class Manager:Window{
  Profile Ready(){
   var p=profile??throw new Exception("Select a launcher.");Guard(p.Dir);
   if(!File.Exists(Path.Combine(p.Dir,p.Exe))||p.Folders.Length==0)throw new Exception("Unsupported or missing launcher layout.");
-  if(Process.GetProcesses().Any(proc=>Regex.IsMatch(proc.ProcessName,"^(vodka|victory|larp|scarlettlauncher|americaslauncher|game_scarlett)",RegexOptions.IgnoreCase)))throw new Exception("Close the game and launchers first.");
+  if(Process.GetProcesses().Any(proc=>Profile.Runners.ContainsKey(proc.ProcessName+".exe")||Regex.IsMatch(proc.ProcessName,"^(vodka|victory|larp|scarlettlauncher|americaslauncher|game_scarlett)",RegexOptions.IgnoreCase)))throw new Exception("Close the game and launchers first.");
   return p;
  }
  static async Task<string> FileHashAsync(string file){

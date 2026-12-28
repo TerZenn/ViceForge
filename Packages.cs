@@ -4,7 +4,7 @@ record PackageFile(string Path,string Hash,bool Created,List<string> Owners);
 partial class Manager{
  static readonly StringComparer Paths=StringComparer.OrdinalIgnoreCase;
  static bool ConfigFile(string name)=>Regex.IsMatch(name,@"\.(ini|cfg|conf|config|toml|json|jsonc|xml|yml|yaml|properties|txt|csv)$",RegexOptions.IgnoreCase);
- static bool ResourceFile(string name)=>ConfigFile(name)||Regex.IsMatch(name,@"\.(png|jpg|jpeg|gif|webp|dds|bmp|ttf|otf|wav|ogg|mp3|dat|bin|meta|ytd|ydr|yft|ymap|ytyp|ybn|ycd|ypt|awc|rpf|gfx|pak|loc|gxt2|lang|db)$",RegexOptions.IgnoreCase);
+ static bool ResourceFile(string name)=>ConfigFile(name)||Regex.IsMatch(name,@"\.(png|jpg|jpeg|gif|webp|dds|bmp|ttf|otf|wav|ogg|mp3|pack|dat|bin|meta|ytd|ydr|yft|ymap|ytyp|ybn|ycd|ypt|awc|rpf|gfx|pak|loc|gxt2|lang|db)$",RegexOptions.IgnoreCase);
  static string SafeRelative(string name){
   var parts=name.Replace('/','\\').Split('\\');
   if(name.Length>210||parts.Length>14||parts.Any(s=>s.Length==0||s.Length>140||s.Trim()!=s||s.EndsWith('.')||s.StartsWith('.')||s.IndexOfAny(Path.GetInvalidFileNameChars())>=0||s.Contains('~')||Regex.IsMatch(s,@"^(con|nul|aux|prn|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\.|$)",RegexOptions.IgnoreCase)))throw new InvalidDataException("Unsafe ZIP path: "+name);
@@ -30,6 +30,7 @@ partial class Manager{
  }
  static List<Part> Unpack(string path,Profile profile,string folder,string? expected=null,bool nestedReviewed=false){
   if(!profile.Folders.Any(f=>Paths.Equals(Path.Combine(profile.Dir,f),folder)))throw new InvalidDataException("Unknown plugin destination.");
+  if(Binary(path)&&ViseName(path)&&expected==null)folder=profile.Plugins;
   if(Binary(path))return [new(path,Path.Combine(folder,SafeRelative(Path.GetFileName(path))),true)];
   using var zip=ZipFile.OpenRead(path);
   var files=IndexZip(zip);
@@ -38,15 +39,18 @@ partial class Manager{
     if(!nestedReviewed)throw new InvalidDataException("Review extra archive files first: "+name);
     files.Remove(name);continue;
    }
-   if(Documentation(name)){files.Remove(name);continue;}
-   if(!Binary(name)&&!ResourceFile(name)&&!Script(name))throw new InvalidDataException("Unsupported ZIP component: "+name);
+   if(SkipTool(name)||Documentation(name)){files.Remove(name);continue;}
+   if(!Binary(name)&&!ResourceFile(name)&&!Script(name)&&!Lua(name)&&!Rhai(name))throw new InvalidDataException("Unsupported ZIP component: "+name);
   }
   var manifests=files.Keys.Where(n=>Paths.Equals(Path.GetFileName(n),Manifest)).ToList();
   if(manifests.Count>1)throw new InvalidDataException("Multiple VISE packages. Choose one build.");
   var stage=Path.Combine(Path.GetDirectoryName(path)!,"extracted");
   if(manifests.Count==1)return ExtractParts(files,stage,ViseLayout(files,manifests[0],profile,stage,expected));
-  if(files.Keys.Any(Script)||files.Keys.Any(x=>x.Split('\\').Contains("packages",Paths)))throw new InvalidDataException("A VISE package requires a valid vise.mod.json. Loose scripts cannot be installed.");
-  if(!Directory.Exists(folder))throw new IOException("Select an existing launcher plugin folder.");
+  if(files.Keys.Any(x=>x.Split('\\').Contains("packages",Paths)))throw new InvalidDataException("A VISE package requires a valid vise.mod.json.");
+  if(files.Keys.Any(x=>Script(x)||Lua(x)||Rhai(x))){
+   if(files.Keys.Any(x=>Script(x)&&!ScriptTree(x)&&x.Contains('\\')))throw new InvalidDataException("Expected scripts/ or a valid vise.mod.json.");
+   return LooseLayout(files,profile,folder,stage,expected);
+  }
   // Resolve each branch independently. Data beneath a plugin keeps its relative path.
   var anchors=new HashSet<string>(Paths);
   foreach(var name in files.Keys.Where(Binary)){
@@ -61,16 +65,14 @@ partial class Manager{
   foreach(var name in files.Keys){
    var parts=name.Split('\\');
    if(parts.Any(n=>Paths.Equals(n,"ModStore")))throw new InvalidDataException("Reserved location: "+name);
-   var root=folder;
+   if(Regex.IsMatch(name,@"(^|\\)mods\\a6\\",RegexOptions.IgnoreCase))throw new InvalidDataException("Audacity A6 subfolders require manual installation. No files were changed.");
+   var root=ViseName(name)?profile.Plugins:folder;
    var start=0;
    for(int i=0;i<parts.Length-1;i++){
     if(!Paths.Equals(parts[i],"mods")&&!Paths.Equals(parts[i],"plugins"))continue;
     if(start!=0)throw new InvalidDataException("Multiple launcher folders in one ZIP path: "+name);
-    var match=i>0&&Paths.Equals(parts[i-1],"bin")&&Paths.Equals(parts[i],"mods")
-     ?profile.Folders.FirstOrDefault(f=>Paths.Equals(f,@"bin\mods")):null;
-    match??=profile.Folders.FirstOrDefault(f=>Paths.Equals(f,parts[i]));
-    if(match==null)throw new InvalidDataException($"This launcher does not use {parts[i]}. Check the build for {name}.");
-    root=Path.Combine(profile.Dir,match);
+    root=Paths.Equals(parts[i],"plugins")?profile.Plugins:
+     i>0&&Paths.Equals(parts[i-1],"bin")&&profile.Family=="Larp"?Path.Combine(profile.Runner,"mods"):profile.Native(folder);
     start=i+1;
    }
    // Stop at the deepest common directory with a plugin, never inside its resource-only subtree.
@@ -124,7 +126,7 @@ partial class Manager{
      if(old.Hash!=""&&!Paths.Equals(part.Previous,old.Hash))throw new IOException("Modified plugin: "+key);
      part.Dest=old.PathName;
     }else{
-     if(File.Exists(key)||File.Exists(key+".disabled")||installed.Any(i=>Paths.Equals(i.Name,Path.GetFileName(key))))throw new IOException("Existing plugin conflict: "+key);
+     if(File.Exists(key)||File.Exists(key+".disabled")||Binary(key)&&installed.Any(i=>Paths.Equals(i.Name,Path.GetFileName(key))))throw new IOException("Existing plugin conflict: "+key);
      part.Dest=key+".disabled";
     }
    }else{
@@ -203,11 +205,12 @@ partial class Manager{
   if(!Paths.Equals(hash,await FileHashAsync(path)))throw new IOException("File changed after review.");
   if(!Binary(path)&&!await ReviewArchive(path,p,repo))return;
   var parts=await Task.Run(()=>Unpack(path,p,folder,target?.Key,true));
+  if(parts.Any(x=>x.Plugin&&ScriptEntry(x.Key))&&vtKey==""&&!await Gate(path,hash))return;
   var index=0;
   foreach(var part in parts){
    Say($"Checking {++index}/{parts.Count} • {Path.GetFileName(part.Key)}");
    part.Hash=part.Source==path?hash:await FileHashAsync(part.Source);
-   if(part.Plugin){
+   if(part.Plugin&&Binary(part.Source)){
     Validate(part.Source);
     if(vtKey!=""&&calls.Count>=4){
      var wait=calls.Peek().AddSeconds(61)-DateTime.UtcNow;
@@ -228,7 +231,7 @@ partial class Manager{
   if(target?.PackageId.Length>0)throw new IOException("Expected a VISE package.");
   await Task.Run(()=>Plan(parts,repo,target));
   var lines=parts.Select(x=>(x.Source==path?Path.GetFileName(path):Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source))+"  ->  "+(x.Keep?"Keep existing":x.Previous!=""?"Update with backup":x.Plugin?"Install disabled":"Add")+"   •   "+x.Dest).ToArray();
-  if(!Preview("Review installation",$"{(repo==""?"Local import":repo)}   {tag}\nCheck each destination. New plugins start disabled. Existing settings are preserved.",lines,"Install",false,out _))return;
+  if(!Preview("Review installation",$"{(repo==""?"Local import":repo)}   {tag}\nCheck each destination. New plugins and script entries start disabled. Scripts can execute in game. Existing settings are preserved.",lines,"Install",false,out _))return;
   if(Ready()!=p)throw new IOException("Profile changed.");
   await Task.Run(()=>Commit(parts,repo,tag,Save));
   ReadLocal();View(false);Say($"Installed {parts.Count(x=>!x.Keep)} files. Kept {parts.Count(x=>x.Keep)} existing files.");

@@ -4,16 +4,20 @@ partial class Manager{
   public override string ToString()=>$"{Time}     {Folder}     {Name}";
  }
  static IEnumerable<string> PluginFolders(Profile p){
-  foreach(var part in p.Folders){
+  foreach(var part in p.ManagedFolders()){
    var root=Path.Combine(p.Dir,part);
    yield return root;
    yield return Path.Combine(root,".disabled");
-   if(part=="plugins")yield return root+"-off";
+   if(Paths.Equals(root,p.Plugins))yield return root+"-off";
   }
+ }
+ static string TrashSlot(Profile p,string folder){
+  var relative=p.Relative(folder);
+  return Path.IsPathRooted(relative)?Path.Combine("external",ImageKey(folder.ToLowerInvariant())):relative;
  }
  static string TrashRoot(Profile p)=>Path.Combine(p.Dir,".G6-Trash");
  static string VerifyPlugin(Profile p,Item item){
-  if(item.Core||!Binary(item.Name)||Protected(item.Name)||Path.GetFileName(item.Name)!=item.Name)throw new IOException("Protected or invalid plugin.");
+  if(item.Core||(!Binary(item.Name)&&!ScriptEntry(item.Name))||Protected(item.Name)||Path.GetFileName(item.Name)!=item.Name)throw new IOException("Protected or invalid plugin.");
   var file=item.PathName;
   Guard(file);
   if(!File.Exists(file)||!PluginFolders(p).Contains(Path.GetDirectoryName(file),StringComparer.OrdinalIgnoreCase)||
@@ -22,7 +26,7 @@ partial class Manager{
  }
  static string MoveToTrash(Profile p,Item item,string stamp){
   if(VerifyPlugin(p,item)!=stamp)throw new IOException("The file changed. Refresh before deleting.");
-  var folder=Path.GetRelativePath(p.Dir,Path.GetDirectoryName(item.PathName)!);
+  var folder=TrashSlot(p,Path.GetDirectoryName(item.PathName)!);
   var bin=Path.Combine(TrashRoot(p),folder);
   Guard(bin);Directory.CreateDirectory(bin);Guard(bin);
   var token=DateTime.UtcNow.ToString("yyyyMMddHHmmss")+"-"+Guid.NewGuid().ToString("N");
@@ -32,11 +36,11 @@ partial class Manager{
  static List<DeletedMod> Deleted(Profile p){
   var rows=new List<DeletedMod>();
   foreach(var folder in PluginFolders(p)){
-   var relative=Path.GetRelativePath(p.Dir,folder);
+   var relative=TrashSlot(p,folder);
    var bin=Path.Combine(TrashRoot(p),relative);
    Guard(bin);if(!Directory.Exists(bin))continue;
    foreach(var path in Directory.EnumerateFiles(bin,"*.removed")){
-    var m=Regex.Match(Path.GetFileName(path),@"^(\d{14})-[a-f0-9]{32}-(.+\.(?:asi|dll))\.removed$",RegexOptions.IgnoreCase);
+    var m=Regex.Match(Path.GetFileName(path),@"^(\d{14})-[a-f0-9]{32}-(.+\.(?:asi|dll|luau|lua|rhai))\.removed$",RegexOptions.IgnoreCase);
     if(!m.Success||Protected(m.Groups[2].Value)||File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))continue;
     if(!DateTime.TryParseExact(m.Groups[1].Value,"yyyyMMddHHmmss",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.AssumeUniversal,out var when))continue;
     rows.Add(new(path,m.Groups[2].Value,relative,when.ToString("yyyy-MM-dd HH:mm:ss")));
@@ -48,11 +52,11 @@ partial class Manager{
   Guard(row.PathName);
   if(!Deleted(p).Contains(row))throw new IOException("This Trash entry has changed.");
   if(permanently){File.Delete(row.PathName);return;}
-  var folder=Path.Combine(p.Dir,row.Folder);Guard(folder);
+  var folder=PluginFolders(p).First(f=>Paths.Equals(TrashSlot(p,f),row.Folder));Guard(folder);
   if(!Directory.Exists(folder))throw new IOException("Original folder missing. Restore canceled.");
   var original=Path.Combine(folder,row.Name);
   if(File.Exists(original)||File.Exists(original+".disabled"))throw new IOException("A copy already exists. Nothing was overwritten.");
-  var off=p.Folders.Contains(row.Folder)?".disabled":"";
+  var off=p.ManagedFolders().Contains(p.Relative(folder),Paths)?".disabled":"";
   File.Move(row.PathName,original+off);
  }
  void RefreshFiles(){

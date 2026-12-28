@@ -1,0 +1,60 @@
+using System.IO.Compression;
+
+partial class Manager {
+ static bool SkipTool(string path){
+  var chunks=path.Split('\\');
+  return chunks.SkipLast(1).Any(x=>Regex.IsMatch(x,@"^(source|src|__MACOSX|\.git)$",RegexOptions.IgnoreCase))
+   ||Regex.IsMatch(path,@"\.(bat|cmd|ps1|psm1|cpp|hpp|c|h|cs|sln|vcxproj|pdb)$",RegexOptions.IgnoreCase);
+ }
+ static bool Lua(string path)=>Paths.Equals(Path.GetExtension(path),".lua");
+ static bool Rhai(string path)=>Paths.Equals(Path.GetExtension(path),".rhai");
+ static bool ScriptEntry(string name)=>Script(name)||Rhai(name)||Paths.Equals(name,"main.lua");
+ static bool ViseName(string file)=>Path.GetFileName(file).StartsWith("vise-",StringComparison.OrdinalIgnoreCase);
+ static string Suggested(Profile p,string asset,string hints){
+  if(ViseName(asset)||Regex.IsMatch(hints,@"\b(vise|viceasi)\b",RegexOptions.IgnoreCase))return p.Plugins;
+  if(Regex.IsMatch(hints,@"\b(vicehook|kerosene|vicore|a6modloader)\b",RegexOptions.IgnoreCase))return p.Native("");
+  if(p.Vise&&!p.NativeRoots().Any(Directory.Exists))return p.Plugins;
+  return p.Roots[0];
+ }
+ static bool ScriptTree(string name)=>name.Split('\\').SkipLast(1).Contains("scripts",Paths);
+ static List<Part> LooseLayout(Dictionary<string,ZipArchiveEntry> files,Profile p,string folder,string stage,string? expected){
+  var result=new List<Part>();
+  var seen=new HashSet<string>(Paths);
+  var vise=files.Keys.Any(n=>n.Split('\\').SkipLast(1).Contains("plugins",Paths));
+  var lua=files.Keys.Any(Lua);
+  var scripts=vise?Path.Combine(p.Runner,"scripts"):p.ScriptDir(folder,lua);
+  if(!vise&&(lua||files.Keys.Any(n=>Regex.IsMatch(n,@"(^|\\)mods\\scripts\\",RegexOptions.IgnoreCase))))scripts=Path.Combine(p.Native(folder),"scripts");
+  foreach(var name in files.Keys){
+   var pieces=name.Split('\\');
+   if(pieces.Any(d=>Paths.Equals(d,"ModStore")))throw new InvalidDataException("Reserved location: "+name);
+   int marker=Array.FindIndex(pieces,0,pieces.Length-1,s=>Paths.Equals(s,"scripts")||Paths.Equals(s,"plugins")||Paths.Equals(s,"mods"));
+   if(marker<0&&!Binary(name)&&!Script(name)&&!Rhai(name)&&!Lua(name))continue;
+   var rel=pieces[(marker+1)..];
+   string root;
+   bool entry=false;
+   if(ScriptTree(name)||Script(name)||Lua(name)||Rhai(name)){
+    var i=Array.FindIndex(pieces,s=>Paths.Equals(s,"scripts"));
+    var rhai=Rhai(name)||i>0&&Paths.Equals(pieces[i-1],"RhaiHook");
+    root=rhai?Path.Combine(p.Native(folder),"RhaiHook","scripts"):scripts;
+    rel=i>=0?pieces[(i+1)..]:[Path.GetFileName(name)];
+    if(i<0&&pieces.Length>1)throw new InvalidDataException("Missing scripts folder for "+name);
+    if(Binary(name))throw new InvalidDataException("Unexpected binary in scripts: "+name);
+    entry=rel.Length==1&&(Script(name)||Rhai(name))||rel.Length==2&&Paths.Equals(rel[1],"main.lua")&&!Paths.Equals(rel[0],"lib");
+   }else{
+    root=marker<0?folder:Paths.Equals(pieces[marker],"plugins")?p.Plugins:p.Native(folder);
+    if(Binary(name)){
+     if(Protected(Path.GetFileName(name)))throw new InvalidDataException("Protected plugin: "+name);
+     if(rel.Length!=1)throw new InvalidDataException("Check nested dependency: "+name);
+     entry=true;
+    }
+   }
+   if(rel.Length==0)throw new InvalidDataException("Missing script name.");
+   var key=Path.Combine(root,Path.Combine(rel));Guard(key);
+   if(!seen.Add(key))throw new InvalidDataException("Conflicting ZIP entries for "+key);
+   result.Add(new(Path.Combine(stage,name),key,entry));
+  }
+  if(!result.Any(x=>x.Plugin))throw new InvalidDataException("No supported hook entry point. Check the mod instructions.");
+  if(expected!=null&&!result.Any(x=>x.Plugin&&Paths.Equals(x.Key,expected)))throw new InvalidDataException("Update lacks the selected plugin or script.");
+  return ExtractParts(files,stage,result);
+ }
+}

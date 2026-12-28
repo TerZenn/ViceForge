@@ -1,7 +1,7 @@
 partial class Manager{
  static bool Under(Profile p,string path){
   if(!Path.IsPathFullyQualified(path)||!Paths.Equals(path,Path.GetFullPath(path)))return false;
-  return p.Folders.Any(f=>path.StartsWith(Path.Combine(p.Dir,f)+"\\",StringComparison.OrdinalIgnoreCase));
+  return p.ManagedFolders().Any(f=>path.StartsWith(Path.Combine(p.Dir,f)+"\\",StringComparison.OrdinalIgnoreCase));
  }
  static bool PrivatePath(string path,string owner){
   var stem=Path.GetFileNameWithoutExtension(owner);

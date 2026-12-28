@@ -86,6 +86,7 @@
  <Button Name="SiteButton" Content="All sites  &#x25BE;" Padding="12,5" Click="FilterMenu" AutomationProperties.Name="Filter by site"/>
  <Button Name="CategoryButton" Content="All categories  &#x25BE;" Padding="12,5" MaxWidth="180" Click="FilterMenu" AutomationProperties.Name="Filter by category"/>
  <Button Content="Reset" Padding="10,5" Click="ResetFilters"/>
+ <CheckBox Name="IncludePreviews" Content="Include prereleases" Foreground="#D7E2F5" VerticalAlignment="Center" Margin="6,0"/>
 </StackPanel>
 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10"><Button Name="DetailsToggle" DockPanel.Dock="Right" Margin="10,0,0,0" Padding="13,6" Visibility="Collapsed" Click="ToggleDetails" Content="Hide details"/><TextBlock Text="Filter" Foreground="#A1B9D2" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBox Name="Filter" TextChanged="Search"/></DockPanel>
 <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" Name="Actions"><Button Content="Scan selected" Click="ScanOne"/><Button Content="Link to mod" Click="Link"/><Button Content="Review update" Click="Review"/><Button Name="WorksButton" Click="ConfirmWorks" Content="Works here" ToolTip="Toggle your local compatibility confirmation for this profile"/><Button Name="DeleteButton" Content="Delete" Click="DeleteMod" Background="#763445" IsEnabled="False"/><Button Content="Trash" Click="ViewTrash"/></WrapPanel>

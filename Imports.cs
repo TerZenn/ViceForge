@@ -46,7 +46,7 @@ partial class Manager {
     var selection=Choose(p,"Local import",file.name,"Local file from "+source+"\nSHA-256 "+hash+"\nOnly install files from authors you trust. This import starts unlinked.",[file],null,true);
     if(selection==null)return;
     var folder=selection.Value.Item2;
-    if(!p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f))))folder=Path.Combine(p.Dir,p.Folders[0]);
+    
     if(Nested(path)&&vtKey!="")Say(await Reputation(hash));
     await InstallParts(path,hash,p,folder,"","",null);
    }finally{CleanupImport(temp);}
@@ -89,7 +89,7 @@ partial class Manager {
  }
  static string[] InstallerChoices(IEnumerable<string> files){
   var names=files.ToArray();
-  if(names.Any(x=>Binary(x)||Paths.Equals(Path.GetFileName(x),Manifest)))return [];
+  if(names.Any(x=>Binary(x)||Script(x)||Lua(x)||Rhai(x)||Paths.Equals(Path.GetFileName(x),Manifest)))return [];
   return names.Where(Executable).ToArray();
  }
  static string StageInstaller(Dictionary<string,ZipArchiveEntry> files,string choice,DirectoryInfo temp){
@@ -108,7 +108,9 @@ partial class Manager {
   using var zip=ZipFile.OpenRead(path);
   var files=IndexZip(zip);
   foreach(var pair in files.Where(x=>Nested(x.Key)))if(!ReviewInner(pair.Value))return false;
-  var choices=InstallerChoices(files.Keys);
+  var excluded=files.Keys.Where(SkipTool).ToArray();
+  if(excluded.Length>0)Say($"Skipping {excluded.Length} build, source or installer files. No shell scripts will run.");
+  var choices=InstallerChoices(files.Keys.Where(x=>!SkipTool(x)));
   if(choices.Length==0){
    var extras=files.Keys.Where(Executable).ToArray();
    return extras.Length==0||Preview("Extra applications","This package includes plugins. The following EXEs will be excluded and will not run.",extras,"Skip EXEs and continue",false,out _);

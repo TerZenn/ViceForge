@@ -28,7 +28,7 @@ partial class Manager{
  static string Targets(JsonElement node)=>string.Join(" ",node.EnumerateObject().Where(f=>Regex.IsMatch(f.Name,"^(works|launcher|launchers|builds|runner|runners|platforms|supported_launchers|tags|topics|description|summary)$",RegexOptions.IgnoreCase)).Select(f=>f.Value.ToString()));
  static string WarningFor(string family,string hints){
   if(family=="")return "Select a launcher to check compatibility.";
-  var terms=Regex.Matches(hints,@"vodka|scarlett|victory|larp|americas|pengvin|shadder|suspect|\blmb\b",RegexOptions.IgnoreCase).Select(m=>m.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+  var terms=Regex.Matches(hints,@"vodka|scarlett|victory|larp|americas|pengvin|shadder|tequila|darner|revictory|vesper|aura|minixs|suspect|\blmb\b",RegexOptions.IgnoreCase).Select(m=>m.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
   if(terms.Length>0&&!terms.Contains(family,StringComparer.OrdinalIgnoreCase))return $"May not work on {family} • mentions {string.Join(", ",terms)}";
   if(terms.Length==0)return $"May not work on {family} • support unknown";
   return $"{family} mentioned • compatibility unverified";

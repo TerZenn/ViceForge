@@ -120,27 +120,40 @@ partial class Manager{
   cfg.Data[it.Key]=new(repo,it.Version,it.Hash);Save();linking=null;ReadLocal();View(false);await Check(it.Key);
  });
  record Asset(string name,string browser_download_url,long size,string? digest);
- record ReleaseData(string tag_name,string? body,Asset[] assets);
+ record ReleaseData(string tag_name,string? body,Asset[] assets){
+  public bool prerelease{get;init;}
+  public bool draft{get;init;}
+  public DateTimeOffset? published_at{get;init;}
+ }
+ async Task<ReleaseData> Published(string repo,bool previewsOnly){
+  using var res=await Http.GetAsync("https://api.github.com/repos/"+repo+"/releases?per_page=100");
+  res.EnsureSuccessStatusCode();
+  var rows=JsonSerializer.Deserialize<ReleaseData[]>(await res.Content.ReadAsStringAsync())!;
+  return rows.Where(r=>!r.draft&&(!previewsOnly||r.prerelease)&&r.assets?.Any(a=>Allowed(a,repo))==true)
+   .OrderByDescending(r=>r.published_at).FirstOrDefault()??throw new Exception("No supported published download for "+repo);
+ }
  static bool Allowed(Asset a,string repo){
   if(a is RegistryAsset)return RegistryAllowed(a,repo);
   if(a is LabAsset lab)return lab.Project==repo&&GitLab(repo)&&LabUrl(new Uri(lab.browser_download_url),repo,lab.Id)&&LabName(lab.name);
   return a.size is >0 and <=1073741824&&Regex.IsMatch(a.name,@"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(zip|dll|asi)$",RegexOptions.IgnoreCase)
    &&Uri.TryCreate(a.browser_download_url,UriKind.Absolute,out var uri)&&uri.AbsoluteUri.StartsWith("https://github.com/"+repo+"/releases/download/",StringComparison.OrdinalIgnoreCase)&&uri.Segments.Last()==a.name;
  }
- async Task<ReleaseData> Latest(string repo){
+ async Task<ReleaseData> Latest(string repo,bool install=false){
   if((!Supported(repo))||(!installed.Any(i=>i.Repo==repo)&&!catalog.Any(i=>i.Repo==repo)))throw new Exception("Unknown repository.");
   if(repo.StartsWith("aviary:"))return registry.TryGetValue(repo,out var release)&&release.tag_name!=""?release:throw new Exception("No live aVIary release.");
   if(GitLab(repo))return await GitLabLatest(repo);
+  if(IncludePreviews.IsChecked==true)return await Published(repo,false);
   using var response=await Http.GetAsync("https://api.github.com/repos/"+repo+"/releases/latest");
-  if(response.StatusCode==HttpStatusCode.NotFound)throw new Exception(repo+" • no public stable release found.");
+  if(response.StatusCode==HttpStatusCode.NotFound)return await Published(repo,true);
   if((int)response.StatusCode is 403 or 429)throw new Exception("GitHub refused the request or reached its rate limit. Retry later.");
   response.EnsureSuccessStatusCode();var json=await response.Content.ReadAsStringAsync();
   var r=JsonSerializer.Deserialize<ReleaseData>(json)!;
+  if(install&&!r.assets.Any(a=>Allowed(a,repo)))return await Published(repo,true);
   Say(repo+" • "+r.tag_name+" • "+string.Join(", ",r.assets.Select(a=>a.name)));
   return r;
  }
  async void Release(object s,RoutedEventArgs e)=>await Run(async()=>{
-  var it=Pick();if(!Supported(it.Repo)){Say("Listing only • "+it.Detail);return;}var r=await Latest(it.Repo);it.State=r.tag_name;Say((r.body??"No release notes.")[..Math.Min(1800,(r.body??"No release notes.").Length)]);
+  var it=Pick();if(!Supported(it.Repo)){Say("Listing only • "+it.Detail);return;}var r=await Latest(it.Repo);it.State=(r.prerelease?"Prerelease ":"")+r.tag_name;Say((r.body??"No release notes.")[..Math.Min(1800,(r.body??"No release notes.").Length)]);
  });
  static string Compare(string a,string b){
   if(a=="")return "Latest "+b;
@@ -152,7 +165,7 @@ partial class Manager{
  async Task Check(string? key=null){
   if(installed.Any(i=>i.Repo.StartsWith("aviary:"))&&DateTime.UtcNow>=freshUntil)await Load();
   foreach(var i in installed.Where(x=>x.Repo!=""&&(key==null||x.Key==key))){
-   try{var r=await Latest(i.Repo);i.Update=Compare(i.Version,r.tag_name);
+   try{var r=await Latest(i.Repo);i.Update=Compare(i.Version,r.tag_name)+(r.prerelease?" (prerelease)":"");
     if(i.Hash!=""&&!i.Hash.Equals(await Task.Run(()=>Digest(i.PathName)),StringComparison.OrdinalIgnoreCase))i.Update="Modified • "+r.tag_name;
    }catch(Exception ex){i.Update="Check failed";Say("Release check • "+i.Repo+" • "+ex.Message);}i.Status();
   }
@@ -208,7 +221,8 @@ partial class Manager{
   if(!Supported(repo))throw new Exception("Automatic installation is unavailable for this host.");
   var p=Ready();if(cached||DateTime.UtcNow>=freshUntil)await Load();
   if(cached||!catalog.Any(i=>i.Live&&i.Tracks(repo)))throw new Exception("Download blocked. No current listing for "+repo);
-  var r=await Latest(repo);
+  var r=await Latest(repo,true);
+  if(r.prerelease&&!Confirm($"Install prerelease {r.tag_name} from {repo}? This preview may be unstable."))return;
   var notes=r.body??"";
   var family=p.Family=="Vodka"?"vodka|vise":p.Family;
   var assets=r.assets.Where(a=>Allowed(a,repo)).OrderByDescending(a=>Regex.IsMatch(a.name,family,RegexOptions.IgnoreCase)).ToArray();
@@ -216,7 +230,7 @@ partial class Manager{
   var chosen=Choose(p,repo,r.tag_name,notes,assets,target);
   if(chosen==null)return;
   var (asset,folder)=chosen.Value;
-  if(target?.PackageId.Length>0||!p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f))))folder=Path.Combine(p.Dir,p.Folders[0]);
+  if(!p.Roots.Contains(folder,Paths))folder=p.Roots.FirstOrDefault(x=>target?.Key.StartsWith(x+"\\",StringComparison.OrdinalIgnoreCase)==true)??p.Plugins;
   await WithDownload(asset,async (path,hash)=>await InstallParts(path,hash,p,folder,repo,r.tag_name,target));
  }
  async Task WithDownload(Asset asset,Func<string,string,Task> process){
@@ -240,7 +254,7 @@ partial class Manager{
   var panel=new StackPanel{Margin=new Thickness(22)};win.Content=panel;
   panel.Children.Add(new TextBlock{Text=p.Label+"   /   "+repo+"   /   "+tag,FontSize=17,TextWrapping=TextWrapping.Wrap});
   var files=new ComboBox{ItemsSource=assets,DisplayMemberPath="name",SelectedIndex=0,Margin=new Thickness(0,12,0,8),Padding=new Thickness(8)};
-  var destinations=p.Folders.Select(f=>Path.Combine(p.Dir,f)).Where(Directory.Exists).ToArray();
+  var destinations=p.Roots;
   var packageOnly=target?.PackageId.Length>0||destinations.Length==0;
   var folders=new ComboBox{ItemsSource=packageOnly?new[]{PackageRoot(p)+" (VISE packages only)"}:target!=null?new[]{Path.GetDirectoryName(target.Key)!}:destinations,SelectedIndex=0,Padding=new Thickness(8)};
   panel.Children.Add(files);panel.Children.Add(folders);
@@ -256,10 +270,12 @@ partial class Manager{
    var name=((Asset)files.SelectedItem).name;
    var conflict=Regex.IsMatch(name,"vodka|vise|victory|larp|scarlett|americas|pengvin",RegexOptions.IgnoreCase)&&!Regex.IsMatch(name,family,RegexOptions.IgnoreCase);
    hint.Text=conflict?$"Warning • This file targets another launcher and may not work on {p.Family}.":WarningFor(p.Family,name+" "+notes);
+   hint.Text=p.HookLabel+"   "+hint.Text;
    hint.Foreground=System.Windows.Media.Brushes.Wheat;
    go.IsEnabled=folders.SelectedItem!=null&&(!packageOnly||name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase));
   }
-  files.SelectionChanged+=(_,_)=>Update();folders.SelectionChanged+=(_,_)=>Update();Update();
+  void Suggest(){if(target==null&&files.SelectedItem is Asset a)folders.SelectedItem=Suggested(p,a.name,catalog.FirstOrDefault(x=>x.Tracks(repo))?.Hints??"");}
+  files.SelectionChanged+=(_,_)=>{Suggest();Update();};folders.SelectionChanged+=(_,_)=>Update();Suggest();Update();
   go.Click+=(_,_)=>{if(ack.IsChecked==true)win.DialogResult=true;else hint.Text="Confirm compatibility above before downloading.";};
   return win.ShowDialog()==true?((Asset)files.SelectedItem,(string)folders.SelectedItem):null;
  }

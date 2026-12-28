@@ -1,4 +1,4 @@
-# ViceForge 1.0.7
+# ViceForge 1.0.8
 
 Windows x64 mod manager for Portwatch and aVIary. Discover Mods combines matching projects. Select a mod to see its description. Mod page opens the source listing inside ViceForge using an isolated WebView2 session. Downloads and off-site navigation are blocked in the viewer. The signed aVIary index is verified with the public key from CrumbleCode/aVIary. Unsupported formats remain visible. Check updates compares unlinked plugin hashes to signed binary history and current release digests. It can download up to 128 MiB of checksum-backed ZIPs per check for in-memory plugin comparison. Manual linking remains available for uncertain matches. Scan alerts in VirusTotal retain the latest 30 results in memory. Engine counts cannot confirm a false positive. GitLab releases support ZIP, ASI and DLL links to generic packages, uploads and raw files from the listed project. ViceForge checks matching .sha256 attachments when available. Supports launcher profiles, mod toggles, ZIP installation, manual or API-based VirusTotal review.
 
@@ -16,15 +16,37 @@ For ZIPs without plugins or a VISE manifest, the manager can launch a selected s
 
 ViceForge checks each branch for plugins before extraction. It maps ASI and DLL files to the selected launcher folder or an explicit supported mods, plugins or bin\mods path. Review the archive paths and destinations before installing. Conflicting builds, protected components and missing update targets stop installation before any game files change.
 
+## Launcher and hook layouts
+
+Select the actual runner in the launcher list. Use Find launchers for installations outside the selected folder. Check the review paths before installing. Set up the required loader separately.
+
+| Runner or hook | Destination |
+| --- | --- |
+| VIctory and Darner | %LOCALAPPDATA% under victory or darner, then mods |
+| VIctory GPU builds, Tequila and Vodka Continued | mods beside the runner |
+| Larp including bin builds | mods at the installation root, beside the executable or existing local AppData larp mods |
+| Vodka and ReVIctory | runner mods or an existing per-user mods directory |
+| Scarlett | plugins beside the runner |
+| VISE | plugins, scripts and packages beside the actual executable |
+| ViceHook and RhaiHook | scripts and RhaiHook/scripts respectively inside the native mods directory |
+
+[Runner guide](https://github.com/0x000NULL/vicehook/blob/main/docs/wiki/launchers.md) · [ViceHook scripts](https://github.com/0x000NULL/vicehook/blob/main/docs/wiki/add-mods.md) · [VISE](https://github.com/letilav0/VISE) · [RhaiHook](https://github.com/itimoreo/rhaihook)
+
+Americas is a wrapper. Select the runner it launches. Custom hook paths such as Coroq or Kelvaroq and A6 subpackages require manual setup. Hook detection checks files only. Verify launcher settings and hook logs in game. For dual loaders select plugins for VISE or the native mods folder for ViceHook. Explicit archive directories can override this choice.
+
+ZIPs may include .pack textures, loose Luau entries, Lua main.lua directories and Rhai scripts. Review each entry before enabling it. Supporting files are copied during installation. Source trees, batch and PowerShell scripts are skipped. If the author requires an installer script, manual setup may still be necessary.
+
+GitHub installs look for a published prerelease if no stable asset is available. Include prereleases searches the latest 100 releases for the newest compatible file type. Drafts are excluded. Preview builds require confirmation.
+
 ## VISE packages
 
-Install VISE separately. For ZIPs with one packages/<id>/vise.mod.json using vise.mod.v1, ViceForge validates the ID and declared plugin and script paths, then hashes the runtime files. The existing VirusTotal policy applies to the archive and native plugins. Luau scripts do not receive individual VirusTotal lookups. Unsupported loose scripts and mixed packages are rejected.
+Install VISE separately. For ZIPs with one packages/<id>/vise.mod.json using vise.mod.v1, ViceForge validates the ID and declared plugin and script paths, then hashes the runtime files. The existing VirusTotal policy applies to the archive and native plugins. Luau scripts do not receive individual VirusTotal lookups. Multiple manifests are rejected.
 
 The manager moves the entire package between packages/.disabled and packages beside the launcher executable. New installations and updates start disabled. Updates move the previous directory including its private settings to Trash. Deleting a package moves its entire directory to Trash. Restore requires a free package ID. A mod's game build, VISE version requirements and behavior still need user review.
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.7/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.8/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

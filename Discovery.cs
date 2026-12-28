@@ -1,6 +1,6 @@
 partial class Manager{
  CancellationTokenSource? cancel;
- static readonly string[] Markers={"vodka.exe","victory.exe","victory-amd.exe","ScarlettLauncher.exe","AmericasLauncher.exe","larp.exe"};
+ static readonly string[] Markers=Profile.Runners.Keys.ToArray();
  static List<string> SearchDrives(string[] roots,CancellationToken token,IProgress<string> progress){
   HashSet<string> hits=new(StringComparer.OrdinalIgnoreCase);
   int count=0;
@@ -15,9 +15,7 @@ partial class Manager{
      foreach(var f in Directory.EnumerateFiles(path,"*.exe",options)){
       var name=Path.GetFileName(f);
       if(!Markers.Contains(name,StringComparer.OrdinalIgnoreCase))continue;
-      if(name.Equals("larp.exe",StringComparison.OrdinalIgnoreCase)){
-       if(Path.GetFileName(path).Equals("bin",StringComparison.OrdinalIgnoreCase))hits.Add(Path.GetDirectoryName(path)!);
-      }else hits.Add(path);
+      hits.Add(Profile.BinRunner(path,name)?Path.GetDirectoryName(path)!:path);
      }
      foreach(var d in Directory.EnumerateDirectories(path,"*",options))
       if(!Regex.IsMatch(Path.GetFileName(d),@"^(Windows|\$Recycle\.Bin|System Volume Information|node_modules|\.git|WinSxS|WindowsApps)$",RegexOptions.IgnoreCase))todo.Push(d);
@@ -43,6 +41,8 @@ partial class Manager{
     var token=cancel.Token;var progress=new Progress<string>(s=>{if(!token.IsCancellationRequested)Say(s);});
     var hits=await Task.Run(()=>SearchDrives(roots,token,progress),token);
     token.ThrowIfCancellationRequested();
+    if(roots.Contains(Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),Paths))
+     hits.AddRange(Profile.KnownRunners().Select(x=>x.Dir));
     cfg.Extra=cfg.Extra.Concat(hits).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     if(cfg.Root==""&&hits.Count>0)cfg.Root=hits[0];
     Reload();Save();Say("Search complete. Select the launcher you actually use. Check the folder path for duplicates.");
