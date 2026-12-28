@@ -162,7 +162,7 @@ partial class Manager{
   var index=0;
   foreach(var part in parts){
    Say($"Checking {++index}/{parts.Count} • {Path.GetFileName(part.Key)}");
-   part.Hash=part.Source==path?hash:await Scan(part.Source);
+   part.Hash=part.Source==path?hash:await ScanChecked(part.Source);
    if(part.Plugin){
     Validate(part.Source);
     if(vtKey!=""&&calls.Count>=4){

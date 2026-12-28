@@ -1,0 +1,2 @@
+Version at a glance
+See the running version beside the ViceForge name.

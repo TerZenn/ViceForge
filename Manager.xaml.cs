@@ -146,11 +146,11 @@ partial class Manager:Window{
   Local.Background=new SolidColorBrush(web?Color.FromRgb(36,44,69):Color.FromRgb(159,33,100));
   Online.Background=web?new SolidColorBrush(Color.FromRgb(159,33,100)):new SolidColorBrush(Color.FromRgb(36,44,69));
   Actions.Visibility=web?Visibility.Collapsed:Visibility.Visible;CatalogActions.Visibility=web?Visibility.Visible:Visibility.Collapsed;
-  Summary.Text=web?(linking==null?$"Portwatch {(cached?"(offline)":"")}   /   {catalog.Count} mods":"Choose repository for "+linking.Name):profile==null?"Choose a game folder":profile.Family+"   /   "+installed.Count(x=>x.Enabled)+" active   ·   "+installed.Count(x=>!x.Enabled)+" disabled   ·   "+installed.Count(x=>x.Core)+" protected";
+  Summary.Text=web?(linking==null?$"Discover Mods {(cached?"(offline)":"")}   /   {catalog.Count} mods":"Choose repository for "+linking.Name):profile==null?"Choose a game folder":profile.Family+"   /   "+installed.Count(x=>x.Enabled)+" active   ·   "+installed.Count(x=>!x.Enabled)+" disabled   ·   "+installed.Count(x=>x.Core)+" protected";
   Display();
  }
  void Display(){IEnumerable<Item> source=online?catalog:installed;
-  if(online&&linking!=null)source=catalog.OrderByDescending(row=>MatchMod(linking,row)).Select(row=>new Item{ListingId=row.ListingId,Art=row.Art,Hints=row.Hints,Name=row.Name,Repo=row.Repo,Detail=row.Detail,State=MatchMod(linking,row)?"Possible match":row.State});
+  if(online&&linking!=null)source=catalog.OrderByDescending(row=>MatchMod(linking,row)).Select(row=>new Item{AvId=row.AvId,Live=row.Live,Project=row.Project,Alias=row.Alias,ListingId=row.ListingId,Art=row.Art,Hints=row.Hints,Name=row.Name,Repo=row.Repo,Detail=row.Detail,State=MatchMod(linking,row)?"Possible match":row.State});
   var list=source.ToList();
   if(online)foreach(var row in list)row.Warning=Compatibility(row);
   Rows.ItemsSource=list.Where(i=>Matches(i,Filter.Text)).ToList();
@@ -175,13 +175,13 @@ partial class Manager:Window{
   var output=proc.StandardOutput.ReadToEndAsync();var error=proc.StandardError.ReadToEndAsync();
   try{await proc.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(6));}catch{proc.Kill(true);throw;}
   var result=(await output+" "+await error).Trim();
-  if(proc.ExitCode!=0||!result.Contains("found no threats",StringComparison.OrdinalIgnoreCase))throw new Exception($"Defender blocked or inconclusive ({proc.ExitCode}) • "+result);
+  if(proc.ExitCode!=0||!result.Contains("found no threats",StringComparison.OrdinalIgnoreCase))throw new ScanFailure(hash,$"Defender blocked or inconclusive ({proc.ExitCode}) • "+result);
   return hash;
  }
  async Task Inspect(Item it){
   Say("Defender scanning "+it.Name);
   try{
-   var hash=await Scan(it.PathName);
+   var hash=await ScanChecked(it.PathName);
    it.Scan="Defender clear • VT manual";
    if(it.Hash!=""&&!it.Hash.Equals(hash,StringComparison.OrdinalIgnoreCase))it.Scan="Hash mismatch";
    else if(vtKey!=""){it.Scan="Defender clear • "+await Reputation(hash);}
@@ -216,7 +216,7 @@ partial class Manager:Window{
    var dest=it.Enabled?it.Key+".disabled":it.Key;
    if(File.Exists(dest))throw new Exception("Destination already exists. Nothing overwritten.");
    if(!it.Enabled){Say("Defender scanning "+it.Name);
-    var hash=await Scan(it.PathName);Say(it.Name+" • Defender found no threats.");
+    var hash=await ScanChecked(it.PathName);Say(it.Name+" • Defender found no threats.");
     if(it.Hash!=""&&!hash.Equals(it.Hash,StringComparison.OrdinalIgnoreCase))throw new Exception("Recorded hash mismatch.");
     if(!await Gate(it.PathName,hash))return;
     Ready();if(await Task.Run(()=>Digest(it.PathName))!=hash)throw new Exception("File changed.");

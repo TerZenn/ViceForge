@@ -1,0 +1,11 @@
+Discover Mods
+Browse Portwatch and aVIary together. Matching listings share one row. ViceForge checks the aVIary registry signature and verifies its downloads against published hashes.
+
+Automatic linking
+Check updates now links untracked plugins when the exact file matches a unique published release. It may download ZIPs temporarily for comparison. No installed files are uploaded.
+
+Review scan alerts
+Open VirusTotal to review blocked files from this session. Automatic hash checks with an API key show engine labels. Uncertain results remain blocked.
+
+Release history
+Click the version beside ViceForge to read earlier release notes offline.

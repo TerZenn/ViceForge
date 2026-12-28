@@ -1,0 +1,2 @@
+GitLab downloads
+Install supported GitLab releases and verify published checksums.

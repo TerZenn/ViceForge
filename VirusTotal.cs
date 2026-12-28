@@ -17,12 +17,12 @@ partial class Manager{
   var stats=attr.GetProperty("last_analysis_stats");
   int Count(string name)=>stats.GetProperty(name).GetInt32();
   int bad=Count("malicious"),sus=Count("suspicious"),other=Count("undetected")+Count("harmless");
-  if(bad!=0||sus!=0)throw new InvalidDataException($"VirusTotal flagged this file • {bad} malicious, {sus} suspicious. Blocked.");
+  if(bad!=0||sus!=0)throw new InvalidDataException(Evidence(attr,bad,sus,other));
   if(other<=0)throw new InvalidDataException("VirusTotal has no completed engine results.");
   var date=DateTimeOffset.FromUnixTimeSeconds(attr.GetProperty("last_analysis_date").GetInt64());
   return $"VT 0/{other} flagged • {date:yyyy-MM-dd}";
  }
- async Task<string> Reputation(string hash){
+ async Task<string> Reputation(string hash,bool record=true){
   _=Report(hash);
   var now=DateTime.UtcNow;
   while(calls.TryPeek(out var t)&&now-t>TimeSpan.FromMinutes(1))calls.Dequeue();
@@ -34,7 +34,8 @@ partial class Manager{
   if(res.StatusCode==HttpStatusCode.NotFound)throw new Exception("VirusTotal has no report. Reputation unknown.");
   if((int)res.StatusCode==429)throw new Exception("VirusTotal quota reached. Retry later.");
   if(!res.IsSuccessStatusCode)throw new Exception("VirusTotal lookup failed • HTTP "+(int)res.StatusCode);
-  return Verdict(await res.Content.ReadAsStringAsync(),hash);
+  try{return Verdict(await res.Content.ReadAsStringAsync(),hash);}
+  catch(InvalidDataException e){if(record)RecordAlert(hash,"Defender found no threats.\n"+e.Message);throw;}
  }
  async void VirusTotal(object sender,RoutedEventArgs e){
   if(busy)return;
@@ -59,6 +60,7 @@ partial class Manager{
   }
   void Open(string url)=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
   Label("VirusTotal   /   "+(name??"Settings"),20);
+  if(!gate&&alerts.Count>0)ButtonFor(Bar(),"Scan alerts ("+alerts.Count+")",()=>ReviewAlerts(win));
   if(hash!=null){
    Label("Review the report inside ViceForge. The lookup sends the SHA-256 hash without uploading the file. Manual review does not automatically verify the result.");
    panel.Children.Add(new TextBox{Text=hash,IsReadOnly=true,Style=(Style)FindResource(typeof(TextBox)),FontFamily=new System.Windows.Media.FontFamily("Consolas"),Margin=new Thickness(0,0,0,12)});

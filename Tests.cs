@@ -37,6 +37,21 @@ partial class Manager{
    Assert(window.VersionLabel.Text=="v"+typeof(Manager).Assembly.GetName().Version!.ToString(3),"header shows running version");
    var seen=Path.Combine(dir.FullName,"notes");
    int opens=0;
+   Assert(History().First()==AppVersion&&History().Contains("1.0")&&History().All(v=>NotesText(v).Length>0),"offline release history");
+   if(File.Exists("obj/index.json")&&File.Exists("obj/portwatch-fixture.json")){
+    var bytes=File.ReadAllBytes("obj/index.json");
+    var signature=File.ReadAllText("obj/index.json.sig");
+    var av=VerifyIndex(bytes,signature);
+    var pw=ParseFeed(File.ReadAllText("obj/portwatch-fixture.json"));
+    foreach(var entry in av)entry.Row.Live=true;
+    foreach(var entry in pw)entry.Live=true;
+    var merged=Merge(pw,av);
+    Assert(merged.Count(x=>x.AvId!="")==av.Count&&merged.Count(x=>x.ListingId!="")==pw.Count&&merged.Count<pw.Count+av.Count,"all catalog identities retained");
+    Console.WriteLine($"PW {pw.Count}, AV {av.Count}, install candidates {av.Count(e=>e.Release.assets.Length>0)}, merged {merged.Count}");
+    foreach(var group in merged.GroupBy(x=>SearchKey(x.Name)).Where(g=>g.Count()>1)) Console.WriteLine(string.Join(" vs ",group.Select(x=>x.Name+" "+x.Project)));
+    bytes[0]^=1;
+    try{VerifyIndex(bytes,signature);throw new Exception("accepted tampered registry");}catch(InvalidDataException){}
+   }
    Assert(NotesText().Length>0,"current release notes embedded");
    Assert(ShowOnce(seen,AppVersion,()=>opens++)&&!ShowOnce(seen,AppVersion,()=>opens++)&&opens==1,"notes once per version");
    Assert(ShowOnce(seen,"2.3.4",()=>opens++)&&!ShowOnce(seen,AppVersion,()=>opens++)&&opens==2,"new build and rollback");
@@ -95,6 +110,12 @@ partial class Manager{
    Assert(ReportSite(Report(sha)) && !ReportSite("https://www.virustotal.com.fake.test/gui/file/a") && !ReportSite("http://www.virustotal.com/gui/file/a") && !ReportSite("file:///gui/file/a"),"report navigation boundary");
    Assert(Report(sha).Contains(sha.ToLowerInvariant()),"manual VirusTotal hash URL");
    var clean="""{"data":{"id":"HASH","attributes":{"last_analysis_date":1700000000,"last_analysis_stats":{"malicious":0,"suspicious":0,"undetected":72,"harmless":0}}}}""".Replace("HASH",sha);
+   var sample=new RegistryEntry(new Item{Repo="aviary:sample"},new ReleaseData("1.0","",[])){Previous=[(sha,"1.0")]};
+   Assert(ExactLinks([sample],sha).Single().Repo=="aviary:sample"&&ExactLinks([sample],sha+"1").Count==0&&ExactLinks([sample,sample with{Row=new Item{Repo="aviary:other"}}],sha).Count==2,"automatic links require unique binary matches");
+   var verifiedAsset=new RegistryAsset("demo","Test.asi","https://git.gtahub.st/team/demo/releases/download/v1/Test.asi",12,sha);
+   Assert(Allowed(verifiedAsset,"aviary:demo")&&!Allowed(verifiedAsset,"aviary:other")&&!Allowed(verifiedAsset with{browser_download_url="https://git.gtahub.st.example/team/demo/releases/download/v1/Test.asi"},"aviary:demo"),"registry origin and identity");
+   using(var reportData=JsonDocument.Parse("""{"last_analysis_results":{"DemoAV":{"category":"malicious","result":"Generic"}}}"""))
+    Assert(Evidence(reportData.RootElement,1,0,70).Contains("DemoAV  /  Generic"),"flagged engine evidence");
    Assert(Verdict(clean,sha).Contains("0/72"),"VT engine summary");
    foreach(var report in new[]{clean.Replace("malicious\":0","malicious\":1"),clean.Replace("suspicious\":0","suspicious\":1"),clean.Replace(sha,"different"),clean.Replace("72","0")}){
     try{Verdict(report,sha);throw new Exception("Invalid VT report accepted");}catch(InvalidDataException){}
@@ -140,6 +161,8 @@ partial class Manager{
     Add("mods/common/settings.ini","shared");
     Add("README.md","docs");
    }
+   var example=new FileInfo(Path.Combine(Environment.SystemDirectory,"version.dll"));
+   Assert(ZipMatches(package,"Racer.asi",example.Length,Digest(example.FullName))&&!ZipMatches(package,"Racer.asi",example.Length,new string('0',64)),"exact ZIP plugin hash required");
    handler.bundle=File.ReadAllBytes(package);
    var asset=new Asset("multi.zip","https://github.com/demo/racer/releases/download/v1/multi.zip",handler.bundle.Length,"sha256:"+Digest(package));
    Assert(Allowed(asset,"demo/racer"),"ZIP offered as an installable asset");

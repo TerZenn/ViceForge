@@ -2,7 +2,7 @@ using System.Net;
 partial class Manager{
  static string SearchKey(string text)=>Regex.Replace(text.ToLowerInvariant(),"[^a-z0-9]","");
  static bool Matches(Item item,string query){
-  var text=item.Name+" "+item.Detail+" "+item.State+" "+item.Repo+" "+item.ListingId;
+  var text=item.Name+" "+item.Detail+" "+item.State+" "+item.Repo+" "+item.ListingId+" "+item.Alias+" "+(item.AvId==""?"":"https://aviary.at/mods/"+item.AvId+"/");
   var key=SearchKey(query.Split('#').Last());
   return text.Contains(query,StringComparison.OrdinalIgnoreCase)||(key.Length>0&&SearchKey(text).Contains(key));
  }
@@ -24,8 +24,16 @@ partial class Manager{
   return new Item{ListingId=id,Name=string.IsNullOrWhiteSpace(name)?id:name,Repo=key,Art=CoverField(node),Hints=Targets(node),Detail=detail,State=ValidRepo(key)?"Portwatch":GitLab(key)?"GitLab":"Listing only"};
  }
  void OpenListing(object sender,RoutedEventArgs args){
-  if(busy||Rows.SelectedItem is not Item item||item.ListingId=="")return;
-  try{Process.Start(new ProcessStartInfo("https://portwatch-vi.xyz/mods/#"+Uri.EscapeDataString(item.ListingId)){UseShellExecute=true});}
+  if(busy||Rows.SelectedItem is not Item item||item.ListingId==""&&item.AvId=="")return;
+  if(item.AvId!=""&&item.ListingId!=""&&sender is Button button){
+   var menu=new ContextMenu{PlacementTarget=button};
+   foreach(var site in new[]{"Portwatch","aVIary"}){
+    var option=new MenuItem{Header=site};
+    option.Click+=(_,_)=>OpenListing(site,args);menu.Items.Add(option);
+   }
+   menu.IsOpen=true;return;
+  }
+  try{Process.Start(new ProcessStartInfo(item.ListingId==""||sender is "aVIary"?"https://aviary.at/mods/"+Uri.EscapeDataString(item.AvId)+"/":"https://portwatch-vi.xyz/mods/#"+Uri.EscapeDataString(item.ListingId)){UseShellExecute=true});}
   catch(Exception ex){Say(ex.Message);}
  }
  void ConfirmWorks(object sender,RoutedEventArgs args){
@@ -39,13 +47,13 @@ partial class Manager{
  }
  void Describe(){
   foreach(var mod in installed){
-   var match=mod.Repo!=""?catalog.FirstOrDefault(r=>r.Repo==mod.Repo):catalog.FirstOrDefault(r=>MatchMod(mod,r));
+   var match=mod.Repo!=""?catalog.FirstOrDefault(r=>r.Tracks(mod.Repo)):catalog.FirstOrDefault(r=>MatchMod(mod,r));
    mod.Detail=mod.BaseDetail+(match==null?"":"   /   "+match.Name);
    mod.Warning=cfg.Working.Contains(mod.Key)?"Confirmed by you on "+profile?.Family:"";
   }
  }
  string Compatibility(Item row){
-  var local=installed.FirstOrDefault(m=>m.Repo==row.Repo||m.Repo==""&&MatchMod(m,row));
+  var local=installed.FirstOrDefault(m=>row.Tracks(m.Repo)||m.Repo==""&&MatchMod(m,row));
   var warning=WarningFor(profile?.Family??"",row.Hints+" "+row.Name);
   if(local==null)return warning;
   var status=local.Repo==""?"Filename match":"Installed";

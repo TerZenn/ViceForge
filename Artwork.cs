@@ -80,13 +80,15 @@ partial class Manager{
  async Task<BitmapSource?> FetchArt(Item item){
   await slots.WaitAsync();
   try{
-   var from=catalog.FirstOrDefault(r=>r.Repo==item.Repo);
+   var from=catalog.FirstOrDefault(r=>r.Tracks(item.Repo));
    foreach(var path in new[]{Custom(item),from==null?"":Custom(from),item.LocalArt}){
     if(File.Exists(path))try{return await Task.Run(()=>ReadArt(path));}catch{}
    }
-   if(!ValidRepo(item.Repo))return null;
-   var source=ArtUri(from?.Art??item.Art,item.Repo);
-   foreach(var uri in new[]{source,new Uri("https://opengraph.githubassets.com/g6/"+item.Repo)}){
+   var project=from?.Project??item.Project;
+   var repo=project.StartsWith("github.com/")?project[11..]:item.Repo;
+   if(!ValidRepo(repo))return null;
+   var source=ArtUri(from?.Art??item.Art,repo);
+   foreach(var uri in new[]{source,new Uri("https://opengraph.githubassets.com/g6/"+repo)}){
     if(uri==null)continue;
     var path=Path.Combine(ArtDir,ImageKey(uri.AbsoluteUri)+".img");
     try{
