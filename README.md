@@ -1,4 +1,4 @@
-# ViceForge 1.0.8
+# ViceForge 1.0.9
 
 Windows x64 mod manager for Portwatch and aVIary. Discover Mods combines matching projects. Select a mod to see its description. Mod page opens the source listing inside ViceForge using an isolated WebView2 session. Downloads and off-site navigation are blocked in the viewer. The signed aVIary index is verified with the public key from CrumbleCode/aVIary. Unsupported formats remain visible. Check updates compares unlinked plugin hashes to signed binary history and current release digests. It can download up to 128 MiB of checksum-backed ZIPs per check for in-memory plugin comparison. Manual linking remains available for uncertain matches. Scan alerts in VirusTotal retain the latest 30 results in memory. Engine counts cannot confirm a false positive. GitLab releases support ZIP, ASI and DLL links to generic packages, uploads and raw files from the listed project. ViceForge checks matching .sha256 attachments when available. Supports launcher profiles, mod toggles, ZIP installation, manual or API-based VirusTotal review.
 
@@ -10,7 +10,9 @@ Drop local ZIP, ASI or DLL files into the app or select Import mod. Review each 
 
 ViceForge does not invoke Defender or change Windows protection. SHA-256 checks identify files but do not establish safety. Use VirusTotal for manual reports or configure a personal API key for automatic reputation checks. Only hashes are submitted by ViceForge.
 
-For ZIPs without plugins or a VISE manifest, the manager can launch a selected standalone EXE after VirusTotal review and explicit confirmation. Only that EXE is staged, so installers requiring adjacent files may fail. The installer controls its own prompts and changes. ViceForge cannot roll back those changes.
+ZIPs can offer EXE, CMD, BAT and SH installers alongside plugins. Choose **Run selected installer** to review the file hash and VirusTotal report, then confirm **Run installer**. Windows users should select Install-VISE.cmd for the VISE runner bundle or install.bat for Kerosene. SH requires Git Bash under Program Files. The installer runs interactively in its own folder with all archive companions available, including nested ZIPs. Its files and child processes can change your PC outside ViceForge. A report on the selected installer does not verify its dependencies. ViceForge waits for the selected process to exit and attempts temporary cleanup. Detached child installers might need their files longer. These external changes are outside ViceForge rollback and tracking.
+
+Choose **Skip installers and continue** when managed installation is available to merge the mod without launching setup. Core loader bundles require external setup. Cancel closes the dialog without installing.
 
 ## Nested ZIP installation
 
@@ -34,7 +36,7 @@ Select the actual runner in the launcher list. Use Find launchers for installati
 
 Americas is a wrapper. Select the runner it launches. Custom hook paths such as Coroq or Kelvaroq and A6 subpackages require manual setup. Hook detection checks files only. Verify launcher settings and hook logs in game. For dual loaders select plugins for VISE or the native mods folder for ViceHook. Explicit archive directories can override this choice.
 
-ZIPs may include .pack textures, loose Luau entries, Lua main.lua directories and Rhai scripts. Review each entry before enabling it. Supporting files are copied during installation. Source trees, batch and PowerShell scripts are skipped. If the author requires an installer script, manual setup may still be necessary.
+ZIPs may include .pack textures, loose Luau entries, Lua main.lua directories and Rhai scripts. Review each entry before enabling it. Supporting files are copied during installation. Managed installs preserve custom script assets such as .vian files. Path validation, protected binaries, ownership and conflict checks still apply. Setup scripts and build sources are excluded from managed installs. PowerShell files are never offered as standalone installers.
 
 GitHub installs look for a published prerelease if no stable asset is available. Include prereleases searches the latest 100 releases for the newest compatible file type. Drafts are excluded. Preview builds require confirmation.
 
@@ -46,7 +48,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.8/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.9/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

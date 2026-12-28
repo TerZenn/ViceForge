@@ -1,11 +1,11 @@
 using System.IO.Compression;
 
 partial class Manager {
- static bool SkipTool(string path){
+ static bool SourceTree(string path){
   var chunks=path.Split('\\');
-  return chunks.SkipLast(1).Any(x=>Regex.IsMatch(x,@"^(source|src|__MACOSX|\.git)$",RegexOptions.IgnoreCase))
-   ||Regex.IsMatch(path,@"\.(bat|cmd|ps1|psm1|cpp|hpp|c|h|cs|sln|vcxproj|pdb)$",RegexOptions.IgnoreCase);
+  return chunks.SkipLast(1).Any(x=>Regex.IsMatch(x,@"^(source|src|__MACOSX|\.git)$",RegexOptions.IgnoreCase));
  }
+ static bool SkipTool(string path)=>SourceTree(path)||Installer(path)||Regex.IsMatch(path,@"\.(ps1|psm1|cpp|hpp|c|h|cs|sln|vcxproj|pdb)$",RegexOptions.IgnoreCase);
  static bool Lua(string path)=>Paths.Equals(Path.GetExtension(path),".lua");
  static bool Rhai(string path)=>Paths.Equals(Path.GetExtension(path),".rhai");
  static bool ScriptEntry(string name)=>Script(name)||Rhai(name)||Paths.Equals(name,"main.lua");
@@ -21,20 +21,29 @@ partial class Manager {
   var result=new List<Part>();
   var seen=new HashSet<string>(Paths);
   var vise=files.Keys.Any(n=>n.Split('\\').SkipLast(1).Contains("plugins",Paths));
-  var lua=files.Keys.Any(Lua);
+  var lua=files.Keys.Any(x=>Lua(x)&&Paths.Equals(Path.GetFileName(x),"main.lua"));
   var scripts=vise?Path.Combine(p.Runner,"scripts"):p.ScriptDir(folder,lua);
   if(!vise&&(lua||files.Keys.Any(n=>Regex.IsMatch(n,@"(^|\\)mods\\scripts\\",RegexOptions.IgnoreCase))))scripts=Path.Combine(p.Native(folder),"scripts");
   foreach(var name in files.Keys){
    var pieces=name.Split('\\');
    if(pieces.Any(d=>Paths.Equals(d,"ModStore")))throw new InvalidDataException("Reserved location: "+name);
    int marker=Array.FindIndex(pieces,0,pieces.Length-1,s=>Paths.Equals(s,"scripts")||Paths.Equals(s,"plugins")||Paths.Equals(s,"mods"));
-   if(marker<0&&!Binary(name)&&!Script(name)&&!Rhai(name)&&!Lua(name))continue;
+   if(marker<0&&!Binary(name)&&!Script(name)&&!Rhai(name)&&!Lua(name)){
+    // Some VISE menus resolve fonts relative to both the runner and scripts.
+    if(vise&&pieces.Length>1&&Regex.IsMatch(name,@"\.(ttf|otf)$",RegexOptions.IgnoreCase)
+       &&files.ContainsKey(@"scripts\"+pieces[0]+".luau")&&files.ContainsKey(@"scripts\"+name)){
+     var font=Path.Combine(p.Runner,name);Guard(font);
+     if(!seen.Add(font))throw new InvalidDataException("Duplicate font destination.");
+     result.Add(new(Path.Combine(stage,name),font,false));
+    }
+    continue;
+   }
    var rel=pieces[(marker+1)..];
    string root;
    bool entry=false;
    if(ScriptTree(name)||Script(name)||Lua(name)||Rhai(name)){
     var i=Array.FindIndex(pieces,s=>Paths.Equals(s,"scripts"));
-    var rhai=Rhai(name)||i>0&&Paths.Equals(pieces[i-1],"RhaiHook");
+    var rhai=i<0&&Rhai(name)||i>0&&Paths.Equals(pieces[i-1],"RhaiHook");
     root=rhai?Path.Combine(p.Native(folder),"RhaiHook","scripts"):scripts;
     rel=i>=0?pieces[(i+1)..]:[Path.GetFileName(name)];
     if(i<0&&pieces.Length>1)throw new InvalidDataException("Missing scripts folder for "+name);

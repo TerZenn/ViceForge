@@ -5,9 +5,9 @@ partial class Manager{
  static readonly StringComparer Paths=StringComparer.OrdinalIgnoreCase;
  static bool ConfigFile(string name)=>Regex.IsMatch(name,@"\.(ini|cfg|conf|config|toml|json|jsonc|xml|yml|yaml|properties|txt|csv)$",RegexOptions.IgnoreCase);
  static bool ResourceFile(string name)=>ConfigFile(name)||Regex.IsMatch(name,@"\.(png|jpg|jpeg|gif|webp|dds|bmp|ttf|otf|wav|ogg|mp3|pack|dat|bin|meta|ytd|ydr|yft|ymap|ytyp|ybn|ycd|ypt|awc|rpf|gfx|pak|loc|gxt2|lang|db)$",RegexOptions.IgnoreCase);
- static string SafeRelative(string name){
+ static string SafeRelative(string name,bool staging=false){
   var parts=name.Replace('/','\\').Split('\\');
-  if(name.Length>210||parts.Length>14||parts.Any(s=>s.Length==0||s.Length>140||s.Trim()!=s||s.EndsWith('.')||s.StartsWith('.')||s.IndexOfAny(Path.GetInvalidFileNameChars())>=0||s.Contains('~')||Regex.IsMatch(s,@"^(con|nul|aux|prn|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\.|$)",RegexOptions.IgnoreCase)))throw new InvalidDataException("Unsafe ZIP path: "+name);
+  if(name.Length>210||parts.Length>14||parts.Any(s=>s.Length==0||s.Length>140||s.Trim()!=s||s.EndsWith('.')||(s.StartsWith('.')&&!(staging&&Paths.Equals(s,".disabled")))||s.IndexOfAny(Path.GetInvalidFileNameChars())>=0||s.Contains('~')||Regex.IsMatch(s,@"^(con|nul|aux|prn|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\.|$)",RegexOptions.IgnoreCase)))throw new InvalidDataException("Unsafe ZIP path: "+name);
   return Path.Combine(parts);
  }
  record Part(string Source,string Key,bool Plugin){
@@ -15,12 +15,12 @@ partial class Manager{
   public bool Keep;
   public string PackageId="";
  }
- static Dictionary<string,ZipArchiveEntry> IndexZip(ZipArchive zip){
+ static Dictionary<string,ZipArchiveEntry> IndexZip(ZipArchive zip,bool staging=false){
   if(zip.Entries.Count>1024)throw new InvalidDataException("ZIP exceeds 1,024 entries.");
   var files=new Dictionary<string,ZipArchiveEntry>(Paths);
   long total=0;
   foreach(var z in zip.Entries){
-   var name=SafeRelative(z.FullName.TrimEnd('/','\\'));
+   var name=SafeRelative(z.FullName.TrimEnd('/','\\'),staging);
    if(((z.ExternalAttributes>>16)&0xf000)==0xa000||(z.ExternalAttributes&1024)!=0)throw new InvalidDataException("ZIP links blocked.");
    if(z.Name==""||z.FullName.EndsWith('\\'))continue;
    if(z.Length>1073741824||(total+=z.Length)>2147483648L)throw new InvalidDataException("ZIP exceeds extraction limit.");
@@ -39,7 +39,11 @@ partial class Manager{
     if(!nestedReviewed)throw new InvalidDataException("Review extra archive files first: "+name);
     files.Remove(name);continue;
    }
-   if(SkipTool(name)||Documentation(name)){files.Remove(name);continue;}
+   if(SkipTool(name)||(!ScriptTree(name)&&Documentation(name))){files.Remove(name);continue;}
+   if(ScriptTree(name)){
+    if(Regex.IsMatch(name,@"\.(com|scr|sys|cpl|lnk|url|pif|hta|msi|msp|reg|vbs|vbe|js|jse|wsf|wsh|psd1|scf|disabled)$",RegexOptions.IgnoreCase))throw new InvalidDataException("Unsafe script folder component: "+name);
+    continue;
+   }
    if(!Binary(name)&&!ResourceFile(name)&&!Script(name)&&!Lua(name)&&!Rhai(name))throw new InvalidDataException("Unsupported ZIP component: "+name);
   }
   var manifests=files.Keys.Where(n=>Paths.Equals(Path.GetFileName(n),Manifest)).ToList();
@@ -47,7 +51,7 @@ partial class Manager{
   var stage=Path.Combine(Path.GetDirectoryName(path)!,"extracted");
   if(manifests.Count==1)return ExtractParts(files,stage,ViseLayout(files,manifests[0],profile,stage,expected));
   if(files.Keys.Any(x=>x.Split('\\').Contains("packages",Paths)))throw new InvalidDataException("A VISE package requires a valid vise.mod.json.");
-  if(files.Keys.Any(x=>Script(x)||Lua(x)||Rhai(x))){
+  if(files.Keys.Any(x=>ScriptTree(x)||Script(x)||Lua(x)||Rhai(x))){
    if(files.Keys.Any(x=>Script(x)&&!ScriptTree(x)&&x.Contains('\\')))throw new InvalidDataException("Expected scripts/ or a valid vise.mod.json.");
    return LooseLayout(files,profile,folder,stage,expected);
   }
@@ -208,7 +212,8 @@ partial class Manager{
   if(parts.Any(x=>x.Plugin&&ScriptEntry(x.Key))&&vtKey==""&&!await Gate(path,hash))return;
   var index=0;
   foreach(var part in parts){
-   Say($"Checking {++index}/{parts.Count} • {Path.GetFileName(part.Key)}");
+   index++;
+   if(part.Plugin||index%100==0||index==parts.Count)Say($"Checking {index}/{parts.Count} • {Path.GetFileName(part.Key)}");
    part.Hash=part.Source==path?hash:await FileHashAsync(part.Source);
    if(part.Plugin&&Binary(part.Source)){
     Validate(part.Source);

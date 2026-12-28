@@ -217,6 +217,15 @@ partial class Manager{
   using var pe=new PEReader(File.OpenRead(file));
   if(!pe.PEHeaders.IsDll||pe.PEHeaders.CoffHeader.Machine!=Machine.Amd64)throw new Exception("Expected a Windows x64 plugin.");
  }
+ static int AssetPriority(Profile p,string name){
+  if(Regex.IsMatch(name,@"^VISE-Runner-Bundle-.+-windows-x64\.zip$",RegexOptions.IgnoreCase))return 10;
+  if(name.StartsWith("Kerosene-",StringComparison.OrdinalIgnoreCase)){
+   var suffix=p.Family is "VIctory" or "ReVIctory" or "Darner"?"-victory-darner.zip":"-larp.zip";
+   return name.EndsWith(suffix,StringComparison.OrdinalIgnoreCase)?9:0;
+  }
+  if(name.Contains("-hotfix",StringComparison.OrdinalIgnoreCase))return 0;
+  return name.Contains(p.Family,StringComparison.OrdinalIgnoreCase)?2:1;
+ }
  async Task Deploy(string repo,Item? target){
   if(!Supported(repo))throw new Exception("Automatic installation is unavailable for this host.");
   var p=Ready();if(cached||DateTime.UtcNow>=freshUntil)await Load();
@@ -224,8 +233,9 @@ partial class Manager{
   var r=await Latest(repo,true);
   if(r.prerelease&&!Confirm($"Install prerelease {r.tag_name} from {repo}? This preview may be unstable."))return;
   var notes=r.body??"";
-  var family=p.Family=="Vodka"?"vodka|vise":p.Family;
-  var assets=r.assets.Where(a=>Allowed(a,repo)).OrderByDescending(a=>Regex.IsMatch(a.name,family,RegexOptions.IgnoreCase)).ToArray();
+  var assets=r.assets.Where(a=>Allowed(a,repo)).OrderByDescending(a=>AssetPriority(p,a.name)).ToArray();
+  if(Paths.Equals(repo,"letilav0/VISE")&&assets.Any(a=>AssetPriority(p,a.name)==10))
+   assets=assets.Where(a=>AssetPriority(p,a.name)==10).ToArray();
   if(assets.Length==0)throw new Exception(GitLab(repo)?"No project-hosted ZIP, ASI or DLL in this GitLab release. Source archives, EXE installers and external links are excluded.":"No supported ZIP, ASI or DLL release assets.");
   var chosen=Choose(p,repo,r.tag_name,notes,assets,target);
   if(chosen==null)return;
@@ -268,9 +278,9 @@ partial class Manager{
    ack.IsChecked=false;
    var family=p.Family=="Vodka"?"Vodka|vise":p.Family;
    var name=((Asset)files.SelectedItem).name;
-   var conflict=Regex.IsMatch(name,"vodka|vise|victory|larp|scarlett|americas|pengvin",RegexOptions.IgnoreCase)&&!Regex.IsMatch(name,family,RegexOptions.IgnoreCase);
+   var conflict=AssetPriority(p,name)<9&&Regex.IsMatch(name,"vodka|vise|victory|larp|scarlett|americas|pengvin",RegexOptions.IgnoreCase)&&!Regex.IsMatch(name,family,RegexOptions.IgnoreCase);
    hint.Text=conflict?$"Warning • This file targets another launcher and may not work on {p.Family}.":WarningFor(p.Family,name+" "+notes);
-   hint.Text=p.HookLabel+"   "+hint.Text;
+   hint.Text=p.HookLabel+"   "+(AssetPriority(p,name)==10?"Windows runner bundle. Select Install-VISE.cmd and choose "+p.Runner:AssetPriority(p,name)==9?"Windows setup uses install.bat. Confirm your runner in setup.":hint.Text);
    hint.Foreground=System.Windows.Media.Brushes.Wheat;
    go.IsEnabled=folders.SelectedItem!=null&&(!packageOnly||name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase));
   }

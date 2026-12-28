@@ -1,0 +1,102 @@
+using System.IO.Compression;
+using System.Reflection.PortableExecutable;
+
+partial class Manager {
+ static bool Installer(string path)=>Path.GetExtension(path).ToLowerInvariant() is ".exe" or ".cmd" or ".bat" or ".sh";
+ static bool Bash(string path)=>Paths.Equals(Path.GetExtension(path),".sh");
+ static string[] InstallerChoices(IEnumerable<string> names)=>names
+  .Where(x=>Installer(x)&&!SourceTree(x)&&!x.Split('\\').Contains(".disabled",Paths))
+  .OrderBy(Bash).ThenBy(x=>!Regex.IsMatch(Path.GetFileName(x),@"^(install|setup)([._ -]|$)",RegexOptions.IgnoreCase))
+  .ThenBy(x=>x.Length).ThenBy(x=>x,Paths).ToArray();
+
+ static string StageInstaller(Dictionary<string,ZipArchiveEntry> files,string choice,DirectoryInfo temp){
+  if(!InstallerChoices(files.Keys).Contains(choice,Paths))throw new InvalidDataException("Invalid installer choice.");
+  var exe=Path.Combine(temp.FullName,SafeRelative(choice));
+  ExtractParts(files,temp.FullName,[new Part(exe,exe,false)]);
+  MarkDownload(exe);
+  if(Executable(exe)){
+   using var handle=File.OpenRead(exe);
+   using var pe=new PEReader(handle);
+   if(pe.PEHeaders.PEHeader==null||pe.PEHeaders.IsDll)throw new InvalidDataException("Not a Windows application.");
+  }
+  return exe;
+ }
+ static void MarkDownload(string path)=>File.WriteAllText(path+":Zone.Identifier","[ZoneTransfer]\r\nZoneId=3\r\n",System.Text.Encoding.ASCII);
+ static void StageSupport(Dictionary<string,ZipArchiveEntry> files,string choice,DirectoryInfo temp){
+  var rest=files.Keys.Where(x=>!Paths.Equals(x,choice)).Select(x=>{
+   var path=Path.Combine(temp.FullName,SafeRelative(x,true));
+   Guard(path);
+   return new Part(path,path,false);
+  }).ToList();
+  ExtractParts(files,temp.FullName,rest);
+  foreach(var item in rest)MarkDownload(item.Source);
+ }
+ static ProcessStartInfo InstallerStart(string path){
+  var start=new ProcessStartInfo(path){WorkingDirectory=Path.GetDirectoryName(path)!,UseShellExecute=true};
+  if(Bash(path)){
+   var git=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Git","bin","bash.exe");
+   if(!File.Exists(git))throw new IOException("SH requires Git Bash in Program Files. Choose the Windows BAT or CMD installer instead, if available.");
+   start.FileName=git;
+   start.ArgumentList.Add("--");
+   start.ArgumentList.Add("./"+Path.GetFileName(path));
+  }else if(!Executable(path)){
+   var name=Path.GetFileName(path);
+   if(!Regex.IsMatch(name,@"\A[\p{L}\p{N}_. -]+\.(bat|cmd)\z",RegexOptions.IgnoreCase))
+    throw new IOException("Unsupported batch filename. Check the archive before running it manually.");
+   start.FileName=Path.Combine(Environment.SystemDirectory,"cmd.exe");
+   start.Arguments="/d /v:off /s /c \"\".\\"+name+"\"\"";
+  }
+  return start;
+ }
+ string? ChooseInstaller(string[] choices,Profile p,bool managed){
+  var dlg=new Window{Title="Choose installation method",Owner=this,Background=Background,Foreground=Foreground,Width=740,Height=430,MinWidth=530,MinHeight=340,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+  var panel=new DockPanel{Margin=new Thickness(20)};dlg.Content=panel;
+  var title=new TextBlock{Text=p.Label+"   /   "+p.Runner+"\nSelect one file to review before running it. CMD and BAT use Windows. SH requires Git Bash. External installers control their own destinations and prompts.\n"+(managed?"Skip installers to merge supported mod files with ViceForge.":"This bundle requires external setup. Choose the Windows installer for your launcher."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)};
+  DockPanel.SetDock(title,Dock.Top);panel.Children.Add(title);
+  var bar=new WrapPanel{Margin=new Thickness(0,14,0,0)};DockPanel.SetDock(bar,Dock.Bottom);panel.Children.Add(bar);
+  Button Add(string label){var b=new Button{Content=label,Style=(Style)FindResource(typeof(Button))};bar.Children.Add(b);return b;}
+  var list=new ListBox{ItemsSource=choices,Style=(Style)FindResource(typeof(ListBox)),SelectedIndex=0};panel.Children.Add(list);
+  string? selected=null;
+  Add("Run selected installer…").Click+=(_,_)=>{if(list.SelectedItem is string file){selected=file;dlg.DialogResult=true;}};
+  if(managed)Add("Skip installers and continue").Click+=(_,_)=>{selected="";dlg.DialogResult=true;};
+  Add("Cancel").IsCancel=true;
+  return dlg.ShowDialog()==true?selected:null;
+ }
+ static bool CanManage(IEnumerable<string> names){
+  var runtime=names.Where(x=>!SkipTool(x)).ToArray();
+  return !runtime.Any(x=>Binary(x)&&Protected(Path.GetFileName(x)))&&
+   runtime.Any(x=>Binary(x)||Script(x)||Rhai(x)||Lua(x)||Paths.Equals(Path.GetFileName(x),Manifest));
+ }
+ async Task<bool> ReviewArchive(string path,Profile p,string repo){
+  using var zip=ZipFile.OpenRead(path);
+  var files=IndexZip(zip,true);
+  var choices=InstallerChoices(files.Keys);
+  var choice=choices.Length==0?"":ChooseInstaller(choices,p,CanManage(files.Keys));
+  if(choice==null)return false;
+  if(choice==""){
+   foreach(var pair in files.Where(x=>Nested(x.Key)))if(!ReviewInner(pair.Value))return false;
+   var skipped=files.Keys.Count(x=>SkipTool(x)||Executable(x));
+   if(skipped>0)Say($"Skipping {skipped} setup and source files. No installer will run.");
+   return true;
+  }
+  var temp=Directory.CreateTempSubdirectory("ViceForgeInstaller-");
+  try{
+   var exe=await Task.Run(()=>StageInstaller(files,choice,temp));
+   using var handle=File.Open(exe,FileMode.Open,FileAccess.Read,FileShare.Read);
+   var hash=await FileHashAsync(exe);
+   var start=InstallerStart(exe);
+   if(vtKey!="")Say(await Reputation(hash));
+   else if(!ReportDialog(Path.GetFileName(exe),hash,true))return false;
+   var origin=repo==""?"Local import":repo;
+   if(!Preview("External installer",$"{origin} / {Path.GetFileName(path)}\n{p.Label} / {p.Runner}\nThe complete archive will be staged, including any nested ZIPs. The installer can run other files and change your PC. You choose all prompts and paths. ViceForge cannot undo these changes.",
+    new[]{choice,"SHA-256 "+hash,vtKey==""?"No automatic VirusTotal verdict.":"No detections reported for the selected file.","Companion files are not individually verified. Only proceed if you trust the entire bundle.","", "Bundle contents"}.Concat(files.Keys).ToArray(),"Run installer",false,out _))return false;
+   await Task.Run(()=>StageSupport(files,choice,temp));
+   if(Ready()!=p||await FileHashAsync(exe)!=hash)throw new IOException("Installer or profile changed.");
+   using var process=Process.Start(start)??throw new IOException("Installer could not start.");
+   Say("Complete setup in the installer window. ViceForge will wait.");
+   await process.WaitForExitAsync();
+   ReadLocal();View(false);Say($"Installer closed with exit code {process.ExitCode}. Verify the installation in the selected profile.");
+  }finally{CleanupImport(temp);}
+  return false;
+ }
+}

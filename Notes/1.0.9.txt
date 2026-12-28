@@ -1,0 +1,8 @@
+Installer choices
+Run a selected EXE, CMD, BAT or SH after review, including in ZIPs that also contain mods. Windows setup stays interactive. SH requires Git Bash. External setup has access to the complete temporary bundle and manages its own changes.
+
+Launcher bundles
+ViceForge prefers the VISE Windows runner bundle and matches Kerosene builds to the launcher. Use Install-VISE.cmd or install.bat for Windows.
+
+Script folders
+Managed installs merge nested assets such as VI-Emotes .vian poses without requiring a known extension. Path, conflict and executable checks remain active.

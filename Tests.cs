@@ -203,7 +203,7 @@ partial class Manager{
    Assert(outerParts.Count==2&&outerParts.Any(x=>x.Plugin)&&!Directory.EnumerateFiles(Path.Combine(importDir.FullName,"extracted"),"*",SearchOption.AllDirectories).Any(x=>Nested(x)||Executable(x)),"skip source ZIP, preserve plugin and config");
    window.CleanupImport(importDir);
    Assert(File.Exists(nested)&&!Directory.Exists(importDir.FullName),"import cleanup preserves original");
-   Assert(InstallerChoices(["setup/Install.EXE","source.zip"]).Single()=="setup/Install.EXE"&&InstallerChoices(["setup.exe","plugin.asi"]).Length==0&&InstallerChoices(["setup.exe","vise.mod.json"]).Length==0,"installer only offered without native plugin or VISE package");
+   Assert(InstallerChoices(["setup/Install.EXE","source.zip"]).Single()=="setup/Install.EXE"&&InstallerChoices(["setup.exe","plugin.asi"]).Length==1&&InstallerChoices(["setup.exe","vise.mod.json"]).Length==1,"installer offered with or without runtime files");
    var exeZip=MakeZip("installer","support/info.txt");
    var sampleExe=Path.Combine(AppContext.BaseDirectory,"ViceForge.exe");
    using(var z=ZipFile.Open(exeZip,ZipArchiveMode.Update))z.CreateEntryFromFile(sampleExe,"bundle/Install.exe");
@@ -211,9 +211,58 @@ partial class Manager{
     var temp=Directory.CreateTempSubdirectory("ViceForgeTest-");
     try{
      var exe=StageInstaller(IndexZip(z),@"bundle\Install.exe",temp);
-     Assert(Digest(exe)==Digest(sampleExe)&&File.ReadAllText(exe+":Zone.Identifier").Contains("ZoneId=3")&&temp.GetFiles().Length==1,"isolated EXE staging with internet zone marker");
+     Assert(Digest(exe)==Digest(sampleExe)&&File.ReadAllText(exe+":Zone.Identifier").Contains("ZoneId=3")&&temp.GetFiles("*",SearchOption.AllDirectories).Length==1,"isolated EXE staging with internet zone marker");
     }finally{temp.Delete(true);}
    }
+   Assert(InstallerChoices(["update.sh","install.bat","setup.exe","Install-VISE.cmd",@"source\build.bat","test.ps1"]).Length==4,"Windows and Bash choices exclude source tools");
+   Assert(AssetPriority(fixture,"VISE-Runner-Bundle-1.2.0-windows-x64.zip")>AssetPriority(fixture,"VISE-Manager-1.2.0-windows-x64.zip")&&AssetPriority(fixture with{Family="Darner"},"Kerosene-0.15.0-alpha-victory-darner.zip")==9,"Windows release preferences");
+   foreach(var (bundleName,first,companion) in new[]{("Kerosene-0.15.0-alpha-larp","install.bat",@"mods\ViceHook.dll"),("VISE-Runner-Bundle-1.2.0-windows-x64","Install-VISE.cmd",@"plugins\.disabled\hello.asi")}){
+    var archive=Path.Combine("obj",bundleName+".zip");if(!File.Exists(archive))continue;
+    using var batch=ZipFile.OpenRead(archive);
+    var all=IndexZip(batch,true);
+    var selected=InstallerChoices(all.Keys).First();
+    var staging=Directory.CreateTempSubdirectory("ViceForgeTest-");
+    try{
+     var file=StageInstaller(all,selected,staging);
+     StageSupport(all,selected,staging);
+     Assert(!CanManage(all.Keys)&&Path.GetFileName(selected)==first&&File.Exists(Path.Combine(InstallerStart(file).WorkingDirectory,companion))&&staging.GetFiles("*",SearchOption.AllDirectories).Length==all.Count,bundleName+" complete installer layout");
+    }finally{staging.Delete(true);}
+   }
+   new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+   void CheckInstallerDialog(string button,string? expected){
+    var visible=false;
+    window.Dispatcher.InvokeAsync(()=>{
+     var dialog=window.OwnedWindows.Cast<Window>().First(w=>w.Title=="Choose installation method");
+     var panel=(DockPanel)dialog.Content;
+     var action=panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().FirstOrDefault(b=>(string)b.Content==button);
+     if(action==null){dialog.Close();return;}
+     visible=action.IsVisible&&action.IsEnabled&&action.ActualWidth>0;
+     if(action.IsCancel)dialog.Close();else action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    var selected=window.ChooseInstaller(InstallerChoices(["setup.exe","plugin.asi"]),fixture,true);
+    Assert(visible&&selected==expected,"mixed ZIP dialog / "+button);
+   }
+   CheckInstallerDialog("Run selected installer…","setup.exe");
+   CheckInstallerDialog("Skip installers and continue","");
+   CheckInstallerDialog("Cancel",null);
+   var dummy=MakeZip("installerLayout","folder/Install-VISE.cmd","folder/Install-VISE.sh","folder/plugins/.disabled/hello.asi","folder/vise_core.dll");
+   using(var bundle=ZipFile.OpenRead(dummy)){
+    var items=IndexZip(bundle,true);
+    Assert(InstallerChoices(items.Keys).First()==@"folder\Install-VISE.cmd"&&!CanManage(items.Keys),"loader bundle keeps disabled companions in external staging only");
+   }
+   var emotes=Path.Combine("obj","VI-Emotes-v2.0.1.zip");
+   if(File.Exists(emotes)){
+    var stagedPoses=Path.Combine(Directory.CreateDirectory(Path.Combine(dir.FullName,"poses")).FullName,"poses.zip");
+    File.Copy(emotes,stagedPoses);
+    var poses=Unpack(stagedPoses,fixture,folder);
+    Assert(poses.Count==651&&poses.Count(x=>x.Key.EndsWith(".vian"))==209&&poses.Any(x=>x.Key.EndsWith(@"scripts\vi_emotes\poses\6foot7foot.vian")),"VI-Emotes full runtime tree");
+    foreach(var part in poses)part.Hash=Digest(part.Source);
+    window.Plan(poses,"demo/poses",null);
+    foreach(var dll in poses.Where(x=>Binary(x.Key)))Validate(dll.Source);
+    Assert(poses.Where(x=>x.Plugin).All(x=>x.Dest.EndsWith(".disabled")),"VI-Emotes disabled entries");
+   }
+   var merge=Unpack(MakeZip("custom","scripts/demo.luau","scripts/demo/effects/color.unlisted","scripts/x.cmd","update.sh"),fixture,folder,null,true);
+   Assert(merge.Count==2&&merge.Any(x=>x.Key.EndsWith(@"demo\effects\color.unlisted")),"custom script resources survive managed merge");
    var mixed=MakeZip("mixed","Mod.ASI","setup.exe");
    Assert(Unpack(mixed,fixture,folder,null,true).Single().Plugin,"mixed ZIP excludes executable");
    var deep=MakeZip("deep","cover.png","Build/release/win64/First.asi","Build/release/win64/First.ini","Build/release/win64/First/ui/icon.png","Other/Mods/sub/dist/Second.dll","Other/Mods/sub/dist/data/options.json","Extra/Plugins/wrapper/pack/Third.asi");
@@ -223,6 +272,7 @@ partial class Manager{
     try{Unpack(path,fixture,folder,expected);throw new Exception("accepted "+path);}
     catch(InvalidDataException ex){Assert(ex.Message.Contains(message)&&!Directory.Exists(Path.Combine(Path.GetDirectoryName(path)!,"extracted")),"preflight "+message);}
    }
+   Refuse(MakeZip("unsafeShortcut","scripts/test.luau","scripts/test/bad.lnk"),"Unsafe script folder");
    Refuse(MakeZip("ambiguous","A/bin/Mod.asi","B/release/mod.ASI"),"Conflicting ZIP entries");
    Refuse(MakeZip("protected","A/mods/B/version.dll"),"Protected plugin");
    Refuse(MakeZip("reserved","ModStore/Release/Test.asi"),"Reserved location");
