@@ -112,6 +112,12 @@ partial class Manager{
    window.Filter.Clear();
    Assert(CatalogPage("https://aviary.at/mods/example/","aviary.at")&&CatalogPage("https://portwatch-vi.xyz/mods/#demo","portwatch-vi.xyz")&&!CatalogPage("https://aviary.at.example/mods/","aviary.at")&&!CatalogPage("https://aviary.at/settings","aviary.at")&&!CatalogPage("file:///mods/test","aviary.at"),"viewer restricted to catalog");
    Assert(window.Rows.Items.Count==2&&window.catalog[0].Warning.Contains("May not work on Vodka"),"other launcher visible with warning");
+   var reviewRow=window.catalog[0];
+   var priorLive=reviewRow.Live;
+   reviewRow.Live=true;
+   Assert(window.ReviewName(reviewRow.Repo,"download.zip",false)==reviewRow.Name,"review names the catalog mod");
+   Assert(window.ReviewName(reviewRow.Repo,"custom.asi",true)=="custom.asi","local review names the selected file");
+   reviewRow.Live=priorLive;
    Assert(ArtUri(window.catalog[0].Art,"dev/mod-A")?.Host=="portwatch-vi.xyz"&&ArtUri("https://example.com/test","dev/mod-A")==null,"cover origin restrictions");
    window.Profiles.SelectedItem=profiles.First(p=>p.Family=="Scarlett");
    Assert(window.online&&window.Rows.Items.Count==2&&window.catalog[1].Warning.Contains("May not work on Scarlett"),"switch profiles in catalog");

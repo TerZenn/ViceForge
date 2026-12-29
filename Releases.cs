@@ -290,6 +290,13 @@ partial class Manager{
    }
   }
  }
+ string ReviewName(string repo,string file,bool local){
+  if(!local){
+   var names=catalog.Where(x=>x.Live&&x.Tracks(repo)).Select(x=>x.Name).Where(n=>!string.IsNullOrWhiteSpace(n)).Distinct(Paths).Take(2).ToArray();
+   if(names.Length==1)return names[0];
+  }
+  return Path.GetFileName(file);
+ }
  (Asset,string)? Choose(Profile p,string repo,string tag,string notes,Asset[] assets,Item? target,bool local=false){
   var win=new Window{Owner=this,Title="Review release",Width=680,Height=605,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,FontSize=14};
   var panel=new StackPanel{Margin=new Thickness(22)};win.Content=panel;
@@ -311,7 +318,7 @@ partial class Manager{
    var name=((Asset)files.SelectedItem).name;
    var conflict=AssetPriority(p,name)<9&&Regex.IsMatch(name,"vodka|vise|victory|larp|scarlett|americas|pengvin",RegexOptions.IgnoreCase)&&!Regex.IsMatch(name,family,RegexOptions.IgnoreCase);
    hint.Text=conflict?$"Warning • This file targets another launcher and may not work on {p.Family}.":WarningFor(p.Family,name+" "+notes);
-   hint.Text=p.HookLabel+"   "+(AssetPriority(p,name)==10?"Windows runner bundle. Install-VISE.cmd can call PowerShell. If blocked, choose Install-VISE.sh with Git Bash when offered. Target folder: "+p.Runner:AssetPriority(p,name)==9?"Windows setup uses install.bat. Confirm your runner in setup.":hint.Text);
+   hint.Text=ReviewName(repo,name,local)+"  •  "+(AssetPriority(p,name)==10?"Windows runner bundle. Install-VISE.cmd can call PowerShell. If blocked, choose Install-VISE.sh with Git Bash when offered. Target folder: "+p.Runner:AssetPriority(p,name)==9?"Windows setup uses install.bat. Confirm your runner in setup.":hint.Text);
    hint.Foreground=System.Windows.Media.Brushes.Wheat;
    go.IsEnabled=folders.SelectedItem!=null&&(!packageOnly||name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase));
   }
