@@ -18,6 +18,14 @@ partial class Manager {
  static ArchiveMatch? CompareArchive(Profile p,Item mod,List<Item> local,string zipPath,string repo,string tag,string asset,string digest){
   using var zip=ZipFile.OpenRead(zipPath);
   var files=IndexZip(zip,true);
+  // Ignore installer tooling outside runtime folders only when the archive declares a runtime tree.
+  if(files.Keys.Any(n=>ScriptTree(n)||n.Split('\\').Contains("plugins",Paths))){
+   foreach(var name in files.Keys.ToArray()){
+    var dirs=name.Split('\\').SkipLast(1).ToArray();
+    if(dirs.Contains("tools",Paths)&&!dirs.Any(d=>new[]{"scripts","mods","plugins","packages"}.Contains(d,Paths)))
+     files.Remove(name);
+   }
+  }
   // Loader bundles can ship system proxies and other runtimes. Never claim them.
   foreach(var name in files.Keys.Where(n=>n.Split('\\').Contains(".disabled",Paths)||Binary(n)&&Protected(Path.GetFileName(n))).ToArray())files.Remove(name);
   var stage=Path.Combine(Path.GetDirectoryName(zipPath)!,"map");
@@ -151,9 +159,9 @@ partial class Manager {
     }
     if(best!=null&&profile==p){
      StoreComparison(mod,best);
-     matches.Add(best.Digest);
+     if(!matches.Add(best.Digest))continue;
      found=matches.Count;
-     Say($"{mod.Name} / {best.Archive} / {best.Files.Count(x=>x.State=="Matched")} of {best.Files.Count} paths match.");
+     Say($"{best.Repo} / {best.Archive} / {best.Files.Count(x=>x.State=="Matched")} of {best.Files.Count} paths match.");
     }
    }
    if(found>0){

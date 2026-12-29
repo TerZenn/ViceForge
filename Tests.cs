@@ -242,6 +242,14 @@ partial class Manager{
     using var leonidaZip=ZipFile.OpenRead(leonidaFixture);
     Assert(SetupOptions(IndexZip(leonidaZip,true).Keys).Single()==LeonidaSetup&&InstallerStart(Path.Combine(dir.FullName,LeonidaSetup),fixture.Runner).ArgumentList.Last()==fixture.Runner,"Leonida mod-only installer targets chosen runner");
    }
+   var toolsZip=MakeZip("setup-tools","bin/plugins/test.asi","bin/scripts/demo.luau","tools/loader.dll","bin/scripts/demo/tools/data.txt");
+   var sampleScript=Path.Combine(fixture.Runner,"scripts","demo.luau");
+   Directory.CreateDirectory(Path.GetDirectoryName(sampleScript)!);
+   using(var sampleArchive=ZipFile.OpenRead(toolsZip))sampleArchive.GetEntry("bin/scripts/demo.luau")!.ExtractToFile(sampleScript);
+   var probe=new Item{Key=sampleScript,PathName=sampleScript,Name="demo.luau"};
+   var toolCheck=CompareArchive(fixture,probe,[probe],toolsZip,"demo/tools","1","tools.zip",Digest(toolsZip));
+   Assert(toolCheck?.Files.Count==3&&toolCheck.Files.Any(x=>x.Key.EndsWith("data.txt")),"ignore installer tools while retaining in-script tools data");
+   File.Delete(sampleScript);
    var nested=MakeZip("nested","Release/Mod.asi","Release/Mod.ini");
    using(var outer=ZipFile.Open(nested,ZipArchiveMode.Update)){
     using var stream=outer.CreateEntry("bundles/source.zip").Open();
@@ -490,6 +498,24 @@ partial class Manager{
    var archiveFile=new RegistryAsset("racer","multi.zip",asset.browser_download_url,asset.size,Digest(package));
    var history=new RegistryEntry(candidateRow,new ReleaseData("v2","",[])){Archives=[new ReleaseData("v1","",[archiveFile])]};
    window.catalog=[candidateRow];window.verified=[history];window.cached=false;window.freshUntil=DateTime.UtcNow.AddHours(1);
+   var installedFixture=Environment.GetEnvironmentVariable("VICEFORGE_TEST_RUNNER");
+   var hustlingZip=Path.GetFullPath("obj/hustling-test.zip");
+   if(!string.IsNullOrEmpty(installedFixture)&&File.Exists(hustlingZip)){
+    var testWindow=new Manager{promptVT=false,cfg=new(),profile=new("Vodka Continued",installedFixture,"Vodka Continued","vodka-continued.exe")};
+    var realBundle=File.ReadAllBytes(hustlingZip);
+    var testAsset=new RegistryAsset("racer","multi.zip",asset.browser_download_url,realBundle.Length,Digest(hustlingZip));
+    testWindow.catalog=[candidateRow];testWindow.cached=false;testWindow.freshUntil=DateTime.UtcNow.AddHours(1);
+    testWindow.verified=[new RegistryEntry(candidateRow,new ReleaseData("1.7.1","",[testAsset]))];
+    testWindow.ReadLocal();
+    testWindow.installed.RemoveAll(i=>!i.Name.StartsWith("drug_")&&i.Name!="drug-inv.asi");
+    foreach(var i in testWindow.installed)i.Repo=candidateRow.Repo;
+    handler.bundle=realBundle;
+    try{
+     Pump(testWindow.CompareInstalled(true,()=>{}));
+     Console.WriteLine(testWindow.Log.Text.Split('\n').TakeLast(4).Aggregate("",(a,b)=>a+b));
+     Assert(testWindow.cfg.Comparisons.Count==14&&testWindow.cfg.Comparisons.All(m=>m.Files.Count==55&&m.Files.All(f=>f.State=="Matched"))&&testWindow.Log.Text.Contains("1 mod matched in 14 comparisons"),"Vodka Continued ViceHustling 14 components, 55 matched files, one mod");
+    }finally{handler.bundle=File.ReadAllBytes(package);testWindow.Close();}
+   }
    var beforeFiles=Snapshot(matchProfile);
    Pump(window.CompareInstalled(true,()=>{}));
    var record=window.cfg.Comparisons.Single();

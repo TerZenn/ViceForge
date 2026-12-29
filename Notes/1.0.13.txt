@@ -1,5 +1,5 @@
 One row per mod
-ViceForge groups components from the same managed installation or verified setup. Show components still lists each entry. Compare ZIPs counts each matched archive once.
+ViceForge groups components from the same managed installation or verified setup. Show components still lists each entry. Compare ZIPs counts each matched archive once and skips setup tools outside runtime folders in script and plugin bundles.
 
 Choose your drives
 Find launchers only searches drives you select. Previous launcher profiles remain available.

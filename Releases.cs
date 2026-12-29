@@ -197,7 +197,7 @@ partial class Manager{
     i.Status();
    }
   }
-  Say($"Checked {groups.Count} linked sources. {VisibleMods().Count(i=>i.Update.StartsWith("Update "))} updates available.");
+  Say($"Checked {groups.Count} linked sources. {VisibleMods().Count(i=>i.Update.StartsWith("Update "))} available for update.");
  }
  async void Updates(object s,RoutedEventArgs e)=>await Run(async()=>{
   if(installed.Any(NeedsLink)){
