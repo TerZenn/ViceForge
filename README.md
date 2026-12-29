@@ -1,4 +1,4 @@
-# ViceForge 1.0.15
+# ViceForge 1.0.16
 
 Use **Update selected** for a single release review or **Update all** to check the current launcher and review confirmed updates one package at a time, even if search hides some results. Normal compatibility, installer and VirusTotal prompts remain in place.
 
@@ -66,7 +66,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.15/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.16/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

@@ -1,0 +1,2 @@
+Compatibility warnings
+The yellow notice in Review release now names the selected mod. For local imports or downloads without a unique catalog match, it shows the selected filename. The launcher compatibility checks are unchanged.
