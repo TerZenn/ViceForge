@@ -40,6 +40,7 @@ partial class Manager {
  bool SharedSetup(string path)=>cfg.Setups.Where(s=>s.Files.Any(f=>Paths.Equals(f.Path,path)&&f.Change!="Removed by installer"))
    .Select(s=>s.Source).Distinct(Paths).Take(2).Count()>1;
  void RecordSetup(Profile p,SetupLog log,HashSet<string> payload,string repo,Action save){
+  var batch=Guid.NewGuid().ToString("N");
   cfg.Setups.Add(log);
   save();
   var changes=log.Files.ToDictionary(f=>f.Path,Paths);
@@ -63,7 +64,7 @@ partial class Manager {
     continue;
    }
    if(it.PackageId=="")owners.Add(it.Key);
-   cfg.Data[it.Key]=new(repo,repo==""?"":log.Version,file.Hash);
+   cfg.Data[it.Key]=new(repo,repo==""?"":log.Version,file.Hash,false,batch);
   }
   foreach(var file in log.Files){
    var path=file.Path;

@@ -22,8 +22,23 @@ partial class Manager {
   }catch(Exception ex){Say(ex.Message);}
  }
  void SwitchComponents(object sender,RoutedEventArgs e){expanded=!expanded;Display();}
+ string InstallGroup(Item item){
+  var info=cfg.Data.GetValueOrDefault(item.Key);
+  if(info==null||info.Inferred||info.Hash==""||!Paths.Equals(info.Hash,item.Hash))return "";
+  if(!string.IsNullOrEmpty(info.Batch))return info.Batch;
+  if(profile==null||info.Repo=="")return "";
+  var setup=cfg.Setups.LastOrDefault(s=>s.ExitCode==0&&Paths.Equals(s.Runner,profile.Runner)&&
+   Paths.Equals(s.Source,info.Repo)&&SameTag(s.Version,info.Version)&&s.Files.Any(f=>
+   f.Change is "Added" or "Changed"&&Paths.Equals(f.Path,item.Key)&&Paths.Equals(f.Hash,info.Hash)));
+  return setup==null?"":"setup-"+setup.When.Ticks;
+ }
  List<Item> Members(Item row){
   if(row.Core||row.PackageId!=""||row.Hash=="")return [row];
+  var batch=InstallGroup(row);
+  if(batch!=""){
+   var peers=installed.Where(i=>!i.Core&&i.PackageId==""&&i.Enabled==row.Enabled&&InstallGroup(i)==batch).ToList();
+   if(peers.Count>1&&peers.DistinctBy(i=>i.Key,Paths).Count()==peers.Count)return peers;
+  }
   var m=cfg.Comparisons.FirstOrDefault(x=>Paths.Equals(x.Key,row.Key));
   if(m==null)return [row];
   var entries=m.Files.Where(f=>f.Entry&&f.State=="Matched").ToList();

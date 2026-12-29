@@ -18,19 +18,24 @@ partial class Manager {
  }
  static List<(string Repo,string Tag)> ExactLinks(IEnumerable<RegistryEntry> entries,string hash)=>
   entries.SelectMany(e=>e.Previous.Where(p=>Paths.Equals(p.Hash,hash)).Select(p=>(e.Row.Repo,p.Tag))).Distinct().ToList();
+ readonly HashSet<string> checkedProfiles=new(Paths);
  bool autoReady,linkQueued,matching,linkPending;
  bool NeedsLink(Item m)=>!m.Core&&(m.Repo==""||cfg.Data.GetValueOrDefault(m.Key)?.Inferred==true);
  void QueueLinks(){
-  if(!autoReady||linkQueued||matching||!installed.Any(NeedsLink))return;
+  if(!autoReady||linkQueued||matching||profile==null||installed.Count==0)return;
+  if(checkedProfiles.Contains(Identity(profile))&&!installed.Any(NeedsLink))return;
   if(busy){linkPending=true;return;}
   linkQueued=true;
   Dispatcher.InvokeAsync(async ()=>{
    linkQueued=false;
    if(busy){linkPending=true;return;}
-   if(profile==null||!installed.Any(NeedsLink))return;
+   if(profile==null||installed.Count==0)return;
+   var startup=checkedProfiles.Add(Identity(profile));
+   if(!startup&&!installed.Any(NeedsLink))return;
    await Run(async ()=>{
     if(DateTime.UtcNow>=freshUntil)await Load();
     else await AutoLink(false);
+    if(startup){Say("Checking installed mods for updates…");await Check();}
    });
   },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
  }

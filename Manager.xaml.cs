@@ -26,7 +26,7 @@ partial record Profile(string Label,string Dir,string Family,string Exe){
   }
  }
 }
-record Info(string Repo="",string Version="",string Hash="",bool Inferred=false);
+record Info(string Repo="",string Version="",string Hash="",bool Inferred=false,string Batch="");
 class Config{
  public string Preferred{get;set;}="";
  public Dictionary<string,List<string>> TrashFiles{get;set;}=new();
@@ -39,6 +39,8 @@ class Config{
  public Dictionary<string,Info> Data{get;set;}=new();
 }
 partial class Item:System.ComponentModel.INotifyPropertyChanged{
+ public string GroupName="";
+ public string DisplayName=>GroupName==""?Name:GroupName;
  public string Name{get;set;}="";
  public string ListingId="";
  public string BaseDetail="";
@@ -155,17 +157,20 @@ partial class Manager:Window{
    var hook=new Item{Core=true,Enabled=true,Name="VISE runner",Key=loader,PathName=loader,Repo=coreInfo.Repo,Version=coreInfo.Version,Hash=coreInfo.Hash,Detail=coreInfo.Version+"   /   Shared loader • updates only"};
    hook.Status();installed.Add(hook);
   }
+  installed=installed.OrderBy(x=>x.Core).ThenBy(x=>x.Name).ToList();
   foreach(var row in installed){
    if(cfg.Data.GetValueOrDefault(row.Key)?.Inferred==true)row.Detail+="   /   Automatic match • unverified";
    if(cfg.Setups.Any(log=>log.Files.Any(f=>Paths.Equals(f.Path,row.PathName)||Paths.Equals(f.Path,row.Key))))row.Detail+="   /   External setup";
    var archive=cfg.Comparisons.FirstOrDefault(m=>Paths.Equals(m.Key,row.Key));
    if(archive!=null)row.Detail+="   /   ZIP • "+archive.Files.Count+" files tracked";
+   RestoreUpdate(row);
    var members=Members(row);
-   if(members.Count>1&&members[0]==row)row.Detail+=" / "+members.Count+" components • "+string.Join(", ",members.Skip(1).Select(x=>x.Name));
+   if(members.Count>1&&members[0]==row)row.Detail=members.Count+" components / "+row.Detail;
    row.BaseDetail=row.Detail;
   }
+  ApplyReleaseVersions();
   QueueLinks();
-  if(profile.Folders.Length==0)Say("Launcher detected. No verified plugin folder for this launcher. Installation unavailable.");else if(!profile.Folders.Any(f=>Directory.Exists(Path.Combine(profile.Dir,f))))Say("New hook folders will be created after review.");Describe();LocalCovers();installed=installed.OrderBy(x=>x.Core).ThenBy(x=>x.Name).ToList();
+  if(profile.Folders.Length==0)Say("Launcher detected. No verified plugin folder for this launcher. Installation unavailable.");else if(!profile.Folders.Any(f=>Directory.Exists(Path.Combine(profile.Dir,f))))Say("New hook folders will be created after review.");Describe();LocalCovers();
  }
  static string Stamp(string p)=>p+File.GetLastWriteTimeUtc(p).Ticks+":"+new FileInfo(p).Length;
  void RefreshAfterInstall(){
@@ -201,6 +206,11 @@ partial class Manager:Window{
   Display();
  }
  void Display(){IEnumerable<Item> source=online?Ranked(catalog,order,siteFilter,categoryFilter):VisibleMods();
+  if(!online)foreach(var i in installed){
+   var group=Members(i);
+   i.GroupName=!expanded&&group.Count>1&&group[0]==i?
+    (catalog.FirstOrDefault(c=>i.Repo!=""&&c.Tracks(i.Repo))?.Name??(i.Repo==""?i.Name:i.Repo.Split('/').Last().Replace("aviary:",""))):"";
+  }
   Components.Content=expanded?"Group components":"Show components";
   if(online&&linking!=null)source=source.OrderByDescending(row=>MatchMod(linking,row)).Select(row=>new Item{Stats=row.Stats,Description=row.Description,AvId=row.AvId,Live=row.Live,Project=row.Project,Alias=row.Alias,ListingId=row.ListingId,Art=row.Art,Hints=row.Hints,Name=row.Name,Repo=row.Repo,Detail=row.Detail,State=MatchMod(linking,row)?"Possible match":row.State});
   var list=source.ToList();

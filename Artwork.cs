@@ -121,7 +121,7 @@ partial class Manager{
   }
  }
  async void Hero(Item? i){
-  HeroImage.Source=null;HeroCode.Text=i?.Initials??"VF";HeroTitle.Text=i?.Name??"No mods to display";
+  HeroImage.Source=null;HeroCode.Text=i?.Initials??"VF";HeroTitle.Text=i?.DisplayName??"No mods to display";
   HeroDetail.Text=i==null?"Select a profile or change your search.":online?i.Warning:i.Detail;
   HeroDetail.Foreground=online?Brushes.Wheat:Brushes.LightSteelBlue;
   HeroTag.Text=(profile?.Family??"VF").ToUpperInvariant()+(online?"    /    DISCOVER":"    /    LIBRARY");

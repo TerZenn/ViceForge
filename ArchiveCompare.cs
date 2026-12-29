@@ -80,7 +80,7 @@ partial class Manager {
   // An identical entry can be shipped in more than one version.
   if(mod.Version==""||SameTag(mod.Version,match.Tag)){
    var exact=match.Files.All(x=>x.State=="Matched");
-   cfg.Data[mod.Key]=new(mod.Repo==""?match.Repo:mod.Repo,mod.Version==""&&exact?match.Tag:mod.Version,main.Hash,!exact&&cfg.Data.GetValueOrDefault(mod.Key)?.Inferred!=false);
+   cfg.Data[mod.Key]=new(mod.Repo==""?match.Repo:mod.Repo,mod.Version==""&&exact?match.Tag:mod.Version,main.Hash,!exact&&cfg.Data.GetValueOrDefault(mod.Key)?.Inferred!=false,cfg.Data.GetValueOrDefault(mod.Key)?.Batch??"");
   }
  }
  bool OtherArchive(string path,string owner)=>cfg.Comparisons.Any(m=>!Paths.Equals(m.Key,owner)&&m.Files.Any(f=>!f.Entry&&Paths.Equals(path,f.Key)));
@@ -109,6 +109,7 @@ partial class Manager {
   var cache=new Dictionary<string,(string Path,string Hash)>();
   var releases=new Dictionary<string,List<Candidate>>();
   var temp=Directory.CreateTempSubdirectory("ViceForgeCompare-");
+  var matches=new HashSet<string>(Paths);
   var found=0;var attempted=0;var limited=false;
   cancel=new();Detect.Content="Cancel scan";
   try{
@@ -149,7 +150,9 @@ partial class Manager {
      }catch(Exception ex){Say(mod.Name+" / "+file.name+" / "+ex.Message);}
     }
     if(best!=null&&profile==p){
-     StoreComparison(mod,best);found++;
+     StoreComparison(mod,best);
+     matches.Add(best.Digest);
+     found=matches.Count;
      Say($"{mod.Name} / {best.Archive} / {best.Files.Count(x=>x.State=="Matched")} of {best.Files.Count} paths match.");
     }
    }
@@ -158,7 +161,7 @@ partial class Manager {
     (persist??Save)();ReadLocal();
     if(!online){Display();if(Rows.Items.Cast<Item>().FirstOrDefault(x=>x.Key==key) is Item prior)Rows.SelectedItem=prior;}
    }
-   Say($"ZIP comparison {(cancel.IsCancellationRequested?"stopped":"finished")} / {found} mods matched in {attempted} comparisons."+(limited?" Download limit reached.":""));
+   Say($"ZIP comparison {(cancel.IsCancellationRequested?"stopped":"finished")} / {found} {(found==1?"mod":"mods")} matched in {attempted} comparisons."+(limited?" Download limit reached.":""));
   }finally{cancel.Dispose();cancel=null;Detect.Content="Find launchers";CleanupImport(temp);}
  }
  void ShowAssociated(object sender,RoutedEventArgs args){

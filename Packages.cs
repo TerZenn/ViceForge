@@ -174,6 +174,7 @@ partial class Manager{
  void Commit(List<Part> parts,string repo,string tag,Action save){
   var snapshot=JsonSerializer.Serialize(cfg);
   var done=new List<(string dest,string? backup)>();var dirs=new List<string>();
+  var batch=Guid.NewGuid().ToString("N");
   var owners=parts.Where(x=>x.Plugin).Select(x=>x.Key).ToList();
   try{
    foreach(var part in parts.OrderBy(x=>x.Plugin)){
@@ -191,7 +192,7 @@ partial class Manager{
       done.Add((dest,backup));
      }finally{File.Delete(pending);}
     }
-    if(part.Plugin){cfg.Data[part.Key]=new(repo,tag,part.Hash);continue;}
+    if(part.Plugin){cfg.Data[part.Key]=new(repo,tag,part.Hash,false,batch);continue;}
     var old=cfg.Resources.FirstOrDefault(x=>Paths.Equals(x.Path,dest));
     if(old!=null)cfg.Resources.Remove(old);
     cfg.Resources.Add(new(dest,part.Keep?part.Previous:part.Hash,!part.Keep||old?.Created==true,(old?.Owners??[]).Union(OwnersFor(dest,owners),Paths).ToList()));

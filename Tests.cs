@@ -162,6 +162,12 @@ partial class Manager{
    var beta=window.Latest(plugin.Repo,true);Pump(beta);
    Assert(beta.Result.prerelease&&beta.Result.tag_name=="v3-beta","installable prerelease fallback excludes drafts");
    Pump(window.Check());Assert(plugin.Update=="Update 2.0","linked update metadata during Portwatch outage");
+   var refreshed=new Item{PathName=plugin.PathName,Key=plugin.Key,Version="1.0",Repo=plugin.Repo};
+   window.RestoreUpdate(refreshed);
+   Assert(refreshed.Update=="Update 2.0","status retained across installed list refresh");
+   refreshed.Version="2.0";refreshed.Update="";
+   window.installed.Add(refreshed);window.ApplyReleaseVersions();window.installed.Remove(refreshed);
+   Assert(refreshed.Update=="Current","updated version immediately replaces prior update prompt");
    try{Pump(window.Deploy(plugin.Repo,plugin));throw new Exception("Offline install allowed");}catch(Exception ex)when(ex.Message.Contains("Download blocked")){Console.WriteLine("PASS stale downloads blocked");}
    var zip=Path.Combine(dir.FullName,"test.zip");using(var z=ZipFile.Open(zip,ZipArchiveMode.Create))z.CreateEntry("../bad.dll");
    try{Unpack(zip,window.profile!,folder);throw new Exception("bad archive accepted");}catch(InvalidDataException){}
@@ -178,6 +184,19 @@ partial class Manager{
     var oldHash=plugin.Hash;
     plugin.Hash=Digest(mod);
     var bundleMatch=new ArchiveMatch(plugin.Key,"demo/test","v1","both.zip","abc",[new(plugin.Key,plugin.Hash,"Matched",true),new(componentItem.Key,componentItem.Hash,"Matched",true)]);
+    var savedConfig=window.cfg;
+    window.cfg=new();
+    window.cfg.Data[plugin.Key]=new("demo/bundle","1",plugin.Hash);
+    window.cfg.Data[componentItem.Key]=new("demo/bundle","1",componentItem.Hash);
+    window.cfg.Setups.Add(new(fixture.Runner,"demo/bundle","1","install.cmd",DateTime.UtcNow,0,[new(plugin.Key,plugin.Hash,"Added"),new(componentItem.Key,componentItem.Hash,"Added")]));
+    window.installed.Add(componentItem);
+    Assert(window.VisibleMods().Count()==1,"legacy setup groups verified entries before ZIP scan");
+    window.cfg.Setups.Clear();
+    Assert(window.VisibleMods().Count()==2,"same repository alone does not imply same package");
+    window.cfg.Data[plugin.Key]=window.cfg.Data[plugin.Key] with{Batch="install"};
+    window.cfg.Data[componentItem.Key]=window.cfg.Data[componentItem.Key] with{Batch="install"};
+    Assert(window.VisibleMods().Count()==1,"new install batch grouped without ZIP records");
+    window.installed.Remove(componentItem);window.cfg=savedConfig;
     var savedRecords=window.cfg.Comparisons;
     window.cfg.Comparisons=[bundleMatch,bundleMatch with{Key=componentItem.Key}];
     window.installed.Add(componentItem);
@@ -487,6 +506,18 @@ partial class Manager{
    window.ReadLocal();
    Pump(window.CompareInstalled(true,()=>{}));
    Assert(window.cfg.Comparisons.Single().Repo=="demo/racer"&&window.cfg.Comparisons.Single().Tag=="v1"&&window.cfg.Data[manual.Key].Version=="","Portwatch release history tracks partial matches without inventing a version");
+   {
+    var extraEntry=window.cfg.Comparisons.Single().Files.Single(f=>f.Key.EndsWith("Extra.dll")).Key;
+    Directory.CreateDirectory(Path.GetDirectoryName(extraEntry)!);
+    File.Copy(example.FullName,extraEntry+".disabled");
+    window.cfg.Data[extraEntry]=new("demo/racer","",Digest(localEntry));
+    window.ReadLocal();
+    window.Log.Clear();
+    Pump(window.CompareInstalled(true,()=>{}));
+    Assert(window.cfg.Comparisons.Count==2&&window.Log.Text.Contains("1 mod matched in 2 comparisons"),"two component comparisons count as one mod");
+    File.Delete(extraEntry+".disabled");
+    window.cfg.Data.Remove(extraEntry);window.ReadLocal();
+   }
    File.WriteAllText(localEntry,"other build");
    Assert(CompareArchive(matchProfile,manual,window.installed,package,"demo/racer","v1","multi.zip",Digest(package))==null,"reject mismatched local entry");
    window.catalog=Enumerable.Range(1,160).Select(n=>new Item{Repo="demo/mod"+n,Name="Demo "+n,Live=true}).ToList();

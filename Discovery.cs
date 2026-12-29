@@ -24,6 +24,26 @@ partial class Manager{
   }
   return hits.ToList();
  }
+ string[] PickDrives(string[] drives,string? gameDrive){
+  var dialog=new Window{Title="Find launchers",Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+   Width=470,Height=420,MinWidth=385,MinHeight=315,Background=Background,Foreground=Foreground};
+  var panel=new DockPanel{Margin=new Thickness(22)};dialog.Content=panel;
+  var message=new TextBlock{Text="Choose drives to search for launcher files. Selected drives are searched beyond the game folder. This may take several minutes. No files are changed.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)};
+  DockPanel.SetDock(message,Dock.Top);panel.Children.Add(message);
+  var actions=new WrapPanel{Margin=new Thickness(0,14,0,0)};
+  DockPanel.SetDock(actions,Dock.Bottom);panel.Children.Add(actions);
+  var start=new Button{Content="Search selected drives",IsEnabled=false,Style=(Style)FindResource(typeof(Button))};
+  actions.Children.Add(start);actions.Children.Add(new Button{Content="Cancel",IsCancel=true,Style=(Style)FindResource(typeof(Button))});
+  var list=new StackPanel();panel.Children.Add(new ScrollViewer{Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+  var boxes=drives.Select(d=>new CheckBox{Tag=d,Content=d+(Paths.Equals(d,gameDrive)?"   Game drive":""),
+   Foreground=Foreground,FontSize=16,Margin=new Thickness(6,8,0,8)}).ToArray();
+  foreach(var box in boxes){
+   list.Children.Add(box);
+   box.Click+=(_,_)=>start.IsEnabled=boxes.Any(x=>x.IsChecked==true);
+  }
+  start.Click+=(_,_)=>dialog.DialogResult=true;
+  return dialog.ShowDialog()==true?boxes.Where(x=>x.IsChecked==true).Select(x=>(string)x.Tag).ToArray():[];
+ }
  async void Discover(object sender,RoutedEventArgs e){
   if(cancel!=null){cancel.Cancel();return;}
   if(busy)return;
@@ -31,10 +51,7 @@ partial class Manager{
    var drives=DriveInfo.GetDrives().Where(d=>d.IsReady&&d.DriveType is DriveType.Fixed or DriveType.Removable).Select(d=>d.Name).ToArray();
    if(drives.Length==0)throw new Exception("No available local drives.");
    var same=Path.GetPathRoot(cfg.Root);
-   var other=drives.Where(d=>!d.Equals(same,StringComparison.OrdinalIgnoreCase)).ToArray();
-   var roots=drives.Except(other).ToArray();
-   if(roots.Length!=0&&!Confirm($"Search the entire game drive {same} for launcher filenames? This may take several minutes. No files are changed. You can cancel the scan."))roots=[];
-   if(other.Length>0&&Confirm("Cross-drive launcher scan\n\nThis searches outside the selected game folder on these drives:\n"+string.Join("   ",other)+"\n\nOnly folder and executable names are checked locally. This may take several minutes. No programs will run. Include these drives?"))roots=roots.Concat(other).ToArray();
+   var roots=PickDrives(drives,same);
    if(roots.Length==0){Say("No drives selected.");return;}
    cancel=new();Detect.Content="Cancel scan";
    try{

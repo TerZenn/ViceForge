@@ -1,0 +1,8 @@
+One row per mod
+ViceForge groups components from the same managed installation or verified setup. Show components still lists each entry. Compare ZIPs counts each matched archive once.
+
+Choose your drives
+Find launchers only searches drives you select. Previous launcher profiles remain available.
+
+Version checks
+ViceForge checks linked releases when a profile first opens and keeps results visible after installs. Unknown versions stay marked until verified.

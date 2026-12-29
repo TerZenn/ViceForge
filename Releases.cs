@@ -165,13 +165,39 @@ partial class Manager{
   if(Version.TryParse(a,out var old)&&Version.TryParse(b,out var next))return next>old?"Update "+b:next==old?"Current":"Local newer";
   return "Compare "+b;
  }
+ readonly Dictionary<string,ReleaseData> knownVersions=new(Paths);
+ readonly Dictionary<string,(string Stamp,string Repo,string Version,string Status)> statuses=new(Paths);
+ void RestoreUpdate(Item i){
+  if(i.Repo=="")return;
+  if(statuses.TryGetValue(i.Key,out var prior)&&prior.Repo==i.Repo&&prior.Version==i.Version&&prior.Stamp==Stamp(i.PathName)){
+   i.Update=prior.Status;i.Status();
+  }
+ }
+ static string ReleaseStatus(Item i,ReleaseData r)=>Compare(i.Version,r.tag_name)+(r.prerelease?" (prerelease)":"");
+ void ApplyReleaseVersions(){
+  foreach(var item in installed.Where(i=>i.Update==""))
+   if(knownVersions.TryGetValue(item.Repo,out var release)){
+    item.Update=ReleaseStatus(item,release);item.Status();
+   }
+ }
  async Task Check(string? key=null){
   if(installed.Any(i=>i.Repo.StartsWith("aviary:"))&&DateTime.UtcNow>=freshUntil)await Load();
-  foreach(var i in installed.Where(x=>x.Repo!=""&&(key==null||x.Key==key))){
-   try{var r=await Latest(i.Repo);i.Update=Compare(i.Version,r.tag_name)+(r.prerelease?" (prerelease)":"");
-    if(i.Hash!=""&&!i.Hash.Equals(await Task.Run(()=>Digest(i.PathName)),StringComparison.OrdinalIgnoreCase))i.Update="Modified • "+r.tag_name;
-   }catch(Exception ex){i.Update="Check failed";Say("Release check • "+i.Repo+" • "+ex.Message);}i.Status();
+  var groups=installed.Where(x=>x.Repo!=""&&(key==null||x.Key==key)).GroupBy(x=>x.Repo,Paths).ToList();
+  foreach(var group in groups){
+   ReleaseData? release=null;
+   try{release=await Latest(group.Key);knownVersions[group.Key]=release;}
+   catch(Exception ex){knownVersions.Remove(group.Key);Say("Release check / "+group.Key+" / "+ex.Message);}
+   foreach(var i in group){
+    try{
+     var stamp=Stamp(i.PathName);
+     i.Update=release==null?"Check failed":ReleaseStatus(i,release);
+     if(release!=null&&i.Hash!=""&&!Paths.Equals(i.Hash,await Task.Run(()=>Digest(i.PathName))))i.Update="Modified / "+release.tag_name;
+     statuses[i.Key]=(stamp,i.Repo,i.Version,i.Update);
+    }catch(Exception ex){i.Update="Check failed";Say(i.Name+" / "+ex.Message);}
+    i.Status();
+   }
   }
+  Say($"Checked {groups.Count} linked sources. {VisibleMods().Count(i=>i.Update.StartsWith("Update "))} updates available.");
  }
  async void Updates(object s,RoutedEventArgs e)=>await Run(async()=>{
   if(installed.Any(NeedsLink)){
@@ -242,6 +268,7 @@ partial class Manager{
   var p=Ready();if(cached||DateTime.UtcNow>=freshUntil)await Load();
   if(cached||!catalog.Any(i=>i.Live&&i.Tracks(repo)))throw new Exception("Download blocked. No current listing for "+repo);
   var r=await Latest(repo,true);
+  knownVersions[repo]=r;
   if(r.prerelease&&!Confirm($"Install prerelease {r.tag_name} from {repo}? This preview may be unstable."))return;
   var notes=r.body??"";
   var assets=r.assets.Where(a=>Allowed(a,repo)&&!SourceZip(a.name)).OrderByDescending(a=>AssetPriority(p,a.name)).ToArray();

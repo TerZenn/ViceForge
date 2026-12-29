@@ -1,4 +1,6 @@
-# ViceForge 1.0.12
+# ViceForge 1.0.13
+
+Startup checks linked releases once per profile per session. Use **Check updates** to refresh manually. **Find launchers** searches only checked drives. Existing profiles remain available. Multi-entry installs share one Installed row when their activation state matches. Compare ZIPs counts distinct matching archives.
 
 Use **Set as default** to remember the selected launcher across restarts. **Open mod folder** opens the selected mod directory or the first existing mod location from Discover.
 
@@ -60,7 +62,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.12/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.13/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 
