@@ -117,7 +117,7 @@ partial class Manager {
    await process.WaitForExitAsync();
    MessageBox.Show(this,"Wait for all setup windows to finish, then click OK to record changes in "+p.Runner+".","Finish tracking setup",MessageBoxButton.OK,MessageBoxImage.Information);
    var changes=await Task.Run(()=>Difference(before,Snapshot(p),payload));
-   ReadLocal();
+   ReadLocal(false);
    var log=new SetupLog(p.Runner,repo==""?"Local / "+Path.GetFileName(path):repo,tag,choice,DateTime.UtcNow,process.ExitCode,changes);
    RecordSetup(p,log,payload,repo,Save);
    RefreshAfterInstall();

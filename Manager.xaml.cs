@@ -122,7 +122,7 @@ partial class Manager:Window{
  static bool Binary(string file)=>Path.GetExtension(file).ToLowerInvariant() is ".asi" or ".dll";
  static string Digest(string file){using var stream=File.OpenRead(file);return Convert.ToHexString(SHA256.HashData(stream));}
  static bool Protected(string name)=>Regex.IsMatch(name,@"^(SDL3\.dll$|AudacityHook\.dll$|RhaiHook\.asi$|ViceLuau\.asi$|ViceLua\.asi$|vise-(luau|menu|mnk|textures|vfs|input|console|loader)\.asi$|vise_core\.dll$|ViceHook\.|scarlett[_N]|xinput|version\.dll|dinput|dxgi\.)",RegexOptions.IgnoreCase);
- void ReadLocal(){
+ void ReadLocal(bool repairGroups=true){
   installed=[];if(profile==null)return; RootLabel.Text=profile.Runner+"\n"+profile.HookLabel+"\n"+Profiles.Items.Count+" profiles detected";
   var versions=new Dictionary<string,Info>(StringComparer.OrdinalIgnoreCase);
   var manifest=Path.Combine(profile.Dir,@"mods\ModStore\installed.json");
@@ -152,6 +152,7 @@ partial class Manager:Window{
    }
   }
   ReadPackages(profile);
+  if(repairGroups&&RepairSetupGroups(profile)){Save();ReadLocal(false);return;}
   var loader=Path.Combine(profile.Runner,"vise_core.dll");
   if(profile.Vise&&cfg.Data.TryGetValue(loader,out var coreInfo)&&coreInfo.Repo!=""){
    Guard(loader);

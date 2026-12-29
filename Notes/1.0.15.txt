@@ -2,6 +2,7 @@ Installed mod counts
 Active and disabled totals now count only user-managed mods. Protected components have a separate count. Those switched off by their loader show Protected · Off.
 
 Mod installation
+External installer updates keep unchanged components together with updated files when their hashes match the release. ViceForge also checks setup history to repair split entries on startup.
 Managed installs and updates now skip separate installer utilities when the archive also includes a mod. Tools inside runtime folders still receive the usual file checks.
 
 Library menus

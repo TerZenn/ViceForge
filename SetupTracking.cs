@@ -39,6 +39,51 @@ partial class Manager {
  static bool Claim(string path,IEnumerable<string> claims)=>claims.Any(c=>Paths.Equals(c,path)||c.EndsWith('\\')&&path.StartsWith(c,StringComparison.OrdinalIgnoreCase));
  bool SharedSetup(string path)=>cfg.Setups.Where(s=>s.Files.Any(f=>Paths.Equals(f.Path,path)&&f.Change!="Removed by installer"))
    .Select(s=>s.Source).Distinct(Paths).Take(2).Count()>1;
+ // "Already present" means the installer payload contained the exact name and
+ // digest. Only join existing verified entries to a confirmed install batch.
+ bool ReconcileSetup(Profile p,SetupLog log){
+  if(log.ExitCode!=0||log.Version==""||log.Source==""||!Paths.Equals(log.Runner,p.Runner))return false;
+  var entries=installed.Where(i=>!i.Core&&i.PackageId==""&&i.Enabled)
+   .Where(i=>installed.Count(x=>Paths.Equals(x.Key,i.Key))==1)
+   .ToDictionary(i=>i.PathName,Paths);
+  var matched=new List<(SetupFile File,Item Entry,Info Meta)>();
+  foreach(var f in log.Files){
+   if(!entries.TryGetValue(f.Path,out var i)||!cfg.Data.TryGetValue(i.Key,out var meta)||
+      meta.Inferred||!Paths.Equals(meta.Repo,log.Source)||meta.Hash==""||!Paths.Equals(meta.Hash,f.Hash))continue;
+   matched.Add((f,i,meta));
+  }
+  var anchors=matched.Where(m=>m.File.Change is "Added" or "Changed"&&
+   m.Meta.Batch!=""&&SameTag(m.Meta.Version,log.Version)).ToList();
+  if(anchors.Count==0||anchors.Select(m=>m.Meta.Batch).Distinct().Count()!=1)return false;
+  var batch=anchors[0].Meta.Batch;
+  var peers=matched.Where(m=>m.File.Change=="Already present"&&m.Meta.Batch!=batch&&
+   (SameTag(m.Meta.Version,log.Version)||Compare(m.Meta.Version,log.Version).StartsWith("Update "))).ToList();
+  if(peers.Count==0)return false;
+  var claims=ForeignClaims(p).ToList();
+  foreach(var (file,entry,meta) in anchors.Concat(peers)){
+   if(Claim(file.Path,claims)||SharedSetup(file.Path)||
+      cfg.Resources.Any(r=>Paths.Equals(r.Path,entry.Key)&&r.Owners.Any(k=>!Paths.Equals(k,entry.Key))))return false;
+   Guard(file.Path);
+   if(!Paths.Equals(Digest(file.Path),meta.Hash))return false;
+  }
+  foreach(var (_,entry,meta) in peers)
+   cfg.Data[entry.Key]=meta with{Version=log.Version,Batch=batch};
+  return true;
+ }
+ bool RepairSetupGroups(Profile p){
+  bool changed=false;
+  foreach(var history in cfg.Setups.Where(s=>Paths.Equals(s.Runner,p.Runner)).GroupBy(s=>s.Source,Paths)){
+   var latest=history.Last();
+   if(latest.ExitCode!=0)continue;
+   // A repeat run of the same release may have changed nothing.
+   var log=history.Reverse().TakeWhile(s=>s.ExitCode==0&&SameTag(s.Version,latest.Version))
+    .FirstOrDefault(s=>s.Files.Any(f=>f.Change is "Added" or "Changed"));
+   if(log==null)continue;
+   try{changed|=ReconcileSetup(p,log);}
+   catch(Exception ex){Say("Could not verify setup group / "+ex.Message);}
+  }
+  return changed;
+ }
  void RecordSetup(Profile p,SetupLog log,HashSet<string> payload,string repo,Action save){
   var batch=Guid.NewGuid().ToString("N");
   cfg.Setups.Add(log);
@@ -66,6 +111,7 @@ partial class Manager {
    if(it.PackageId=="")owners.Add(it.Key);
    cfg.Data[it.Key]=new(repo,repo==""?"":log.Version,file.Hash,false,batch);
   }
+  if(repo!="")ReconcileSetup(p,log);
   foreach(var file in log.Files){
    var path=file.Path;
    var existing=cfg.Resources.FirstOrDefault(r=>Paths.Equals(r.Path,path));

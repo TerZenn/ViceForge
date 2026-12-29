@@ -241,6 +241,19 @@ partial class Manager{
     window.cfg.Data[plugin.Key]=window.cfg.Data[plugin.Key] with{Batch="install"};
     window.cfg.Data[componentItem.Key]=window.cfg.Data[componentItem.Key] with{Batch="install"};
     Assert(window.VisibleMods().Count()==1,"new install batch grouped without ZIP records");
+    window.cfg.Data[plugin.Key]=new("demo/bundle","2.0",plugin.Hash,false,"updated");
+    window.cfg.Data[componentItem.Key]=new("demo/bundle","1.0",componentItem.Hash,false,"prior");
+    var partialUpdate=new SetupLog(fixture.Runner,"demo/bundle","2.0","setup.cmd",DateTime.UtcNow,0,
+     [new(plugin.Key,plugin.Hash,"Changed"),new(componentItem.Key,componentItem.Hash,"Already present")]);
+    Assert(!window.ReconcileSetup(fixture,partialUpdate with{ExitCode=1}),"failed setup cannot promote unchanged components");
+    File.WriteAllText(secondPath,"local edit");
+    Assert(!window.ReconcileSetup(fixture,partialUpdate),"preserve edited components");
+    File.WriteAllText(secondPath,"test companion");
+    window.cfg.Setups.Add(partialUpdate);
+    window.cfg.Setups.Add(partialUpdate with{Files=partialUpdate.Files.Select(f=>f with{Change="Already present"}).ToList()});
+    Assert(window.RepairSetupGroups(fixture)&&window.cfg.Data[componentItem.Key].Version=="2.0"&&
+     window.VisibleMods().Count()==1,"recover split version after unchanged installer retry");
+    Assert(!window.RepairSetupGroups(fixture),"setup repair is idempotent");
     window.installed.Remove(componentItem);window.cfg=savedConfig;
     var savedRecords=window.cfg.Comparisons;
     window.cfg.Comparisons=[bundleMatch,bundleMatch with{Key=componentItem.Key}];
