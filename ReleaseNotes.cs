@@ -50,7 +50,13 @@ partial class Manager {
   }
   var done=new Button{Content="Got it",IsDefault=true,IsCancel=true,HorizontalAlignment=HorizontalAlignment.Right,Style=(Style)FindResource(typeof(Button)),Margin=new Thickness(0,22,0,0),Padding=new Thickness(25,10,25,10)};
   done.Click+=(_,_)=>dialog.Close();
-  panel.Children.Add(done);
+  var buttons=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
+  var security=new Button{Content="Defender protection history",Style=(Style)FindResource(typeof(Button)),Margin=new Thickness(0,22,10,0)};
+  security.Click+=(_,_)=>{
+   try{Process.Start(new ProcessStartInfo("windowsdefender://history"){UseShellExecute=true});}
+   catch(Exception ex){MessageBox.Show(dialog,ex.Message);}
+  };
+  buttons.Children.Add(security);buttons.Children.Add(done);panel.Children.Add(buttons);
   dialog.ShowDialog();
  }
 }

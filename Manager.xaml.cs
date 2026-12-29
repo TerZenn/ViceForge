@@ -28,6 +28,7 @@ partial record Profile(string Label,string Dir,string Family,string Exe){
 }
 record Info(string Repo="",string Version="",string Hash="",bool Inferred=false);
 class Config{
+ public string Preferred{get;set;}="";
  public Dictionary<string,List<string>> TrashFiles{get;set;}=new();
  public List<ArchiveMatch> Comparisons{get;set;}=new();
  public List<SetupLog> Setups{get;set;}=new();
@@ -102,11 +103,13 @@ partial class Manager:Window{
  void Reload(){
   var old=profile;var list=Profile.Find(cfg.Root).Concat(cfg.Extra.SelectMany(d=>Profile.Find(d).Where(p=>Paths.Equals(p.Dir,d)||Paths.Equals(p.Runner,d)))).Distinct().OrderBy(p=>p.Label).ToList();
   RootLabel.Text=cfg.Root+"\n"+list.Count+" profiles detected";
-  Profiles.ItemsSource=list;Profiles.SelectedItem=list.FirstOrDefault(p=>p==old)??list.FirstOrDefault(p=>p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f)) && Directory.EnumerateFiles(Path.Combine(p.Dir,f)).Any(n=>Binary(n)&&!Protected(Path.GetFileName(n)))))??list.FirstOrDefault();
+  Profiles.ItemsSource=list;Profiles.SelectedItem=list.FirstOrDefault(p=>p==old)??(cfg.Preferred!=""?list.FirstOrDefault(IsPreferred):list.FirstOrDefault(p=>p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f)) && Directory.EnumerateFiles(Path.Combine(p.Dir,f)).Any(n=>Binary(n)&&!Protected(Path.GetFileName(n)))))??list.FirstOrDefault());
+  if(list.Count>0&&Profiles.SelectedItem==null){RootLabel.Text="Default unavailable. Choose a launcher.";Say(RootLabel.Text);}
   if(list.Count==0){profile=null;installed=[];View(false);if(cfg.Root!="")Say("No supported launcher detected. Choose a game folder.");}
  }
  void SelectProfile(object s,SelectionChangedEventArgs e){
-  profile=Profiles.SelectedItem as Profile;linking=null;installed=[];
+  profile=Profiles.SelectedItem as Profile;
+  DefaultButton.Content=profile!=null&&IsPreferred(profile)?"Clear default":"Set as default";linking=null;installed=[];
   try{ReadLocal();}catch(Exception ex){Say(ex.Message);}View(online);
  }
  static void Guard(string path){
@@ -157,6 +160,8 @@ partial class Manager:Window{
    if(cfg.Setups.Any(log=>log.Files.Any(f=>Paths.Equals(f.Path,row.PathName)||Paths.Equals(f.Path,row.Key))))row.Detail+="   /   External setup";
    var archive=cfg.Comparisons.FirstOrDefault(m=>Paths.Equals(m.Key,row.Key));
    if(archive!=null)row.Detail+="   /   ZIP • "+archive.Files.Count+" files tracked";
+   var members=Members(row);
+   if(members.Count>1&&members[0]==row)row.Detail+=" / "+members.Count+" components • "+string.Join(", ",members.Skip(1).Select(x=>x.Name));
    row.BaseDetail=row.Detail;
   }
   QueueLinks();
@@ -192,14 +197,15 @@ partial class Manager:Window{
   Local.Background=new SolidColorBrush(web?Color.FromRgb(36,44,69):Color.FromRgb(159,33,100));
   Online.Background=web?new SolidColorBrush(Color.FromRgb(159,33,100)):new SolidColorBrush(Color.FromRgb(36,44,69));
   Actions.Visibility=web?Visibility.Collapsed:Visibility.Visible;CatalogActions.Visibility=web?Visibility.Visible:Visibility.Collapsed;
-  Summary.Text=web?(linking==null?$"Discover Mods {(cached?"(offline)":"")}   /   {catalog.Count} mods":"Choose repository for "+linking.Name):profile==null?"Choose a game folder":profile.Family+"   /   "+installed.Count(x=>x.Enabled)+" active   ·   "+installed.Count(x=>!x.Enabled)+" disabled   ·   "+installed.Count(x=>x.Core)+" protected";
+  Summary.Text=web?(linking==null?$"Discover Mods {(cached?"(offline)":"")}   /   {catalog.Count} mods":"Choose repository for "+linking.Name):profile==null?"Choose a game folder":profile.Family+"   /   "+VisibleMods().Count(x=>x.Enabled)+" active   ·   "+VisibleMods().Count(x=>!x.Enabled)+" disabled   ·   "+installed.Count(x=>x.Core)+" protected";
   Display();
  }
- void Display(){IEnumerable<Item> source=online?Ranked(catalog,order,siteFilter,categoryFilter):installed;
+ void Display(){IEnumerable<Item> source=online?Ranked(catalog,order,siteFilter,categoryFilter):VisibleMods();
+  Components.Content=expanded?"Group components":"Show components";
   if(online&&linking!=null)source=source.OrderByDescending(row=>MatchMod(linking,row)).Select(row=>new Item{Stats=row.Stats,Description=row.Description,AvId=row.AvId,Live=row.Live,Project=row.Project,Alias=row.Alias,ListingId=row.ListingId,Art=row.Art,Hints=row.Hints,Name=row.Name,Repo=row.Repo,Detail=row.Detail,State=MatchMod(linking,row)?"Possible match":row.State});
   var list=source.ToList();
   if(online)foreach(var row in list)row.Warning=Compatibility(row);
-  Rows.ItemsSource=list.Where(i=>Matches(i,Filter.Text)).ToList();
+  Rows.ItemsSource=list.Where(i=>Matches(i,Filter.Text)||!online&&!expanded&&Members(i).Any(x=>Matches(x,Filter.Text))).ToList();
   if(online&&linking==null)Summary.Text=$"Discover Mods   /   {Rows.Items.Count} of {catalog.Count} mods"+(cached?" (offline)":"");
   Rows.SelectedItem=Rows.Items.Cast<Item>().FirstOrDefault();if(Rows.SelectedItem!=null)Rows.ScrollIntoView(Rows.SelectedItem);Hero(Rows.SelectedItem as Item);UpdateDetails();}
  void Search(object s,TextChangedEventArgs e)=>Display();
@@ -268,6 +274,7 @@ partial class Manager:Window{
   try{
    Ready();Guard(it.PathName);Guard(it.Key);
    if(!installed.Contains(it)||it.Core)throw new Exception("Protected component.");
+   if(!expanded&&Members(it).Count>1){await ToggleGroup(it);return;}
    GuardShared(it);
    if(it.PackageId!=""){await TogglePackage(Ready(),it);return;}
    var dest=it.Enabled?it.Key+".disabled":it.Key;
@@ -283,7 +290,7 @@ partial class Manager:Window{
    var keep=Filter.Text;ReadLocal();Filter.Text=keep;Display();
    var restored=Rows.Items.Cast<Item>().FirstOrDefault(x=>x.Key==it.Key&&x.Enabled!=it.Enabled)??Rows.Items.Cast<Item>().FirstOrDefault(x=>x.PathName==it.PathName);
    if(restored!=null){Rows.SelectedItem=restored;Rows.ScrollIntoView(restored);}
-   Summary.Text=profile?.Family+"   /   "+installed.Count(x=>x.Enabled)+" active   ·   "+installed.Count(x=>!x.Enabled)+" disabled   ·   "+installed.Count(x=>x.Core)+" protected";
+   Summary.Text=profile?.Family+"   /   "+VisibleMods().Count(x=>x.Enabled)+" active   ·   "+VisibleMods().Count(x=>!x.Enabled)+" disabled   ·   "+installed.Count(x=>x.Core)+" protected";
   }
  });
 }

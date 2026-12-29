@@ -65,6 +65,7 @@ partial class Manager{
  async void DeleteMod(object sender,RoutedEventArgs e)=>await Run(async()=>{
   var p=Ready();var it=Pick();
   if(online||!installed.Contains(it))throw new IOException("Select an installed mod.");
+  if(!expanded&&Members(it).Count>1){expanded=true;Display();MessageBox.Show(this,"Components are now visible. Select the individual file to delete. Shared companions stay protected.");return;}
   GuardShared(it);
   if(it.PackageId!=""){
    var dir=VerifyPackage(p,it);

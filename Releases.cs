@@ -227,6 +227,7 @@ partial class Manager{
   using var pe=new PEReader(File.OpenRead(file));
   if(!pe.PEHeaders.IsDll||pe.PEHeaders.CoffHeader.Machine!=Machine.Amd64)throw new Exception("Expected a Windows x64 plugin.");
  }
+ static bool SourceZip(string name)=>Regex.IsMatch(name,@"(?:^|[._-])(?:source(?:[-_.]?code)?|src)(?:[._-].*)?\.zip$",RegexOptions.IgnoreCase);
  static int AssetPriority(Profile p,string name){
   if(Regex.IsMatch(name,@"^VISE-Runner-Bundle-.+-windows-x64\.zip$",RegexOptions.IgnoreCase))return 10;
   if(name.StartsWith("Kerosene-",StringComparison.OrdinalIgnoreCase)){
@@ -243,7 +244,7 @@ partial class Manager{
   var r=await Latest(repo,true);
   if(r.prerelease&&!Confirm($"Install prerelease {r.tag_name} from {repo}? This preview may be unstable."))return;
   var notes=r.body??"";
-  var assets=r.assets.Where(a=>Allowed(a,repo)).OrderByDescending(a=>AssetPriority(p,a.name)).ToArray();
+  var assets=r.assets.Where(a=>Allowed(a,repo)&&!SourceZip(a.name)).OrderByDescending(a=>AssetPriority(p,a.name)).ToArray();
   if(Paths.Equals(repo,"letilav0/VISE")&&assets.Any(a=>AssetPriority(p,a.name)==10))
    assets=assets.Where(a=>AssetPriority(p,a.name)==10).ToArray();
   if(assets.Length==0)throw new Exception(GitLab(repo)?"No project-hosted ZIP, ASI or DLL in this GitLab release. Source archives, EXE installers and external links are excluded.":"No supported ZIP, ASI or DLL release assets.");

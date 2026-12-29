@@ -51,7 +51,7 @@ partial class Manager {
   var items=new List<Candidate>();
   void Add(string key,ReleaseData release){
    if(release.draft||string.IsNullOrWhiteSpace(release.tag_name))return;
-   foreach(var file in release.assets.Where(a=>Nested(a.name)&&Allowed(a,key))){
+   foreach(var file in release.assets.Where(a=>Nested(a.name)&&!SourceZip(a.name)&&Allowed(a,key))){
     if(file is LabAsset lab?lab.Checksum==null:!Regex.IsMatch(file.digest??"",@"^sha256:[a-fA-F0-9]{64}$"))continue;
     items.Add(new(key,release.tag_name,file));
    }

@@ -20,10 +20,16 @@ partial class Manager{
   var files=new Dictionary<string,ZipArchiveEntry>(Paths);
   long total=0;
   foreach(var z in zip.Entries){
-   var name=SafeRelative(z.FullName.TrimEnd('/','\\'),staging);
+   var raw=z.FullName.TrimEnd('/','\\').Replace('/','\\');
+   var segments=raw.Split('\\');
+   // Validate every segment, even for metadata we never extract.
+   bool Meta(string s)=>s.ToLowerInvariant() is ".portwatch" or ".github" or ".gitattributes" or ".gitignore";
+   var metadata=segments.Any(Meta);
+   var name=SafeRelative(metadata?string.Join('\\',segments.Select(s=>Meta(s)?"_"+s[1..]:s)):raw,staging);
    if(((z.ExternalAttributes>>16)&0xf000)==0xa000||(z.ExternalAttributes&1024)!=0)throw new InvalidDataException("ZIP links blocked.");
    if(z.Name==""||z.FullName.EndsWith('\\'))continue;
    if(z.Length>1073741824||(total+=z.Length)>2147483648L)throw new InvalidDataException("ZIP exceeds extraction limit.");
+   if(metadata)continue;
    if(!files.TryAdd(name,z))throw new InvalidDataException("Duplicate ZIP path: "+name);
   }
   return files;

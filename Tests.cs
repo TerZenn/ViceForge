@@ -167,6 +167,29 @@ partial class Manager{
    try{Unpack(zip,window.profile!,folder);throw new Exception("bad archive accepted");}catch(InvalidDataException){}
    Console.WriteLine("PASS traversal blocked");
    var fixture=window.profile!;var ini=Path.ChangeExtension(mod,"ini");File.WriteAllText(ini,"settings");
+   var savedPreference=window.cfg.Preferred;
+   window.cfg.Preferred=Identity(fixture);
+   Assert(window.IsPreferred(fixture)&&!window.IsPreferred(fixture with{Dir=fixture.Dir+"-other"}),"distinguish default by launcher path");
+   window.cfg.Preferred=savedPreference;
+   {
+    var secondPath=Path.Combine(folder,"SecondPart.asi");
+    File.WriteAllText(secondPath,"test companion");
+    var componentItem=new Item{Key=secondPath,PathName=secondPath,Name="SecondPart.asi",Enabled=true,Hash=Digest(secondPath)};
+    var oldHash=plugin.Hash;
+    plugin.Hash=Digest(mod);
+    var bundleMatch=new ArchiveMatch(plugin.Key,"demo/test","v1","both.zip","abc",[new(plugin.Key,plugin.Hash,"Matched",true),new(componentItem.Key,componentItem.Hash,"Matched",true)]);
+    var savedRecords=window.cfg.Comparisons;
+    window.cfg.Comparisons=[bundleMatch,bundleMatch with{Key=componentItem.Key}];
+    window.installed.Add(componentItem);
+    Assert(window.VisibleMods().Count()==1,"one row for matching components");
+    componentItem.Enabled=false;
+    Assert(window.VisibleMods().Count()==2,"mixed component states remain accessible");
+    componentItem.Enabled=true;
+    Pump(window.ToggleGroup(plugin));
+    Assert(File.Exists(mod+".disabled")&&File.Exists(secondPath+".disabled"),"group disables together");
+    File.Move(mod+".disabled",mod);File.Delete(secondPath+".disabled");
+    window.installed.Remove(componentItem);window.cfg.Comparisons=savedRecords;plugin.Hash=oldHash;
+   }
    MoveToTrash(fixture,plugin,VerifyPlugin(fixture,plugin));window.RefreshFiles();
    Assert(!File.Exists(mod)&&window.installed.Count==0&&File.Exists(ini),"delete active plugin only");
    var removed=Deleted(fixture).Single();
@@ -188,6 +211,18 @@ partial class Manager{
     return path;
    }
    Assert(Importable("Test.ZIP")&&Importable("Test.dll")&&Importable("Test.ASI")&&!Importable("setup.exe"),"local import types");
+   Assert(SourceZip("Doloresgotchi-VISE-1.0.0-source.zip")&&!SourceZip("Doloresgotchi-VISE-1.0.0.zip"),"prefer compiled release");
+   Assert(InstallerChoices(["INSTALAR-TUDO.ps1",@"motor\compilar.cmd","desinstalar.ps1","test.ps1"]).Single()=="INSTALAR-TUDO.ps1","Leonida setup only");
+   using(var metaZip=ZipFile.OpenRead(MakeZip("metatest",".portwatch","folder/.gitattributes","source/.github/workflows/main.yml","Mod.asi")))
+    Assert(IndexZip(metaZip).Keys.Single()=="Mod.asi","skip packaging metadata");
+   using(var unsafeMeta=ZipFile.OpenRead(MakeZip("badmeta",".github/../mod.asi"))){
+    try{IndexZip(unsafeMeta);throw new Exception("traversal accepted");}catch(InvalidDataException){Assert(true,"metadata traversal blocked");}
+   }
+   var leonidaFixture=Path.GetFullPath("obj/LeonidaViva-2.1-Completo.zip");
+   if(File.Exists(leonidaFixture)){
+    using var leonidaZip=ZipFile.OpenRead(leonidaFixture);
+    Assert(SetupOptions(IndexZip(leonidaZip,true).Keys).Single()==LeonidaSetup&&InstallerStart(Path.Combine(dir.FullName,LeonidaSetup),fixture.Runner).ArgumentList.Last()==fixture.Runner,"Leonida mod-only installer targets chosen runner");
+   }
    var nested=MakeZip("nested","Release/Mod.asi","Release/Mod.ini");
    using(var outer=ZipFile.Open(nested,ZipArchiveMode.Update)){
     using var stream=outer.CreateEntry("bundles/source.zip").Open();

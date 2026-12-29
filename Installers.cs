@@ -2,11 +2,12 @@ using System.IO.Compression;
 using System.Reflection.PortableExecutable;
 
 partial class Manager {
- static bool Installer(string path)=>Path.GetExtension(path).ToLowerInvariant() is ".exe" or ".cmd" or ".bat" or ".sh";
+ static bool SetupPS(string path)=>Regex.IsMatch(Path.GetFileName(path),@"^(install|instalar|setup)([._ -].*)?\.ps1$",RegexOptions.IgnoreCase);
+ static bool Installer(string path)=>SetupPS(path)||Path.GetExtension(path).ToLowerInvariant() is ".exe" or ".cmd" or ".bat" or ".sh";
  static bool Bash(string path)=>Paths.Equals(Path.GetExtension(path),".sh");
  static string[] InstallerChoices(IEnumerable<string> names)=>names
-  .Where(x=>Installer(x)&&!SourceTree(x)&&!x.Split('\\').Contains(".disabled",Paths))
-  .OrderBy(Bash).ThenBy(x=>!Regex.IsMatch(Path.GetFileName(x),@"^(install|setup)([._ -]|$)",RegexOptions.IgnoreCase))
+  .Where(x=>Installer(x)&&!SourceTree(x)&&!Regex.IsMatch(Path.GetFileName(x),@"^(compilar|compile|build|uninstall|desinstalar|remove|clean)([._ -]|$)",RegexOptions.IgnoreCase)&&!x.Split('\\').Contains(".disabled",Paths))
+  .OrderBy(Bash).ThenBy(x=>!Regex.IsMatch(Path.GetFileName(x),@"^(install|instalar|setup)([._ -]|$)",RegexOptions.IgnoreCase))
   .ThenBy(x=>x.Length).ThenBy(x=>x,Paths).ToArray();
 
  static string StageInstaller(Dictionary<string,ZipArchiveEntry> files,string choice,DirectoryInfo temp){
@@ -31,9 +32,21 @@ partial class Manager {
   ExtractParts(files,temp.FullName,rest);
   foreach(var item in rest)MarkDownload(item.Source);
  }
- static ProcessStartInfo InstallerStart(string path){
+ const string LeonidaSetup=@"1-leonida-viva\instalar.ps1";
+ static string[] SetupOptions(IEnumerable<string> names){
+  var options=InstallerChoices(names);
+  return options.Contains(LeonidaSetup,Paths)&&options.Contains("INSTALAR-TUDO.ps1",Paths)
+   ?options.Where(n=>Paths.Equals(n,LeonidaSetup)).ToArray():options;
+ }
+ static ProcessStartInfo InstallerStart(string path,string? runner=null){
   var start=new ProcessStartInfo(path){WorkingDirectory=Path.GetDirectoryName(path)!,UseShellExecute=true};
-  if(Bash(path)){
+  if(SetupPS(path)){
+   start.FileName=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
+   start.ArgumentList.Add("-NoProfile");
+   start.ArgumentList.Add("-File");
+   start.ArgumentList.Add(path);
+   if(runner!=null){start.ArgumentList.Add("-Pasta");start.ArgumentList.Add(runner);}
+  }else if(Bash(path)){
    var git=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Git","bin","bash.exe");
    if(!File.Exists(git))throw new IOException("SH requires Git Bash in Program Files. Choose the Windows BAT or CMD installer instead, if available.");
    start.FileName=git;
@@ -51,7 +64,7 @@ partial class Manager {
  string? ChooseInstaller(string[] choices,Profile p,bool managed){
   var dlg=new Window{Title="Choose installation method",Owner=this,Background=Background,Foreground=Foreground,Width=740,Height=430,MinWidth=530,MinHeight=340,WindowStartupLocation=WindowStartupLocation.CenterOwner};
   var panel=new DockPanel{Margin=new Thickness(20)};dlg.Content=panel;
-  var title=new TextBlock{Text=p.Label+"   /   "+p.Runner+"\nSelect one file to review before running it. CMD and BAT use Windows. SH requires Git Bash. External installers control their own destinations and prompts.\n"+(managed?"Skip installers to merge supported mod files with ViceForge.":"This bundle requires external setup. Choose the Windows installer for your launcher."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)};
+  var title=new TextBlock{Text=p.Label+"   /   "+p.Runner+"\nSelect one file to review before running it. PS1 uses Windows PowerShell under your execution policy. CMD and BAT use Windows. SH requires Git Bash. External installers control their own destinations and prompts.\n"+(managed?"Skip installers to merge supported mod files with ViceForge.":"This bundle requires external setup. Choose the Windows installer for your launcher."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)};
   DockPanel.SetDock(title,Dock.Top);panel.Children.Add(title);
   var bar=new WrapPanel{Margin=new Thickness(0,14,0,0)};DockPanel.SetDock(bar,Dock.Bottom);panel.Children.Add(bar);
   Button Add(string label){var b=new Button{Content=label,Style=(Style)FindResource(typeof(Button))};bar.Children.Add(b);return b;}
@@ -70,7 +83,7 @@ partial class Manager {
  async Task<bool> ReviewArchive(string path,Profile p,string repo,string tag,Item? target){
   using var zip=ZipFile.OpenRead(path);
   var files=IndexZip(zip,true);
-  var choices=InstallerChoices(files.Keys);
+  var choices=SetupOptions(files.Keys);
   var choice=choices.Length==0?"":ChooseInstaller(choices,p,CanManage(files.Keys));
   if(choice==null)return false;
   if(choice==""){
@@ -85,7 +98,7 @@ partial class Manager {
    var exe=await Task.Run(()=>StageInstaller(files,choice,temp));
    using var handle=File.Open(exe,FileMode.Open,FileAccess.Read,FileShare.Read);
    var hash=await FileHashAsync(exe);
-   var start=InstallerStart(exe);
+   var start=InstallerStart(exe,Paths.Equals(choice,LeonidaSetup)?p.Runner:null);
    if(vtKey!="")Say(await Reputation(hash));
    else if(!ReportDialog(Path.GetFileName(exe),hash,true))return false;
    var origin=repo==""?"Local import":repo;

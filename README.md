@@ -1,4 +1,8 @@
-# ViceForge 1.0.11
+# ViceForge 1.0.12
+
+Use **Set as default** to remember the selected launcher across restarts. **Open mod folder** opens the selected mod directory or the first existing mod location from Discover.
+
+After **Compare ZIPs**, matching components with identical archive records and activation states share a single row and toggle. **Show components** exposes individual files for removal and troubleshooting. Mixed states remain separate. Release notes offer a Windows Security protection history shortcut. ViceForge does not change exclusions.
 
 Windows x64 mod manager for Portwatch and aVIary. Discover Mods combines matching projects. Select a mod to see its description. Mod page opens the source listing inside ViceForge using an isolated WebView2 session. Downloads and off-site navigation are blocked in the viewer. The signed aVIary index is verified with the public key from CrumbleCode/aVIary. Unsupported formats remain visible. Check updates compares unlinked plugin hashes to signed binary history and current release digests. It can download up to 128 MiB of checksum-backed ZIPs per check for in-memory plugin comparison. Manual linking remains available for uncertain matches. Scan alerts in VirusTotal retain the latest 30 results in memory. Engine counts cannot confirm a false positive. GitLab releases support ZIP, ASI and DLL links to generic packages, uploads and raw files from the listed project. ViceForge checks matching .sha256 attachments when available. Supports launcher profiles, mod toggles, ZIP installation, manual or API-based VirusTotal review.
 
@@ -44,7 +48,7 @@ Select the actual runner in the launcher list. Use Find launchers for installati
 
 Americas is a wrapper. Select the runner it launches. Custom hook paths such as Coroq or Kelvaroq and A6 subpackages require manual setup. Hook detection checks files only. Verify launcher settings and hook logs in game. For dual loaders select plugins for VISE or the native mods folder for ViceHook. Explicit archive directories can override this choice.
 
-ZIPs may include .pack textures, loose Luau entries, Lua main.lua directories and Rhai scripts. Review each entry before enabling it. Supporting files are copied during installation. Managed installs preserve custom script assets such as .vian files. Path validation, protected binaries, ownership and conflict checks still apply. Setup scripts and build sources are excluded from managed installs. PowerShell files are never offered as standalone installers.
+ZIPs may include .pack textures, loose Luau entries, Lua main.lua directories and Rhai scripts. Review each entry before enabling it. Supporting files are copied during installation. Managed installs preserve custom script assets such as .vian files. Path validation, protected binaries, ownership and conflict checks still apply. Setup scripts and build sources are excluded from managed installs. Named install, instalar and setup PS1 scripts in ZIPs can be reviewed and launched under Windows PowerShell policy. For Leonida Viva 2.1 ViceForge offers the mod-only installer with the selected runner path.
 
 GitHub installs look for a published prerelease if no stable asset is available. Include prereleases searches the latest 100 releases for the newest compatible file type. Drafts are excluded. Preview builds require confirmation.
 
@@ -56,7 +60,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.11/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.12/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

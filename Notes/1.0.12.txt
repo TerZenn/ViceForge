@@ -1,0 +1,11 @@
+Launcher shortcuts
+Select a launcher and choose Set as default. Open mod folder takes you to the selected file. Switch profiles any time.
+
+Multi-part mods
+Compare ZIPs groups matching components under one row. Toggle them together or show individual components to manage them separately.
+
+Installer choices
+Release builds take priority over source ZIPs. ViceForge skips packaging metadata and build commands. Named PowerShell installers require review and follow Windows execution policy.
+
+Windows Security
+Review Protection History if a download disappears. ViceForge leaves real-time protection enabled.
