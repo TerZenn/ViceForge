@@ -21,7 +21,8 @@ partial class Manager {
    Process.Start(new ProcessStartInfo(path){UseShellExecute=true,Verb="open"});
   }catch(Exception ex){Say(ex.Message);}
  }
- void SwitchComponents(object sender,RoutedEventArgs e){expanded=!expanded;Display();}
+ void SwitchComponents(object sender,RoutedEventArgs e){var key=(Rows.SelectedItem as Item)?.Key;expanded=!expanded;Display();
+  if(Rows.Items.Cast<Item>().FirstOrDefault(i=>i.Key==key||!expanded&&Members(i).Any(m=>m.Key==key)) is Item match)Rows.SelectedItem=match;}
  string InstallGroup(Item item){
   var info=cfg.Data.GetValueOrDefault(item.Key);
   if(info==null||info.Inferred||info.Hash==""||!Paths.Equals(info.Hash,item.Hash))return "";

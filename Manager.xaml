@@ -38,8 +38,19 @@
   </ControlTemplate>
  </Setter.Value></Setter>
 </Style>
+<Style TargetType="MenuItem" x:Key="OptionEntry">
+ <Setter Property="Foreground" Value="#DFE9FA"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
+ <Border x:Name="surface" Background="Transparent" CornerRadius="5" Padding="14,9">
+ <ContentPresenter ContentSource="Header"/>
+ </Border>
+ <ControlTemplate.Triggers>
+ <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="surface" Property="Background" Value="#384466"/></Trigger>
+ <Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value=".46"/></Trigger>
+ </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+</Style>
 </Window.Resources>
-<Grid Margin="22,14,18,20" Name="AppFrame"><Grid.RowDefinitions><RowDefinition Height="66"/><RowDefinition/><RowDefinition Height="100"/></Grid.RowDefinitions>
+<Grid Margin="22,14,18,20" Name="AppFrame"><Grid.RowDefinitions><RowDefinition Height="66"/><RowDefinition/><RowDefinition Height="82"/></Grid.RowDefinitions>
 <DockPanel VerticalAlignment="Top" Height="50">
  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
   <Border Width="1" Background="#35506B" Margin="0,6,10,6"/>
@@ -61,10 +72,32 @@
  </StackPanel></Viewbox>
 </DockPanel><Border Height="2" Margin="0,0,0,8" VerticalAlignment="Bottom" IsHitTestVisible="False"><Border.Background><LinearGradientBrush EndPoint="1,0"><GradientStop Color="#FF529E"/><GradientStop Color="#A16BE9" Offset=".34"/><GradientStop Color="#386AA1" Offset=".65"/><GradientStop Color="#38DACE" Offset="1"/></LinearGradientBrush></Border.Background></Border>
 <Grid Grid.Row="1" Name="Body"><Grid.ColumnDefinitions><ColumnDefinition Width="225"/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
-<DockPanel><TextBlock DockPanel.Dock="Top" Foreground="#61E5DE" Margin="0,0,0,13" Text="LAUNCHER PROFILES" FontWeight="SemiBold" FontSize="12"/><TextBlock DockPanel.Dock="Bottom" Name="RootLabel" TextWrapping="Wrap" Foreground="#95A9BD" Margin="0,12,0,0"/><StackPanel DockPanel.Dock="Bottom"><Button Name="DefaultButton" Content="Set as default" Click="DefaultLauncher"/><Button Content="Open mod folder" Click="OpenModFolder"/></StackPanel><ListBox Name="Profiles" SelectionChanged="SelectProfile"><ListBox.ItemTemplate><DataTemplate><StackPanel ToolTip="{Binding Dir}"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Dir}" FontSize="11" Foreground="#94ABC3" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox></DockPanel>
+<DockPanel>
+ <TextBlock DockPanel.Dock="Top" Foreground="#61E5DE" Margin="0,0,0,12" Text="LAUNCHER PROFILES" FontWeight="SemiBold" FontSize="12"/>
+ <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+  <Button Name="DefaultButton" Content="Set as default" Click="DefaultLauncher" Margin="0,0,0,5" Padding="10,7"/>
+  <Button Content="Open mod folder" Click="OpenModFolder" Margin="0" Padding="10,7"/>
+  <TextBlock Name="RootLabel" TextWrapping="Wrap" Foreground="#A8BAD0" FontSize="12" Margin="2,9,0,0"/>
+ </StackPanel>
+ <ListBox Name="Profiles" SelectionChanged="SelectProfile"><ListBox.ItemTemplate><DataTemplate>
+  <DockPanel ToolTip="{Binding Dir}">
+   <Grid Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center">
+    <Border Background="#283650" CornerRadius="7"><Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding HasLauncherIcon}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding Initial}" Foreground="#82DADB" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold"/></Border>
+    <Image Source="{Binding LauncherIcon}" RenderOptions.BitmapScalingMode="HighQuality">
+     <Image.Style><Style TargetType="Image"><Style.Triggers><DataTrigger Binding="{Binding LauncherIcon}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Image.Style>
+    </Image>
+   </Grid>
+   <StackPanel><TextBlock Text="{Binding Family}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding LocationLabel}" FontSize="12" Foreground="#ABBDD4" TextTrimming="CharacterEllipsis"/></StackPanel>
+  </DockPanel>
+ </DataTemplate></ListBox.ItemTemplate></ListBox>
+</DockPanel>
 <DockPanel Grid.Column="2" SizeChanged="FitDetails">
-<StackPanel DockPanel.Dock="Top" Orientation="Horizontal"><Button Name="Local" Content="Installed" Click="ShowLocal"/><Button Name="Online" Content="Discover Mods" Click="ShowOnline"/><Button Content="Check updates" Click="Updates"/><Button Content="Scan profile" Click="ScanAll"/><Button Name="ImportButton" Content="Import mod" Padding="10,9" Click="ImportMod" ToolTip="Drop a ZIP, DLL or ASI anywhere here, or click to choose a file."/></StackPanel>
-<Border Name="Banner" DockPanel.Dock="Top" Height="132" Margin="0,13,0,0" CornerRadius="10" BorderThickness="1" BorderBrush="#674074" Background="#241F3D">
+<DockPanel DockPanel.Dock="Top">
+ <Button Name="Local" DockPanel.Dock="Left" Content="Installed" Click="ShowLocal"/>
+ <Button Name="Online" DockPanel.Dock="Left" Content="Discover Mods" Click="ShowOnline"/>
+ <Button Name="ImportButton" HorizontalAlignment="Right" Content="＋  Import mod" Padding="12,9" Margin="0" Click="ImportMod" ToolTip="Drop a ZIP, DLL or ASI here, or click to choose a file."/>
+</DockPanel>
+<Border Name="Banner" DockPanel.Dock="Top" Height="118" Margin="0,13,0,0" CornerRadius="10" BorderThickness="1" BorderBrush="#674074" Background="#241F3D">
 <Grid ClipToBounds="True">
 <Grid Width="370" HorizontalAlignment="Right">
 <Grid.Background><LinearGradientBrush EndPoint="1,1"><GradientStop Color="#562456"/><GradientStop Offset="1" Color="#146D8A"/></LinearGradientBrush></Grid.Background>
@@ -88,9 +121,20 @@
  <Button Content="Reset" Padding="10,5" Click="ResetFilters"/>
  <CheckBox Name="IncludePreviews" Content="Include prereleases" Foreground="#D7E2F5" VerticalAlignment="Center" Margin="6,0"/>
 </StackPanel>
-<DockPanel DockPanel.Dock="Top" Margin="0,0,0,10"><Button Name="DetailsToggle" DockPanel.Dock="Right" Margin="10,0,0,0" Padding="13,6" Visibility="Collapsed" Click="ToggleDetails" Content="Hide details"/><TextBlock Text="Filter" Foreground="#A1B9D2" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBox Name="Filter" TextChanged="Search"/></DockPanel>
-<WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" Name="Actions"><Button Content="Scan selected" Click="ScanOne"/><Button Content="Link to mod" Click="Link"/><Button Content="Review update" Click="Review"/><Button Name="WorksButton" Click="ConfirmWorks" Content="Works here" ToolTip="Toggle your local compatibility confirmation for this profile"/><Button Name="DeleteButton" Content="Delete" Click="DeleteMod" Background="#763445" IsEnabled="False"/><Button Content="Trash" Click="ViewTrash"/><Button Content="Compare ZIPs" Click="CompareZips" ToolTip="Compare installed mods with published archives. No game files are changed."/><Button Content="Associated files" Click="ShowAssociated"/><Button Name="Components" Content="Show components" Click="SwitchComponents"/><Button Content="Setup history" Click="SetupHistory"/></WrapPanel>
-<StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0" Name="CatalogActions"><Button Content="Reload" Click="Catalog" Background="#A22768"/><Button Content="Mod page" Click="OpenListing"/><Button Content="Release" Click="Release"/><Button Content="Link" Click="Pair"/><Button Content="Review &amp; install" Click="Install"/></StackPanel>
+<DockPanel DockPanel.Dock="Top" Margin="0,0,0,10"><Button Name="DetailsToggle" DockPanel.Dock="Right" Margin="10,0,0,0" Padding="13,6" Visibility="Collapsed" Click="ToggleDetails" Content="Hide details"/><TextBlock Text="Search" Foreground="#A1B9D2" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBox Name="Filter" TextChanged="Search"/></DockPanel>
+<DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Name="Actions">
+ <Button Name="SelectedUpdate" Content="Update selected" Click="Review" Background="#A22768" ToolTip="Review the latest release for the selected mod."/>
+ <Button Name="AllUpdates" Content="Update all" Click="UpdateAll" ToolTip="Review all available updates for this launcher, including mods hidden by the filter."/>
+ <Button Name="ModMenu" Content="Mod options  ▾" DockPanel.Dock="Right" Margin="0" Click="MoreActions"/>
+ <Button Name="ToolsMenu" Content="Library tools  ▾" Click="MoreActions" HorizontalAlignment="Right"/>
+</DockPanel>
+<DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Name="CatalogActions">
+ <Button Name="InstallButton" Content="Review &amp; install" Click="Install" Background="#A22768"/>
+ <Button Name="PairButton" Content="Link selected" Click="Pair" Background="#A22768"/>
+ <Button Content="Mod page" Click="OpenListing"/>
+ <Button Content="Release notes" Click="Release"/>
+ <Button Content="Reload" HorizontalAlignment="Right" Margin="0" Click="Catalog"/>
+</DockPanel>
 <Border Name="DetailsPane" DockPanel.Dock="Right" Visibility="Collapsed" Width="318" Margin="12,0,0,0" CornerRadius="9" BorderThickness="1" BorderBrush="#414568" Padding="16,13,6,12">
  <Border.Background><LinearGradientBrush EndPoint="0.4,1"><GradientStop Color="#212740"/><GradientStop Offset="1" Color="#121A2B"/></LinearGradientBrush></Border.Background>
  <ScrollViewer Name="DetailsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -112,7 +156,7 @@
 <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20" FontWeight="Bold" FontStyle="Italic" Foreground="#B6DDFF" Text="{Binding Initials}"/>
 <Image Stretch="UniformToFill" Source="{Binding Picture}" Loaded="Thumbnail"/>
 </Grid>
-<StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/><TextBlock Text="{Binding Detail}" Foreground="#99AFC6" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/><TextBlock Text="{Binding Warning}" Foreground="#F1BE71" FontSize="12" TextTrimming="CharacterEllipsis" Visibility="{Binding WarnVisible}" ToolTip="{Binding Warning}"/></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate></ListBox>
+<StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding DisplayName}" FontSize="15" ToolTip="{Binding DisplayName}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/><TextBlock Text="{Binding RowDetail}" ToolTip="{Binding Detail}" Foreground="#AFBFD5" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/><TextBlock Text="{Binding Warning}" Foreground="#F1BE71" FontSize="12" TextTrimming="CharacterEllipsis" Visibility="{Binding WarnVisible}" ToolTip="{Binding Warning}"/></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate></ListBox>
 </DockPanel></Grid>
 <DockPanel Grid.Row="2" Margin="0,15,0,0"><ProgressBar DockPanel.Dock="Top" Height="3" Name="Busy" Background="#333052" Foreground="#399AF4" BorderThickness="0"><ProgressBar.Template><ControlTemplate TargetType="ProgressBar"><Grid Background="#333052" ClipToBounds="True"><Border Name="Glow" Background="#F558A2" Visibility="Collapsed"/></Grid><ControlTemplate.Triggers><Trigger Property="IsIndeterminate" Value="True"><Setter TargetName="Glow" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ProgressBar.Template></ProgressBar><TextBox Name="Log" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="13" BorderThickness="0"/></DockPanel>
 </Grid></Window>

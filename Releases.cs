@@ -197,7 +197,8 @@ partial class Manager{
     i.Status();
    }
   }
-  Say($"Checked {groups.Count} linked sources. {VisibleMods().Count(i=>i.Update.StartsWith("Update "))} available for update.");
+  UpdateControls();
+  Say($"Checked {groups.Count} linked sources. {UpdateQueue().Count} available for update.");
  }
  async void Updates(object s,RoutedEventArgs e)=>await Run(async()=>{
   if(installed.Any(NeedsLink)){
@@ -207,16 +208,7 @@ partial class Manager{
   await CompareInstalled(false);
   await Check();if(catalog.Count>0)Suggestions();Say("Update check finished. Use Link to mod for unmatched files.");
  });
- async void Review(object s,RoutedEventArgs e)=>await Run(async()=>{
-  var target=Pick();
-  if(target.Core&&Paths.Equals(Path.GetFileName(target.Key),"vise_core.dll")&&target.Repo!=""){
-   await Deploy(target.Repo,null);return;
-  }
-  if(target.Core||target.Repo=="")throw new Exception("Select a linked, unprotected mod.");
-  GuardShared(target);
-  if(cfg.Data.GetValueOrDefault(target.Key)?.Inferred==true&&!Confirm($"This automatic link lacks a verified release hash. Verify that {target.Repo} is the correct source for {target.Name} before updating. Continue?"))return;
-  await Deploy(target.Repo,target);
- });
+ async void Review(object s,RoutedEventArgs e)=>await Run(()=>ReviewOne(Pick()));
  async void Install(object s,RoutedEventArgs e)=>await Run(async()=>{
   if(linking!=null)throw new Exception("Use Link selected to track this file, or click Discover Mods to leave linking mode.");
   await Deploy(Pick().Repo,null);
@@ -263,11 +255,12 @@ partial class Manager{
   if(name.Contains("-hotfix",StringComparison.OrdinalIgnoreCase))return 0;
   return name.Contains(p.Family,StringComparison.OrdinalIgnoreCase)?2:1;
  }
- async Task Deploy(string repo,Item? target){
+ async Task Deploy(string repo,Item? target,string? upgradingFrom=null){
   if(!Supported(repo))throw new Exception("Automatic installation is unavailable for this host.");
   var p=Ready();if(cached||DateTime.UtcNow>=freshUntil)await Load();
   if(cached||!catalog.Any(i=>i.Live&&i.Tracks(repo)))throw new Exception("Download blocked. No current listing for "+repo);
   var r=await Latest(repo,true);
+  if(upgradingFrom!=null&&!Compare(upgradingFrom,r.tag_name).StartsWith("Update "))throw new IOException("No newer release confirmed for "+repo);
   knownVersions[repo]=r;
   if(r.prerelease&&!Confirm($"Install prerelease {r.tag_name} from {repo}? This preview may be unstable."))return;
   var notes=r.body??"";

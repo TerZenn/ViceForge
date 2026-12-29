@@ -1,4 +1,8 @@
-# ViceForge 1.0.13
+# ViceForge 1.0.14
+
+Use **Update selected** for a single release review or **Update all** to check the current launcher and review confirmed updates one package at a time, even if search hides some results. Normal compatibility, installer and VirusTotal prompts remain in place.
+
+**Mod options** includes file details, scanning, linking, local compatibility notes and removal. **Library tools** includes update checks, ZIP comparisons, profile scanning, component view, setup history and Trash. Marking a mod as working only updates a local preference for its installed path. Launcher icons come from detected executables when available.
 
 Startup checks linked releases once per profile per session. Use **Check updates** to refresh manually. **Find launchers** searches only checked drives. Existing profiles remain available. Multi-entry installs share one Installed row when their activation state matches. Compare ZIPs counts distinct matching archives.
 
@@ -62,7 +66,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.13/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.14/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

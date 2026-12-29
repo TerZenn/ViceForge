@@ -1,0 +1,8 @@
+A simpler library
+Update selected opens one release for review. Update all checks this launcher and queues available updates, including hidden search results. You still review each download and control installer prompts.
+
+Fewer buttons
+Mod options holds file details, scanning, linking, local compatibility notes and removal. Library tools holds update checks, ZIP comparisons, profile scans, component view, setup history and Trash.
+
+Launcher artwork
+Profiles show icons from their launcher executables when available. Hover over a profile for its full path. Installed rows put the version first.

@@ -93,6 +93,10 @@ partial class Manager{
    window.View(true);
    Assert(window.DetailsPane.Visibility==Visibility.Visible&&window.DetailsText.Text=="Drive a taxi.","selected mod description");
    foreach(var size in new[]{new Size(930,450),new Size(1170,650)}){
+    window.View(false);
+    window.Body.Measure(size);window.Body.Arrange(new Rect(size));window.Body.UpdateLayout();
+    Assert(window.AllUpdates.ActualWidth>0&&window.AllUpdates.TranslatePoint(new Point(window.AllUpdates.ActualWidth,0),window.Actions).X<=window.ToolsMenu.TranslatePoint(new Point(0,0),window.Actions).X+1,"installed actions fit at "+size);
+    window.View(true);
     window.Body.Measure(size);
     window.Body.Arrange(new Rect(size));
     window.Body.UpdateLayout();
@@ -173,6 +177,30 @@ partial class Manager{
    try{Unpack(zip,window.profile!,folder);throw new Exception("bad archive accepted");}catch(InvalidDataException){}
    Console.WriteLine("PASS traversal blocked");
    var fixture=window.profile!;var ini=Path.ChangeExtension(mod,"ini");File.WriteAllText(ini,"settings");
+   {
+    var qItems=window.installed;var qCfg=window.cfg;
+    window.cfg=new();
+    Item MakeUpdate(string key,string repo="dev/one")=>new(){Key=key,Name=key,Repo=repo,Version="1.0",Update="Update 2.0",Hash=key};
+    var qa=MakeUpdate("a");var qb=MakeUpdate("b");var qc=MakeUpdate("c","dev/two");
+    var qCore=MakeUpdate("protected");qCore.Core=true;
+    var qCurrent=MakeUpdate("current");qCurrent.Update="Current";
+    foreach(var q in new[]{qa,qb})window.cfg.Data[q.Key]=new(q.Repo,q.Version,q.Hash,false,"pair");
+    window.installed=[qa,qb,qc,qCore,qCurrent];
+    var qList=window.UpdateQueue();
+    Assert(qList.SequenceEqual(new[]{qa,qc}),"queue groups components and excludes protected and current entries");
+    int qCalls=0;
+    Pump(window.ProcessQueue(fixture,qList,q=>{qCalls++;return Task.CompletedTask;},()=>false));
+    Assert(qCalls==1,"stop queue after skipped review");
+    var qNext=MakeUpdate("c","dev/two");
+    Pump(window.ProcessQueue(fixture,qList,q=>{
+     if(q==qa)window.installed=[qa,qb,qNext];
+     q.Version="2.0";return Task.CompletedTask;
+    },()=>false));
+    Assert(qNext.Version=="2.0"&&qc.Version=="1.0","refresh queue targets after a successful update");
+    Assert(window.LibraryMenu(true).Items.OfType<MenuItem>().Count()==5&&window.LibraryMenu(false).Items.OfType<MenuItem>().Count()==6,"mod and library actions available");
+    Assert(LauncherArtwork.Read(Path.Combine(Environment.SystemDirectory,"notepad.exe"))!=null&&LauncherArtwork.Read(Path.Combine(folder,"missing.exe"))==null,"read embedded icon and handle missing launcher");
+    window.installed=qItems;window.cfg=qCfg;
+   }
    var savedPreference=window.cfg.Preferred;
    window.cfg.Preferred=Identity(fixture);
    Assert(window.IsPreferred(fixture)&&!window.IsPreferred(fixture with{Dir=fixture.Dir+"-other"}),"distinguish default by launcher path");

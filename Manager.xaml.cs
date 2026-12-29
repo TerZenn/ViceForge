@@ -106,6 +106,7 @@ partial class Manager:Window{
   var old=profile;var list=Profile.Find(cfg.Root).Concat(cfg.Extra.SelectMany(d=>Profile.Find(d).Where(p=>Paths.Equals(p.Dir,d)||Paths.Equals(p.Runner,d)))).Distinct().OrderBy(p=>p.Label).ToList();
   RootLabel.Text=cfg.Root+"\n"+list.Count+" profiles detected";
   Profiles.ItemsSource=list;Profiles.SelectedItem=list.FirstOrDefault(p=>p==old)??(cfg.Preferred!=""?list.FirstOrDefault(IsPreferred):list.FirstOrDefault(p=>p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f)) && Directory.EnumerateFiles(Path.Combine(p.Dir,f)).Any(n=>Binary(n)&&!Protected(Path.GetFileName(n)))))??list.FirstOrDefault());
+  if(Profiles.SelectedItem!=null)Profiles.ScrollIntoView(Profiles.SelectedItem);
   if(list.Count>0&&Profiles.SelectedItem==null){RootLabel.Text="Default unavailable. Choose a launcher.";Say(RootLabel.Text);}
   if(list.Count==0){profile=null;installed=[];View(false);if(cfg.Root!="")Say("No supported launcher detected. Choose a game folder.");}
  }
@@ -211,15 +212,16 @@ partial class Manager:Window{
    i.GroupName=!expanded&&group.Count>1&&group[0]==i?
     (catalog.FirstOrDefault(c=>i.Repo!=""&&c.Tracks(i.Repo))?.Name??(i.Repo==""?i.Name:i.Repo.Split('/').Last().Replace("aviary:",""))):"";
   }
-  Components.Content=expanded?"Group components":"Show components";
+  PairButton.Visibility=linking==null?Visibility.Collapsed:Visibility.Visible;
+  InstallButton.Visibility=linking==null?Visibility.Visible:Visibility.Collapsed;
   if(online&&linking!=null)source=source.OrderByDescending(row=>MatchMod(linking,row)).Select(row=>new Item{Stats=row.Stats,Description=row.Description,AvId=row.AvId,Live=row.Live,Project=row.Project,Alias=row.Alias,ListingId=row.ListingId,Art=row.Art,Hints=row.Hints,Name=row.Name,Repo=row.Repo,Detail=row.Detail,State=MatchMod(linking,row)?"Possible match":row.State});
   var list=source.ToList();
   if(online)foreach(var row in list)row.Warning=Compatibility(row);
   Rows.ItemsSource=list.Where(i=>Matches(i,Filter.Text)||!online&&!expanded&&Members(i).Any(x=>Matches(x,Filter.Text))).ToList();
   if(online&&linking==null)Summary.Text=$"Discover Mods   /   {Rows.Items.Count} of {catalog.Count} mods"+(cached?" (offline)":"");
-  Rows.SelectedItem=Rows.Items.Cast<Item>().FirstOrDefault();if(Rows.SelectedItem!=null)Rows.ScrollIntoView(Rows.SelectedItem);Hero(Rows.SelectedItem as Item);UpdateDetails();}
+  Rows.SelectedItem=Rows.Items.Cast<Item>().FirstOrDefault();if(Rows.SelectedItem!=null)Rows.ScrollIntoView(Rows.SelectedItem);Hero(Rows.SelectedItem as Item);UpdateDetails();UpdateControls();}
  void Search(object s,TextChangedEventArgs e)=>Display();
- void Selected(object s,SelectionChangedEventArgs e){DeleteButton.IsEnabled=!online&&Rows.SelectedItem is Item {Core:false};WorksButton.Content=Rows.SelectedItem is Item i&&cfg.Working.Contains(i.Key)?"Undo confirmation":"Works here";Hero(Rows.SelectedItem as Item);UpdateDetails();}
+ void Selected(object s,SelectionChangedEventArgs e){Hero(Rows.SelectedItem as Item);UpdateDetails();UpdateControls();}
  void ShowLocal(object s,RoutedEventArgs e){
   if(busy)return;
   linking=null;
