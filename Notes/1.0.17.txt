@@ -1,0 +1,2 @@
+Remember local compatibility
+Mark a mod as working locally in Mod options to skip the compatibility warning and checkbox on future updates for that launcher profile. Choose Remove local confirmation to restore them. File review and VirusTotal checks stay in place.

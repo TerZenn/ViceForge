@@ -319,12 +319,16 @@ partial class Manager{
    var conflict=AssetPriority(p,name)<9&&Regex.IsMatch(name,"vodka|vise|victory|larp|scarlett|americas|pengvin",RegexOptions.IgnoreCase)&&!Regex.IsMatch(name,family,RegexOptions.IgnoreCase);
    hint.Text=conflict?$"Warning • This file targets another launcher and may not work on {p.Family}.":WarningFor(p.Family,name+" "+notes);
    hint.Text=ReviewName(repo,name,local)+"  •  "+(AssetPriority(p,name)==10?"Windows runner bundle. Install-VISE.cmd can call PowerShell. If blocked, choose Install-VISE.sh with Git Bash when offered. Target folder: "+p.Runner:AssetPriority(p,name)==9?"Windows setup uses install.bat. Confirm your runner in setup.":hint.Text);
-   hint.Foreground=System.Windows.Media.Brushes.Wheat;
+   var confirmed=ConfirmedReview(p,repo,target,local,folders.SelectedItem as string);
+   ack.Visibility=confirmed?Visibility.Collapsed:Visibility.Visible;
+   if(confirmed&&AssetPriority(p,name)<9)
+    hint.Text=ReviewName(repo,name,local)+"  •  Confirmed by you on "+p.Family;
+   hint.Foreground=confirmed?System.Windows.Media.Brushes.LightSeaGreen:System.Windows.Media.Brushes.Wheat;
    go.IsEnabled=folders.SelectedItem!=null&&(!packageOnly||name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase));
   }
   void Suggest(){if(target==null&&files.SelectedItem is Asset a)folders.SelectedItem=Suggested(p,a.name,catalog.FirstOrDefault(x=>x.Tracks(repo))?.Hints??"");}
   files.SelectionChanged+=(_,_)=>{Suggest();Update();};folders.SelectionChanged+=(_,_)=>Update();Suggest();Update();
-  go.Click+=(_,_)=>{if(ack.IsChecked==true)win.DialogResult=true;else hint.Text="Confirm compatibility above before downloading.";};
+  go.Click+=(_,_)=>{if(ack.IsChecked==true||ConfirmedReview(p,repo,target,local,folders.SelectedItem as string))win.DialogResult=true;else hint.Text="Confirm compatibility above before downloading.";};
   return win.ShowDialog()==true?((Asset)files.SelectedItem,(string)folders.SelectedItem):null;
  }
 }

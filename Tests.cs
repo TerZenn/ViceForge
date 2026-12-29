@@ -192,6 +192,16 @@ partial class Manager{
     var qCurrent=MakeUpdate("current");qCurrent.Update="Current";
     foreach(var q in new[]{qa,qb})window.cfg.Data[q.Key]=new(q.Repo,q.Version,q.Hash,false,"pair");
     window.installed=[qa,qb,qc,qCore,qCurrent];
+    window.SetWorking(fixture,qa,true);
+    window.cfg=JsonSerializer.Deserialize<Config>(JsonSerializer.Serialize(window.cfg))!;
+    qa.Version="1.1";
+    Assert(window.ConfirmedReview(fixture,qa.Repo,qa,false,"")&&window.ConfirmedHere(fixture,qb),"remember confirmed group after restart and version change");
+    Assert(!window.ConfirmedHere(fixture with{Exe="other.exe"},qa)&&!window.ConfirmedHere(fixture with{Dir="other"},qa),"local confirmation isolated by launcher and installation");
+    Assert(!window.ConfirmedReview(fixture,qc.Repo,qc,false,"")&&!window.ConfirmedReview(fixture,qa.Repo,qa,true,""),"other mods and imports retain prompts");
+    Assert(window.ConfirmedReview(fixture,qa.Repo,null,false,"")&&!window.ConfirmedReview(fixture,qa.Repo,null,false,"other"),"discover review checks selected destination");
+    window.SetWorking(fixture,qb,false);
+    Assert(!window.ConfirmedHere(fixture,qa)&&!window.ConfirmedHere(fixture,qb),"remove confirmation for entire group");
+    qa.Version="1.0";
     var qList=window.UpdateQueue();
     Assert(qList.SequenceEqual(new[]{qa,qc}),"queue groups components and excludes protected and current entries");
     int qCalls=0;

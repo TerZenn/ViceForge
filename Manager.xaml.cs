@@ -160,6 +160,7 @@ partial class Manager:Window{
    hook.Status();installed.Add(hook);
   }
   installed=installed.OrderBy(x=>x.Core).ThenBy(x=>x.Name).ToList();
+  UpgradeWorking(profile);
   foreach(var row in installed){
    if(cfg.Data.GetValueOrDefault(row.Key)?.Inferred==true)row.Detail+="   /   Automatic match • unverified";
    if(cfg.Setups.Any(log=>log.Files.Any(f=>Paths.Equals(f.Path,row.PathName)||Paths.Equals(f.Path,row.Key))))row.Detail+="   /   External setup";

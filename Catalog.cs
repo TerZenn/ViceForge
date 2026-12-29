@@ -41,20 +41,49 @@ partial class Manager{
   }
   catch(Exception ex){Say(ex.Message);}
  }
+ // Windows paths cannot contain '|'. Keep confirmations independent of release versions.
+ static string WorkingKey(Profile p,Item i)=>Identity(p)+"|"+i.Repo+"|"+i.Key;
+ bool ConfirmedHere(Profile p,Item i)=>!i.Core&&cfg.Working.Contains(WorkingKey(p,i),Paths);
+ void SetWorking(Profile p,Item item,bool value){
+  foreach(var member in Members(item).Where(m=>!m.Core&&Paths.Equals(m.Repo,item.Repo))){
+   var key=WorkingKey(p,member);
+   cfg.Working.RemoveAll(k=>Paths.Equals(k,key)||Paths.Equals(k,member.Key));
+   if(value)cfg.Working.Add(key);
+  }
+ }
+ void UpgradeWorking(Profile p){
+  // Older builds only stored paths. Avoid guessing when profiles share a folder.
+  if(!cfg.Working.Any(k=>!k.Contains('|'))||Profiles.Items.OfType<Profile>().Any(other=>
+   !Paths.Equals(Identity(other),Identity(p))&&(Paths.Equals(other.Dir,p.Dir)||Paths.Equals(other.Runner,p.Runner))))return;
+  bool changed=false;
+  foreach(var item in installed.Where(i=>!i.Core&&cfg.Working.Contains(i.Key,Paths))){
+   SetWorking(p,item,true);
+   changed=true;
+  }
+  if(changed)Save();
+ }
+ bool ConfirmedReview(Profile p,string repo,Item? target,bool local,string? destination){
+  if(local||repo==""||profile!=p||cfg.Working.Count==0)return false;
+  if(target!=null)return installed.Contains(target)&&Paths.Equals(target.Repo,repo)&&ConfirmedHere(p,target);
+  return installed.Any(i=>Paths.Equals(i.Repo,repo)&&ConfirmedHere(p,i)&&
+   Paths.Equals(Path.GetDirectoryName(i.Key),destination));
+ }
  void ConfirmWorks(object sender,RoutedEventArgs args){
   if(busy||profile==null||Rows.SelectedItem is not Item it||online)return;
   try{
-   var list=cfg.Working;
-   if(!list.Remove(it.Key))list.Add(it.Key);
-   Save();Describe();Display();Rows.SelectedItem=it;Hero(it);
-   Say(it.Name+(list.Contains(it.Key)?" • marked working on ":" • removed local confirmation for ")+profile.Label);
+   var mark=!ConfirmedHere(profile,it);
+   var prior=cfg.Working.ToList();
+   SetWorking(profile,it,mark);
+   try{Save();}catch{cfg.Working=prior;throw;}
+   Describe();Display();Rows.SelectedItem=it;Hero(it);
+   Say(it.DisplayName+(mark?" marked working on ":" removed local confirmation for ")+profile.Label);
   }catch(Exception e){Say(e.Message);}
  }
  void Describe(){
   foreach(var mod in installed){
    var match=mod.Repo!=""?catalog.FirstOrDefault(r=>r.Tracks(mod.Repo)):catalog.FirstOrDefault(r=>MatchMod(mod,r));
    mod.Detail=mod.BaseDetail+(match==null?"":"   /   "+match.Name);
-   mod.Warning=cfg.Working.Contains(mod.Key)?"Confirmed by you on "+profile?.Family:"";
+   mod.Warning=profile!=null&&ConfirmedHere(profile,mod)?"Confirmed by you on "+profile?.Family:"";
   }
  }
  string Compatibility(Item row){
@@ -62,7 +91,7 @@ partial class Manager{
   var warning=WarningFor(profile?.Family??"",row.Hints+" "+row.Name);
   if(local==null)return warning;
   var status=local.Repo==""?"Filename match":"Installed";
-  return status+" • "+(cfg.Working.Contains(local.Key)?"Confirmed by you on "+profile?.Family:warning);
+  return status+" • "+(profile!=null&&ConfirmedHere(profile,local)?"Confirmed by you on "+profile?.Family:warning);
  }
 }
 

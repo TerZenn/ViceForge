@@ -64,8 +64,8 @@ partial class Manager {
    Add("Associated files",ShowAssociated,it!=null);
    Add("Scan selected",ScanOne,it!=null);
    Add("Link to mod",Link,editable);
-   Add(it!=null&&cfg.Working.Contains(it.Key)?"Remove local confirmation":"Mark as working locally",ConfirmWorks,editable,
-    "Only changes the compatibility note on this PC. Nothing is sent to the author.");
+   Add(it!=null&&profile!=null&&ConfirmedHere(profile,it)?"Remove local confirmation":"Mark as working locally",ConfirmWorks,editable,
+    "Skip compatibility prompts for this mod on this profile only. File checks still run.");
    menu.Items.Add(new Separator{Template=(ControlTemplate)FindResource("LibraryDivider")});
    Add("Move to Trash…",DeleteMod,editable);
   }else{
