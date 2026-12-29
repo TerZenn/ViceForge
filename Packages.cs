@@ -46,12 +46,13 @@ partial class Manager{
  }
  static List<Part> ArchiveLayout(Dictionary<string,ZipArchiveEntry> files,Profile profile,string folder,string stage,string? expected,bool nestedReviewed){
   var count=files.Count;
+  var utilities=BundledUtilities(files.Keys);
   foreach(var name in files.Keys.ToArray()){
    if(Nested(name)||Executable(name)){
     if(!nestedReviewed)throw new InvalidDataException("Review extra archive files first: "+name);
     files.Remove(name);continue;
    }
-   if(SkipTool(name)||(!ScriptTree(name)&&Documentation(name))){files.Remove(name);continue;}
+   if(utilities.Contains(name)||SkipTool(name)||(!ScriptTree(name)&&Documentation(name))){files.Remove(name);continue;}
    if(ScriptTree(name)){
     if(Regex.IsMatch(name,@"\.(com|scr|sys|cpl|lnk|url|pif|hta|msi|msp|reg|vbs|vbe|js|jse|wsf|wsh|psd1|scf|disabled)$",RegexOptions.IgnoreCase))throw new InvalidDataException("Unsafe script folder component: "+name);
     continue;

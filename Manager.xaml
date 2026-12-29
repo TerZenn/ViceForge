@@ -38,6 +38,17 @@
   </ControlTemplate>
  </Setter.Value></Setter>
 </Style>
+<ControlTemplate x:Key="LibraryPopup" TargetType="ContextMenu">
+ <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+         BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" CanContentScroll="False">
+   <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+  </ScrollViewer>
+ </Border>
+</ControlTemplate>
+<ControlTemplate x:Key="LibraryDivider" TargetType="Separator">
+ <Border Margin="12,4" Height="1" Background="#3B4965"/>
+</ControlTemplate>
 <Style TargetType="MenuItem" x:Key="OptionEntry">
  <Setter Property="Foreground" Value="#DFE9FA"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">

@@ -51,7 +51,8 @@ partial class Item {
 
 partial class Manager {
  ContextMenu LibraryMenu(bool mod){
-  var menu=new ContextMenu{Background=new SolidColorBrush(Color.FromRgb(26,33,54)),Foreground=Brushes.AliceBlue,
+  var menu=new ContextMenu{Template=(ControlTemplate)FindResource("LibraryPopup"),
+   Background=new SolidColorBrush(Color.FromRgb(26,33,54)),Foreground=Brushes.AliceBlue,
    BorderBrush=Brushes.SlateGray,Padding=new Thickness(5),MinWidth=205,Placement=PlacementMode.Top};
   void Add(string title,RoutedEventHandler handler,bool enabled=true,string? help=null){
    var entry=new MenuItem{Header=title,IsEnabled=enabled,ToolTip=help,Style=(Style)FindResource("OptionEntry")};
@@ -65,13 +66,13 @@ partial class Manager {
    Add("Link to mod",Link,editable);
    Add(it!=null&&cfg.Working.Contains(it.Key)?"Remove local confirmation":"Mark as working locally",ConfirmWorks,editable,
     "Only changes the compatibility note on this PC. Nothing is sent to the author.");
-   menu.Items.Add(new Separator());
+   menu.Items.Add(new Separator{Template=(ControlTemplate)FindResource("LibraryDivider")});
    Add("Move to Trash…",DeleteMod,editable);
   }else{
    Add("Check for updates",Updates);
    Add("Compare ZIPs",CompareZips);
    Add("Scan profile",ScanAll);
-   menu.Items.Add(new Separator());
+   menu.Items.Add(new Separator{Template=(ControlTemplate)FindResource("LibraryDivider")});
    Add(expanded?"Group components":"Show components",SwitchComponents);
    Add("Setup history",SetupHistory);
    Add("Trash",ViewTrash);

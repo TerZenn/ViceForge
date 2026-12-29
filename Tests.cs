@@ -213,6 +213,11 @@ partial class Manager{
     Assert(Path.GetFileName(cmd15.FileName)=="cmd.exe"&&cmd15.Arguments.Contains("Install-VISE.cmd"),"VISE CMD choice launches original batch file");
     window.installed=priorRows15;
    }
+   foreach(var isModMenu in new[]{true,false}){
+    var popup15=window.LibraryMenu(isModMenu);
+    popup15.ApplyTemplate();
+    Assert(popup15.Template==window.FindResource("LibraryPopup")&&popup15.Items.OfType<Separator>().Single().Template==window.FindResource("LibraryDivider"),"library menu uses full-width content and divider "+isModMenu);
+   }
    var savedPreference=window.cfg.Preferred;
    window.cfg.Preferred=Identity(fixture);
    Assert(window.IsPreferred(fixture)&&!window.IsPreferred(fixture with{Dir=fixture.Dir+"-other"}),"distinguish default by launcher path");
@@ -283,6 +288,14 @@ partial class Manager{
     Assert(SetupOptions(IndexZip(leonidaZip,true).Keys).Single()==LeonidaSetup&&InstallerStart(Path.Combine(dir.FullName,LeonidaSetup),fixture.Runner).ArgumentList.Last()==fixture.Runner,"Leonida mod-only installer targets chosen runner");
    }
    var toolsZip=MakeZip("setup-tools","bin/plugins/test.asi","bin/scripts/demo.luau","tools/loader.dll","bin/scripts/demo/tools/data.txt");
+   var toolParts=Unpack(toolsZip,fixture,folder,null,true);
+   Assert(toolParts.Count==3&&toolParts.Count(x=>x.Plugin)==2&&toolParts.Any(x=>x.Key.EndsWith(@"demo\tools\data.txt")),"managed install skips separate tools and keeps script resources");
+   var utilityZip=MakeZip("utility-update","Release/Mods/Example.dll","Release/SETUP/helpers/helper.dll","Release/Utilities/config.extra","Release/tools/install.ps1");
+   var utilityPlan=Unpack(utilityZip,fixture,folder,null,true);
+   using(var fullSetup=ZipFile.OpenRead(utilityZip)){
+    var originalEntries=IndexZip(fullSetup,true);
+    Assert(utilityPlan.Count==1&&utilityPlan.Single().Key.EndsWith("Example.dll")&&originalEntries.Count==4&&SetupOptions(originalEntries.Keys).Length==1,"skip separate utilities without pruning external installer choices");
+   }
    var sampleScript=Path.Combine(fixture.Runner,"scripts","demo.luau");
    Directory.CreateDirectory(Path.GetDirectoryName(sampleScript)!);
    using(var sampleArchive=ZipFile.OpenRead(toolsZip))sampleArchive.GetEntry("bin/scripts/demo.luau")!.ExtractToFile(sampleScript);
@@ -540,6 +553,13 @@ partial class Manager{
    window.catalog=[candidateRow];window.verified=[history];window.cached=false;window.freshUntil=DateTime.UtcNow.AddHours(1);
    var installedFixture=Environment.GetEnvironmentVariable("VICEFORGE_TEST_RUNNER");
    var hustlingZip=Path.GetFullPath("obj/hustling-test.zip");
+   if(File.Exists(hustlingZip)){
+    var copy15=Path.Combine(Directory.CreateDirectory(Path.Combine(dir.FullName,"vice-update")).FullName,"bundle.zip");
+    File.Copy(hustlingZip,copy15);
+    var runner15=new Profile("Vodka Continued",dir.FullName,"Vodka Continued","vodka-continued.exe");
+    var plan15=Unpack(copy15,runner15,runner15.Plugins,Path.Combine(runner15.Runner,"scripts","drug_cook.luau"),true);
+    Assert(plan15.Count==55&&plan15.Count(x=>x.Plugin)==14&&!plan15.Any(x=>Paths.Equals(Path.GetFileName(x.Source),"ViseLoader.dll")),"ViceHustling managed update extracts 55 runtime files and 14 entries without loader utility");
+   }
    if(!string.IsNullOrEmpty(installedFixture)&&File.Exists(hustlingZip)){
     var testWindow=new Manager{promptVT=false,cfg=new(),profile=new("Vodka Continued",installedFixture,"Vodka Continued","vodka-continued.exe")};
     var realBundle=File.ReadAllBytes(hustlingZip);

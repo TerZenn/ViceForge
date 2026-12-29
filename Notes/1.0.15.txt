@@ -1,5 +1,11 @@
 Installed mod counts
 Active and disabled totals now count only user-managed mods. Protected components have a separate count. Those switched off by their loader show Protected · Off.
 
+Mod installation
+Managed installs and updates now skip separate installer utilities when the archive also includes a mod. Tools inside runtime folders still receive the usual file checks.
+
+Library menus
+Library tools and Mod options now show their full labels without an overlapping left strip.
+
 Installer guidance
 VISE installation notes explain why a CMD file may open PowerShell and identify the Git Bash option when available. ViceForge still runs the installer you select.

@@ -76,7 +76,8 @@ partial class Manager {
   return dlg.ShowDialog()==true?selected:null;
  }
  static bool CanManage(IEnumerable<string> names){
-  var runtime=names.Where(x=>!SkipTool(x)).ToArray();
+  var utilities=BundledUtilities(names);
+  var runtime=names.Where(x=>!utilities.Contains(x)&&!SkipTool(x)).ToArray();
   return !runtime.Any(x=>Binary(x)&&Protected(Path.GetFileName(x)))&&
    runtime.Any(x=>Binary(x)||Script(x)||Rhai(x)||Lua(x)||Paths.Equals(Path.GetFileName(x),Manifest));
  }
@@ -88,8 +89,9 @@ partial class Manager {
   if(choice==null)return false;
   if(choice==""){
    foreach(var pair in files.Where(x=>Nested(x.Key)))if(!ReviewInner(pair.Value))return false;
-   var skipped=files.Keys.Count(x=>SkipTool(x)||Executable(x));
-   if(skipped>0)Say($"Skipping {skipped} setup and source files. No installer will run.");
+   var utilities=BundledUtilities(files.Keys);
+   var skipped=files.Keys.Count(x=>utilities.Contains(x)||SkipTool(x));
+   if(skipped>0)Say($"Skipping {skipped} setup, utility and source files. No installer will run.");
    return true;
   }
   if(target is {Enabled:false})throw new IOException("Enable this mod before using its external updater so it does not create a duplicate active copy.");

@@ -6,6 +6,23 @@ partial class Manager {
   return chunks.SkipLast(1).Any(x=>Regex.IsMatch(x,@"^(source|src|__MACOSX|\.git)$",RegexOptions.IgnoreCase));
  }
  static bool SkipTool(string path)=>SourceTree(path)||Installer(path)||Regex.IsMatch(path,@"\.(ps1|psm1|cpp|hpp|c|h|cs|sln|vcxproj|pdb)$",RegexOptions.IgnoreCase);
+ // Only discard setup branches outside a declared mod tree. Keep e.g. scripts/demo/tools.
+ static bool UtilityBranch(string name){
+  var dirs=name.Split('\\').SkipLast(1);
+  bool utility=false;
+  foreach(var dir in dirs){
+   if(dir.ToLowerInvariant() is "mods" or "plugins" or "scripts" or "packages" or "modstore" or ".disabled")return false;
+   if(dir.ToLowerInvariant() is "tools" or "utilities" or "utils" or "installer" or "installers" or "setup")utility=true;
+  }
+  return utility;
+ }
+ static HashSet<string> BundledUtilities(IEnumerable<string> names){
+  var candidates=names.Where(n=>!SkipTool(n)&&!UtilityBranch(n)).ToArray();
+  bool hasPayload=candidates.Any(n=>Paths.Equals(Path.GetFileName(n),Manifest)||
+   Binary(n)&&!Protected(Path.GetFileName(n))||
+   ScriptEntry(Path.GetFileName(n))&&(ScriptTree(n)||!n.Contains('\\')));
+  return hasPayload?new HashSet<string>(names.Where(UtilityBranch),Paths):new HashSet<string>(Paths);
+ }
  static bool Lua(string path)=>Paths.Equals(Path.GetExtension(path),".lua");
  static bool Rhai(string path)=>Paths.Equals(Path.GetExtension(path),".rhai");
  static bool ScriptEntry(string name)=>Script(name)||Rhai(name)||Paths.Equals(name,"main.lua");
