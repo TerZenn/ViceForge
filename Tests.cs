@@ -201,6 +201,18 @@ partial class Manager{
     Assert(LauncherArtwork.Read(Path.Combine(Environment.SystemDirectory,"notepad.exe"))!=null&&LauncherArtwork.Read(Path.Combine(folder,"missing.exe"))==null,"read embedded icon and handle missing launcher");
     window.installed=qItems;window.cfg=qCfg;
    }
+   {
+    var priorRows15=window.installed;
+    var console15=new Item{Name="vise-console.asi",Core=Protected("vise-console.asi"),Enabled=false};
+    console15.Status();
+    window.installed=[console15,new Item{Enabled=true},new Item{Enabled=false},new Item{Core=true,Enabled=true}];
+    Assert(console15.State.Contains("Off")&&window.LibrarySummary().Contains("1 active   ·   1 disabled   ·   2 protected (1 off)"),"protected disabled loader counted only once and marked off");
+    console15.Enabled=true;console15.Status();
+    Assert(console15.State=="Protected"&&!window.LibrarySummary().Contains(" off)"),"protected active status restored");
+    var cmd15=InstallerStart(Path.Combine(folder,"Install-VISE.cmd"));
+    Assert(Path.GetFileName(cmd15.FileName)=="cmd.exe"&&cmd15.Arguments.Contains("Install-VISE.cmd"),"VISE CMD choice launches original batch file");
+    window.installed=priorRows15;
+   }
    var savedPreference=window.cfg.Preferred;
    window.cfg.Preferred=Identity(fixture);
    Assert(window.IsPreferred(fixture)&&!window.IsPreferred(fixture with{Dir=fixture.Dir+"-other"}),"distinguish default by launcher path");

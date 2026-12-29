@@ -52,7 +52,7 @@ partial class Item:System.ComponentModel.INotifyPropertyChanged{
  public Visibility Switch{get;set;}=Visibility.Collapsed;
  public string PathName="",Key="",Repo="",Version="",Hash="",Scan="",Update="";
  public bool Core;
- public void Status()=>State=string.Join("  ·  ",new[]{Core?"Protected":Enabled?"On":"Off",Scan,Update}.Where(s=>s!=""));
+ public void Status()=>State=string.Join("  ·  ",new[]{Core?(Enabled?"Protected":"Protected · Off"):Enabled?"On":"Off",Scan,Update}.Where(s=>s!=""));
 }
 partial class Manager:Window{
  [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr h,int a,ref int v,int n);
@@ -198,12 +198,19 @@ partial class Manager:Window{
   if(offset.HasValue&&Rows.SelectedIndex==index)ListScroll(Rows)?.ScrollToVerticalOffset(offset.Value);
   else Rows.ScrollIntoView(current);
  }
+ string LibrarySummary(){
+  if(profile==null)return "Choose a game folder";
+  var rows=VisibleMods().ToList();
+  int active=rows.Count(i=>!i.Core&&i.Enabled),disabled=rows.Count(i=>!i.Core&&!i.Enabled);
+  int shared=rows.Count(i=>i.Core),off=rows.Count(i=>i.Core&&!i.Enabled);
+  return $"{profile.Family}   /   {active} active   ·   {disabled} disabled   ·   {shared} protected"+(off==0?"":$" ({off} off)");
+ }
  void View(bool web){
   online=web;FilterBar.Visibility=web?Visibility.Visible:Visibility.Collapsed;Filter.Clear();
   Local.Background=new SolidColorBrush(web?Color.FromRgb(36,44,69):Color.FromRgb(159,33,100));
   Online.Background=web?new SolidColorBrush(Color.FromRgb(159,33,100)):new SolidColorBrush(Color.FromRgb(36,44,69));
   Actions.Visibility=web?Visibility.Collapsed:Visibility.Visible;CatalogActions.Visibility=web?Visibility.Visible:Visibility.Collapsed;
-  Summary.Text=web?(linking==null?$"Discover Mods {(cached?"(offline)":"")}   /   {catalog.Count} mods":"Choose repository for "+linking.Name):profile==null?"Choose a game folder":profile.Family+"   /   "+VisibleMods().Count(x=>x.Enabled)+" active   ·   "+VisibleMods().Count(x=>!x.Enabled)+" disabled   ·   "+installed.Count(x=>x.Core)+" protected";
+  Summary.Text=web?(linking==null?$"Discover Mods {(cached?"(offline)":"")}   /   {catalog.Count} mods":"Choose repository for "+linking.Name):LibrarySummary();
   Display();
  }
  void Display(){IEnumerable<Item> source=online?Ranked(catalog,order,siteFilter,categoryFilter):VisibleMods();
@@ -302,7 +309,7 @@ partial class Manager:Window{
    var keep=Filter.Text;ReadLocal();Filter.Text=keep;Display();
    var restored=Rows.Items.Cast<Item>().FirstOrDefault(x=>x.Key==it.Key&&x.Enabled!=it.Enabled)??Rows.Items.Cast<Item>().FirstOrDefault(x=>x.PathName==it.PathName);
    if(restored!=null){Rows.SelectedItem=restored;Rows.ScrollIntoView(restored);}
-   Summary.Text=profile?.Family+"   /   "+VisibleMods().Count(x=>x.Enabled)+" active   ·   "+VisibleMods().Count(x=>!x.Enabled)+" disabled   ·   "+installed.Count(x=>x.Core)+" protected";
+   Summary.Text=LibrarySummary();
   }
  });
 }

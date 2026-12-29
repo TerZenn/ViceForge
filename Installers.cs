@@ -64,7 +64,7 @@ partial class Manager {
  string? ChooseInstaller(string[] choices,Profile p,bool managed){
   var dlg=new Window{Title="Choose installation method",Owner=this,Background=Background,Foreground=Foreground,Width=740,Height=430,MinWidth=530,MinHeight=340,WindowStartupLocation=WindowStartupLocation.CenterOwner};
   var panel=new DockPanel{Margin=new Thickness(20)};dlg.Content=panel;
-  var title=new TextBlock{Text=p.Label+"   /   "+p.Runner+"\nSelect one file to review before running it. PS1 uses Windows PowerShell under your execution policy. CMD and BAT use Windows. SH requires Git Bash. External installers control their own destinations and prompts.\n"+(managed?"Skip installers to merge supported mod files with ViceForge.":"This bundle requires external setup. Choose the Windows installer for your launcher."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)};
+  var title=new TextBlock{Text=p.Label+"   /   "+p.Runner+"\nSelect one file to review before running it. PS1 uses Windows PowerShell under your execution policy. CMD and BAT run in Command Prompt and can call PowerShell. SH requires Git Bash. External installers control their own destinations and prompts.\n"+(managed?"Skip installers to merge supported mod files with ViceForge.":"This bundle requires external setup. Choose the Windows installer for your launcher."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)};
   DockPanel.SetDock(title,Dock.Top);panel.Children.Add(title);
   var bar=new WrapPanel{Margin=new Thickness(0,14,0,0)};DockPanel.SetDock(bar,Dock.Bottom);panel.Children.Add(bar);
   Button Add(string label){var b=new Button{Content=label,Style=(Style)FindResource(typeof(Button))};bar.Children.Add(b);return b;}

@@ -311,7 +311,7 @@ partial class Manager{
    var name=((Asset)files.SelectedItem).name;
    var conflict=AssetPriority(p,name)<9&&Regex.IsMatch(name,"vodka|vise|victory|larp|scarlett|americas|pengvin",RegexOptions.IgnoreCase)&&!Regex.IsMatch(name,family,RegexOptions.IgnoreCase);
    hint.Text=conflict?$"Warning • This file targets another launcher and may not work on {p.Family}.":WarningFor(p.Family,name+" "+notes);
-   hint.Text=p.HookLabel+"   "+(AssetPriority(p,name)==10?"Windows runner bundle. Select Install-VISE.cmd and choose "+p.Runner:AssetPriority(p,name)==9?"Windows setup uses install.bat. Confirm your runner in setup.":hint.Text);
+   hint.Text=p.HookLabel+"   "+(AssetPriority(p,name)==10?"Windows runner bundle. Install-VISE.cmd can call PowerShell. If blocked, choose Install-VISE.sh with Git Bash when offered. Target folder: "+p.Runner:AssetPriority(p,name)==9?"Windows setup uses install.bat. Confirm your runner in setup.":hint.Text);
    hint.Foreground=System.Windows.Media.Brushes.Wheat;
    go.IsEnabled=folders.SelectedItem!=null&&(!packageOnly||name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase));
   }
