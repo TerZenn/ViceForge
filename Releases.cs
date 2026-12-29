@@ -109,7 +109,7 @@ partial class Manager{
   freshUntil=DateTime.UtcNow.AddHours(2);
   Say($"Discover Mods / {catalog.Count} rows, {entries.Count} aVIary listings");
   if(autoReady&&linking==null)await AutoLink(false);
-  Describe();Suggestions();if(online)View(true);else Display();
+  Describe();Suggestions();RefreshCatalogRows();
  }
  async void Catalog(object s,RoutedEventArgs e)=>await Run(Load);
  async void Link(object s,RoutedEventArgs e)=>await Run(async()=>{
@@ -178,6 +178,7 @@ partial class Manager{
    if(cached||DateTime.UtcNow>=freshUntil)await Load();
    await AutoLink();
   }
+  await CompareInstalled(false);
   await Check();if(catalog.Count>0)Suggestions();Say("Update check finished. Use Link to mod for unmatched files.");
  });
  async void Review(object s,RoutedEventArgs e)=>await Run(async()=>{

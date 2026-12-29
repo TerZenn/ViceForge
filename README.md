@@ -1,10 +1,16 @@
-# ViceForge 1.0.10
+# ViceForge 1.0.11
 
 Windows x64 mod manager for Portwatch and aVIary. Discover Mods combines matching projects. Select a mod to see its description. Mod page opens the source listing inside ViceForge using an isolated WebView2 session. Downloads and off-site navigation are blocked in the viewer. The signed aVIary index is verified with the public key from CrumbleCode/aVIary. Unsupported formats remain visible. Check updates compares unlinked plugin hashes to signed binary history and current release digests. It can download up to 128 MiB of checksum-backed ZIPs per check for in-memory plugin comparison. Manual linking remains available for uncertain matches. Scan alerts in VirusTotal retain the latest 30 results in memory. Engine counts cannot confirm a false positive. GitLab releases support ZIP, ASI and DLL links to generic packages, uploads and raw files from the listed project. ViceForge checks matching .sha256 attachments when available. Supports launcher profiles, mod toggles, ZIP installation, manual or API-based VirusTotal review.
 
+## Compare existing mods
+
+Open Installed and choose **Compare ZIPs**. ViceForge uses live Portwatch project releases and signed aVIary archive history. It can look through up to 100 GitHub or GitLab releases, trying up to eight checksum-backed ZIPs per entry and 1 GiB per run. A recorded version restricts comparisons to that release. For unknown versions, ViceForge prefers a complete match and otherwise shows a matching candidate. Multiple releases can contain identical files. **Check updates** also checks previously unmatched entries using a smaller 128 MiB budget and current releases. No installer runs. Only local tracking records are saved.
+
+Select a mod and open **Associated files** for the last comparison. Paths are relative to the active layout even when an entry is disabled. Exact, changed and missing files are listed. A matching hash establishes identical contents, not origin or exclusive ownership. Review optional removal of unchanged private resources carefully. Modified, uncertain and known shared companions are excluded. Re-run after changes. Unsupported layouts and missing checksums can prevent a match.
+
 ## Discovery and import
 
-Combine a site, category and search text. Popular ranks by repository stars. Newest uses the listing date or repository creation date. Most downloaded uses published counts when available and places missing data last.
+Discover Mods stays open after installation with the current selection, filters and scroll position. Combine a site, category and search text. Popular ranks by repository stars. Newest uses the listing date or repository creation date. Most downloaded uses published counts when available and places missing data last.
 
 Drop local ZIP, ASI or DLL files into the app or select Import mod. Review each file separately. Originals stay in place. ViceForge checks installed entries against live catalogs at startup, profile changes and refresh. Unique name matches are labeled unverified and require confirmation before updating. Exact hash matches can establish a version. Ambiguous matches are left for review. Nested ZIP previews show up to 500 names without installing inner files. Skip bundled source archives to continue.
 
@@ -50,7 +56,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.10/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.11/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

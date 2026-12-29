@@ -1,0 +1,8 @@
+Stay in Discover Mods
+Installing a mod keeps your scroll position, selection, filters and search. Open Installed when you are ready.
+
+Compare existing mods
+Choose Installed → Compare ZIPs to match local files with Portwatch and aVIary releases without reinstalling. Associated files shows matching, changed and missing files. Check updates also searches within a smaller download budget.
+
+File protection
+Comparison changes only ViceForge records. Shared, uncertain and modified companions stay protected. Only exact private matches are offered for optional cleanup.

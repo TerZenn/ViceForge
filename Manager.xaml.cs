@@ -29,6 +29,7 @@ partial record Profile(string Label,string Dir,string Family,string Exe){
 record Info(string Repo="",string Version="",string Hash="",bool Inferred=false);
 class Config{
  public Dictionary<string,List<string>> TrashFiles{get;set;}=new();
+ public List<ArchiveMatch> Comparisons{get;set;}=new();
  public List<SetupLog> Setups{get;set;}=new();
  public List<PackageFile> Resources{get;set;}=new();
  public List<string> CreatedFolders{get;set;}=new();
@@ -154,12 +155,38 @@ partial class Manager:Window{
   foreach(var row in installed){
    if(cfg.Data.GetValueOrDefault(row.Key)?.Inferred==true)row.Detail+="   /   Automatic match • unverified";
    if(cfg.Setups.Any(log=>log.Files.Any(f=>Paths.Equals(f.Path,row.PathName)||Paths.Equals(f.Path,row.Key))))row.Detail+="   /   External setup";
+   var archive=cfg.Comparisons.FirstOrDefault(m=>Paths.Equals(m.Key,row.Key));
+   if(archive!=null)row.Detail+="   /   ZIP • "+archive.Files.Count+" files tracked";
    row.BaseDetail=row.Detail;
   }
   QueueLinks();
   if(profile.Folders.Length==0)Say("Launcher detected. No verified plugin folder for this launcher. Installation unavailable.");else if(!profile.Folders.Any(f=>Directory.Exists(Path.Combine(profile.Dir,f))))Say("New hook folders will be created after review.");Describe();LocalCovers();installed=installed.OrderBy(x=>x.Core).ThenBy(x=>x.Name).ToList();
  }
  static string Stamp(string p)=>p+File.GetLastWriteTimeUtc(p).Ticks+":"+new FileInfo(p).Length;
+ void RefreshAfterInstall(){
+  ReadLocal();
+  if(!online)View(false);
+ }
+ static ScrollViewer? ListScroll(DependencyObject parent){
+  if(parent is ScrollViewer scroll)return scroll;
+  for(int i=0;i<VisualTreeHelper.GetChildrenCount(parent);i++)
+   if(ListScroll(VisualTreeHelper.GetChild(parent,i)) is ScrollViewer found)return found;
+  return null;
+ }
+ void RefreshCatalogRows(){
+  if(!online||linking!=null){Display();return;}
+  var selected=Rows.SelectedItem as Item;
+  var offset=ListScroll(Rows)?.VerticalOffset;
+  var index=Rows.SelectedIndex;
+  Display();
+  if(selected==null)return;
+  var current=Rows.Items.Cast<Item>().FirstOrDefault(x=>x.Tracks(selected.Repo));
+  if(current==null)return;
+  Rows.SelectedItem=current;
+  Rows.UpdateLayout();
+  if(offset.HasValue&&Rows.SelectedIndex==index)ListScroll(Rows)?.ScrollToVerticalOffset(offset.Value);
+  else Rows.ScrollIntoView(current);
+ }
  void View(bool web){
   online=web;FilterBar.Visibility=web?Visibility.Visible:Visibility.Collapsed;Filter.Clear();
   Local.Background=new SolidColorBrush(web?Color.FromRgb(36,44,69):Color.FromRgb(159,33,100));

@@ -64,6 +64,6 @@ partial class Manager {
   }
   if(!result.Any(x=>x.Plugin))throw new InvalidDataException("No supported hook entry point. Check the mod instructions.");
   if(expected!=null&&!result.Any(x=>x.Plugin&&Paths.Equals(x.Key,expected)))throw new InvalidDataException("Update lacks the selected plugin or script.");
-  return ExtractParts(files,stage,result);
+  return result;
  }
 }

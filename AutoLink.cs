@@ -44,7 +44,7 @@ partial class Manager {
   if(matching)return;
   matching=true;
   try{
-  long budget=128*1024*1024;
+
   int linked=0,inferred=0;
   foreach(var mod in installed.Where(NeedsLink).ToList()){
    try{
@@ -67,15 +67,6 @@ partial class Manager {
      var release=await Latest(key);
      foreach(var asset in release.assets.Where(a=>Allowed(a,key))){
       if(Binary(asset.name)&&DigestMatches(asset,hash)){matches.Add((key,release.tag_name));break;}
-      if(!asset.name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase)||asset.digest==null||asset.size>budget)continue;
-      budget-=asset.size;
-      var temp=Directory.CreateTempSubdirectory("ViceForgeCompare-");
-      try{
-       var path=Path.Combine(temp.FullName,"package.zip");
-       await Download(asset,path);
-       if(vtKey!="")await Reputation(await FileHashAsync(path));
-       if(await Task.Run(()=>ZipMatches(path,mod.Name,handle.Length,hash))){matches.Add((key,release.tag_name));break;}
-      }finally{temp.Delete(true);}
      }
     }
     if(installed.Count(x=>Paths.Equals(x.Key,mod.Key))!=1||matches.Count!=1||matches[0].Tag=="")continue;
@@ -87,7 +78,7 @@ partial class Manager {
   }
   if(linked+inferred>0){
    var selected=(Rows.SelectedItem as Item)?.Key;
-   (persist??Save)();ReadLocal();Display();
+   (persist??Save)();ReadLocal();if(!online)Display();
    if(!online&&Rows.Items.Cast<Item>().FirstOrDefault(x=>x.Key==selected) is Item prior)Rows.SelectedItem=prior;
   }
   if(deep||linked+inferred>0)Say($"Matched {linked} by SHA-256. {installed.Count(x=>cfg.Data.GetValueOrDefault(x.Key)?.Inferred==true)} name matches awaiting verification.");

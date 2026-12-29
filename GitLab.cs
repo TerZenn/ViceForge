@@ -26,7 +26,8 @@ partial class Manager {
    .Select(u=>new LabAsset(repo,id,u,urls.Find(c=>c.AbsolutePath==u.AbsolutePath+".sha256"))).ToArray();
   return new ReleaseData(tag,root.TryGetProperty("description",out var desc)?desc.ToString():"",files);
  }
- async Task<ReleaseData> GitLabLatest(string repo){
+ async Task<ReleaseData> GitLabLatest(string repo)=>(await LabHistory(repo,1))[0];
+ async Task<ReleaseData[]> LabHistory(string repo,int limit){
   var project=Uri.EscapeDataString(repo[11..]);
   const string api="https://gitlab.com/api/v4/projects/";
   using var info=await Http.GetAsync(api+project);
@@ -35,14 +36,12 @@ partial class Manager {
   var id=doc.RootElement.GetProperty("id").GetInt64();
   if(id<=0||!string.Equals(doc.RootElement.GetProperty("path_with_namespace").GetString(),repo[11..],StringComparison.OrdinalIgnoreCase))
    throw new InvalidDataException("GitLab project does not match Portwatch.");
-  using var res=await Http.GetAsync(api+id+"/releases?per_page=1");
+  using var res=await Http.GetAsync(api+id+"/releases?per_page="+limit);
   if(res.StatusCode==HttpStatusCode.NotFound)throw new Exception("No public GitLab release for "+repo);
   res.EnsureSuccessStatusCode();
   using var release=JsonDocument.Parse(await res.Content.ReadAsStreamAsync());
   if(release.RootElement.GetArrayLength()==0)throw new InvalidDataException("No public GitLab releases for "+repo);
-  var data=LabRelease(repo,id,release.RootElement[0]);
-  Say(repo+" / "+data.tag_name+" / "+string.Join(", ",data.assets.Select(a=>a.name)));
-  return data;
+  return release.RootElement.EnumerateArray().Select(x=>LabRelease(repo,id,x)).ToArray();
  }
  static async Task FetchLab(LabAsset file,Uri url,Stream output,long limit){
   using var timeout=new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -71,10 +70,10 @@ partial class Manager {
   }
   throw new InvalidDataException("Too many GitLab redirects.");
  }
- static async Task DownloadLab(LabAsset file,string path){
+ static async Task DownloadLab(LabAsset file,string path,long limit=1073741824){
   if(!Allowed(file,file.Project))throw new InvalidDataException("Invalid GitLab asset.");
   using(var output=File.Open(path,FileMode.CreateNew,FileAccess.Write))
-   await FetchLab(file,file.Link,output,1073741824);
+   await FetchLab(file,file.Link,output,limit);
   if(file.Checksum==null)return;
   using var checksum=new MemoryStream();
   await FetchLab(file,file.Checksum,checksum,4096);

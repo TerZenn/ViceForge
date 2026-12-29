@@ -75,9 +75,9 @@ partial class Manager{
   }
   var stamp=VerifyPlugin(p,it);
   List<string> extras=[];
-  try{if(cfg.Resources.Any(r=>r.Owners.Contains(it.Key,Paths)))extras=await Task.Run(()=>Exclusive(p,it));}
+  try{if(cfg.Resources.Any(r=>r.Owners.Contains(it.Key,Paths))||cfg.Comparisons.Any(m=>Paths.Equals(m.Key,it.Key)))extras=await Task.Run(()=>Exclusive(p,it));}
   catch(Exception ex){Say("Companion cleanup unavailable • "+ex.Message);}
-  if(!Preview("Delete mod",$"Move {it.Name} to {p.Label} Trash?\n{it.PathName}\n\nShared, pre-existing and untracked files stay in place. Restored plugins start disabled.",extras.ToArray(),"Move to Trash",true,out var include))return;
+  if(!Preview("Delete mod",$"Move {it.Name} to {p.Label} Trash?\n{it.PathName}\n\nCheck the optional list, including private ZIP matches. Shared and uncertain companions stay in place. Restored plugins start disabled.",extras.ToArray(),"Move to Trash",true,out var include))return;
   if(Ready()!=p)throw new IOException("Profile changed.");
   await Task.Run(()=>TrashGroup(p,it,stamp,include?extras:[],Save));
   Say(it.Name+" moved to Trash with "+(include?extras.Count:0)+" companion files.");RefreshFiles();

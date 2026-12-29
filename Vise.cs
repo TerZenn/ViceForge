@@ -155,6 +155,7 @@ partial class Manager {
   if(target!=null&&(target.PackageId!=id||target.Repo!=repo))throw new IOException("Different package or source.");
   var key=Path.Combine(root,Manifest);
   var prior=cfg.Data.GetValueOrDefault(key);
+  var priorMatches=cfg.Comparisons;
   var work=Path.Combine(PackageRoot(p),".disabled",".stage-"+Guid.NewGuid().ToString("N"));
   Guard(work);Directory.CreateDirectory(work);
   string? backup=null,old=null;bool moved=false;
@@ -171,8 +172,10 @@ partial class Manager {
     backup=ArchivePackage(p,old,id);
    }
    Directory.Move(work,destination);moved=true;
+   cfg.Comparisons=priorMatches.Where(m=>!Paths.Equals(m.Key,key)).ToList();
    cfg.Data[key]=new(repo,tag,parts.Single(x=>Paths.Equals(x.Key,key)).Hash);save();
   }catch{
+   cfg.Comparisons=priorMatches;
    if(prior!=null)cfg.Data[key]=prior;else cfg.Data.Remove(key);
    if(moved)Directory.Move(destination,work);
    if(backup!=null)Directory.Move(backup,old!);

@@ -105,7 +105,7 @@ partial class Manager {
    ReadLocal();
    var log=new SetupLog(p.Runner,repo==""?"Local / "+Path.GetFileName(path):repo,tag,choice,DateTime.UtcNow,process.ExitCode,changes);
    RecordSetup(p,log,payload,repo,Save);
-   ReadLocal();View(false);
+   RefreshAfterInstall();
    Say($"Setup exit {process.ExitCode}. Added {changes.Count(f=>f.Change=="Added")} files. See Setup history for details.");
    if(process.ExitCode!=0)Say("Setup returned an error. Files are recorded without assigning cleanup ownership.");
   }finally{CleanupImport(temp);}

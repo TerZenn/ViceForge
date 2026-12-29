@@ -14,6 +14,10 @@ partial class Manager{
    if(url==registry)return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new ByteArrayContent(bundle)});
    if(url==registry+".sha256")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(Convert.ToHexString(SHA256.HashData(bundle))+"  multi.zip")});
    if(url==Feed&&offline)throw new HttpRequestException("Simulated Portwatch outage");
+   if(url=="https://api.github.com/repos/demo/racer/releases?per_page=100"){
+    var releases=new[]{new ReleaseData("v2",null,[]),new ReleaseData("v1",null,[new Asset("multi.zip","https://github.com/demo/racer/releases/download/v1/multi.zip",bundle.Length,"sha256:"+Convert.ToHexString(SHA256.HashData(bundle)))])};
+    return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(releases))});
+   }
    var data=url switch{
     "https://gitlab.com/api/v4/projects/team%2Fdemo"=>"""{"id":42,"path_with_namespace":"team/demo"}""",
     "https://gitlab.com/api/v4/projects/42/releases?per_page=1"=>"""[{"tag_name":"v1","assets":{"links":[{"url":"https://gitlab.com/api/v4/projects/42/packages/generic/demo/1/multi.zip"},{"url":"https://gitlab.com/api/v4/projects/42/packages/generic/demo/1/multi.zip.sha256"},{"url":"https://gitlab.com/api/v4/projects/43/packages/generic/demo/1/wrong.zip"},{"url":"https://gitlab.com/-/project/42/uploads/key/setup.exe"},{"url":"https://gitlab.com.evil/-/project/42/uploads/key/bad.dll"},{"url":"https://gitlab.com/team/demo/-/archive/v1/demo.zip"}]}}]""",
@@ -326,6 +330,8 @@ partial class Manager{
     window.ReadLocal();
     var atmItem=window.installed.Single(x=>x.PackageId=="atm_mod");
     Assert(!atmItem.Enabled&&atmItem.Repo==project&&atmItem.Version=="1.1.1"&&File.Exists(Path.Combine(Path.GetDirectoryName(atmItem.PathName)!,"scripts","lib","atm_bank.luau")),"Better ATMs tracked disabled with intact script tree");
+    var atmMatch=CompareArchive(fixture,atmItem,window.installed,atm,project,"v1.1.1","atm.zip",Digest(atm));
+    Assert(atmMatch?.Files.Count(x=>x.State=="Matched")==15,"archived Better ATMs matches all disabled package files");
     Pump(window.TogglePackage(fixture,atmItem));window.ReadLocal();
     var activeAtm=window.installed.Single(x=>x.PackageId=="atm_mod");
     Assert(activeAtm.Enabled&&File.Exists(Path.Combine(fixture.Dir,"packages","atm_mod","plugins","atm-mod.asi")),"enable complete VISE directory");
@@ -416,6 +422,49 @@ partial class Manager{
    window.Plan([direct],"demo/approved",null);ActivateNew([direct],true);
    window.Commit([direct],"demo/approved","1",()=>{});
    Assert(File.Exists(direct.Key)&&!File.Exists(direct.Key+".disabled"),"enabled managed install writes active file");
+   var matchProfile=fixture with{Dir=Directory.CreateDirectory(Path.Combine(dir.FullName,"comparison")).FullName};
+   var compareMods=Directory.CreateDirectory(Path.Combine(matchProfile.Dir,"mods")).FullName;
+   var localEntry=Path.Combine(compareMods,"Racer.asi.disabled");
+   File.Copy(example.FullName,localEntry);
+   var localIni=Path.Combine(compareMods,"Racer.ini");
+   File.WriteAllText(localIni,"defaults");
+   var changedIni=Path.Combine(Directory.CreateDirectory(Path.Combine(compareMods,"Racer")).FullName,"existing.ini");
+   File.WriteAllText(changedIni,"my settings");
+   window.cfg=new();window.profile=matchProfile;window.ReadLocal();
+   var manual=window.installed.Single();manual.Version="1";
+   var candidateRow=new Item{Repo="aviary:racer",AvId="racer",Name="Racer",Live=true};
+   var archiveFile=new RegistryAsset("racer","multi.zip",asset.browser_download_url,asset.size,Digest(package));
+   var history=new RegistryEntry(candidateRow,new ReleaseData("v2","",[])){Archives=[new ReleaseData("v1","",[archiveFile])]};
+   window.catalog=[candidateRow];window.verified=[history];window.cached=false;window.freshUntil=DateTime.UtcNow.AddHours(1);
+   var beforeFiles=Snapshot(matchProfile);
+   Pump(window.CompareInstalled(true,()=>{}));
+   var record=window.cfg.Comparisons.Single();
+   Assert(record.Tag=="v1"&&record.Files.Count(f=>f.State=="Matched")==2&&record.Files.Count(f=>f.State=="Missing")==4&&record.Files.Single(f=>f.Key==changedIni).State=="Changed","older aVIary ZIP with disabled plugin, edited settings and missing files");
+   Assert(beforeFiles.OrderBy(x=>x.Key).SequenceEqual(Snapshot(matchProfile).OrderBy(x=>x.Key)),"ZIP comparison leaves game files unchanged");
+   manual=window.installed.Single();
+   Assert(window.Exclusive(matchProfile,manual).SequenceEqual(new[]{localIni}),"recover optional exact private companion");
+   File.WriteAllText(localIni,"edited later");
+   Assert(window.Exclusive(matchProfile,manual).Count==0,"post-comparison changes protected");
+   File.WriteAllText(localIni,"defaults");
+   window.cfg.Comparisons.Add(record with{Key="other-owner"});
+   Assert(window.Exclusive(matchProfile,manual).Count==0,"cross-archive shared path excluded");
+   window.cfg=new Config();window.verified.Clear();window.catalog=[new Item{Name="Racer",Repo="demo/racer",Live=true}];
+   window.ReadLocal();
+   Pump(window.CompareInstalled(true,()=>{}));
+   Assert(window.cfg.Comparisons.Single().Repo=="demo/racer"&&window.cfg.Comparisons.Single().Tag=="v1"&&window.cfg.Data[manual.Key].Version=="","Portwatch release history tracks partial matches without inventing a version");
+   File.WriteAllText(localEntry,"other build");
+   Assert(CompareArchive(matchProfile,manual,window.installed,package,"demo/racer","v1","multi.zip",Digest(package))==null,"reject mismatched local entry");
+   window.catalog=Enumerable.Range(1,160).Select(n=>new Item{Repo="demo/mod"+n,Name="Demo "+n,Live=true}).ToList();
+   window.View(true);window.Filter.Text="Demo";window.Rows.SelectedIndex=95;
+   window.Body.Measure(new Size(1170,650));window.Body.Arrange(new Rect(0,0,1170,650));window.Body.UpdateLayout();
+   var viewport=ListScroll(window.Rows)!;
+   viewport.ScrollToVerticalOffset(83);window.Rows.UpdateLayout();
+   var previous=viewport.VerticalOffset;var source=window.Rows.ItemsSource;
+   window.RefreshAfterInstall();
+   Assert(previous>0&&window.online&&window.Filter.Text=="Demo"&&window.Rows.SelectedIndex==95&&source==window.Rows.ItemsSource&&viewport.VerticalOffset==previous,"installation preserves Discover scroll, selection and query");
+   window.RefreshCatalogRows();window.Rows.UpdateLayout();
+   Assert(window.Filter.Text=="Demo"&&window.Rows.SelectedIndex==95&&viewport.VerticalOffset==previous,"catalog refresh preserves Discover scroll");
+   window.View(false);
    var tracked=fixture with{Dir=Directory.CreateDirectory(Path.Combine(dir.FullName,"track")).FullName};
    var homeMods=Directory.CreateDirectory(Path.Combine(tracked.Runner,"mods")).FullName;
    window.profile=tracked;window.cfg=new();window.catalog.Clear();window.verified.Clear();

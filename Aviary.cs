@@ -11,6 +11,7 @@ partial class Manager {
  const string RegistryKey="KKw72u6HhVBbzhwQ3R2Joe+0QqtFpDpha4jct1qmIPM=";
  record RegistryEntry(Item Row,ReleaseData Release){
   public List<(string Hash,string Tag)> Previous=[];
+  public List<ReleaseData> Archives=[];
  }
  List<RegistryEntry> verified=[];
  record RegistryAsset(string Id,string FileName,string Link,long Bytes,string Checksum):Asset(FileName,Link,Bytes,"sha256:"+Checksum);
@@ -57,6 +58,11 @@ partial class Manager {
    foreach(var version in m.GetProperty("versions").EnumerateArray()){
     if(Field(version,"available").Equals("false",StringComparison.OrdinalIgnoreCase)||!version.TryGetProperty("asset",out var releaseAsset))continue;
     var hash=Field(releaseAsset,"sha256");
+    var link=Field(releaseAsset,"url");
+    if(Nested(link)&&long.TryParse(Field(releaseAsset,"size"),out var bytesCount)){
+     var file=new RegistryAsset(id,link.Split('/').Last(),link,bytesCount,hash);
+     if(RegistryAllowed(file,row.Repo))entry.Archives.Add(new(Field(version,"version"),"",[file]));
+    }
     if(hash.Length==64&&Binary(Field(releaseAsset,"url")))entry.Previous.Add((hash,Field(version,"version")));
    }
    entries.Add(entry);

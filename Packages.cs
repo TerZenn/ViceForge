@@ -34,6 +34,12 @@ partial class Manager{
   if(Binary(path))return [new(path,Path.Combine(folder,SafeRelative(Path.GetFileName(path))),true)];
   using var zip=ZipFile.OpenRead(path);
   var files=IndexZip(zip);
+  var stage=Path.Combine(Path.GetDirectoryName(path)!,"extracted");
+  var layout=ArchiveLayout(files,profile,folder,stage,expected,nestedReviewed);
+  return ExtractParts(files,stage,layout);
+ }
+ static List<Part> ArchiveLayout(Dictionary<string,ZipArchiveEntry> files,Profile profile,string folder,string stage,string? expected,bool nestedReviewed){
+  var count=files.Count;
   foreach(var name in files.Keys.ToArray()){
    if(Nested(name)||Executable(name)){
     if(!nestedReviewed)throw new InvalidDataException("Review extra archive files first: "+name);
@@ -48,8 +54,7 @@ partial class Manager{
   }
   var manifests=files.Keys.Where(n=>Paths.Equals(Path.GetFileName(n),Manifest)).ToList();
   if(manifests.Count>1)throw new InvalidDataException("Multiple VISE packages. Choose one build.");
-  var stage=Path.Combine(Path.GetDirectoryName(path)!,"extracted");
-  if(manifests.Count==1)return ExtractParts(files,stage,ViseLayout(files,manifests[0],profile,stage,expected));
+  if(manifests.Count==1)return ViseLayout(files,manifests[0],profile,stage,expected);
   if(files.Keys.Any(x=>x.Split('\\').Contains("packages",Paths)))throw new InvalidDataException("A VISE package requires a valid vise.mod.json.");
   if(files.Keys.Any(x=>ScriptTree(x)||Script(x)||Lua(x)||Rhai(x))){
    if(files.Keys.Any(x=>Script(x)&&!ScriptTree(x)&&x.Contains('\\')))throw new InvalidDataException("Expected scripts/ or a valid vise.mod.json.");
@@ -62,7 +67,7 @@ partial class Manager{
    for(var dir=Path.GetDirectoryName(name);!string.IsNullOrEmpty(dir);dir=Path.GetDirectoryName(dir))
     anchors.Add(dir);
   }
-  if(!files.Keys.Any(Binary))throw new InvalidDataException($"Checked all {zip.Entries.Count} ZIP entries. No ASI or DLL was found.");
+  if(!files.Keys.Any(Binary))throw new InvalidDataException($"Checked all {count} ZIP entries. No ASI or DLL was found.");
 
   var result=new List<Part>();
   var seen=new Dictionary<string,string>(Paths);
@@ -94,9 +99,9 @@ partial class Manager{
   }
   if(expected!=null&&!result.Any(x=>x.Plugin&&Paths.Equals(x.Key,expected))){
    var found=string.Join(", ",result.Where(x=>x.Plugin).Select(x=>Path.GetRelativePath(profile.Dir,x.Key)).Take(10));
-   throw new InvalidDataException($"Checked all {zip.Entries.Count} entries for {Path.GetRelativePath(profile.Dir,expected)}. Found {found}. Check the selected build and folder.");
+   throw new InvalidDataException($"Checked all {count} entries for {Path.GetRelativePath(profile.Dir,expected)}. Found {found}. Check the selected build and folder.");
   }
-  return ExtractParts(files,stage,result);
+  return result;
  }
  static List<Part> ExtractParts(Dictionary<string,ZipArchiveEntry> files,string stage,List<Part> result){
   foreach(var part in result){
@@ -185,6 +190,7 @@ partial class Manager{
     if(old!=null)cfg.Resources.Remove(old);
     cfg.Resources.Add(new(dest,part.Keep?part.Previous:part.Hash,!part.Keep||old?.Created==true,(old?.Owners??[]).Union(OwnersFor(dest,owners),Paths).ToList()));
    }
+   cfg.Comparisons.RemoveAll(m=>owners.Contains(m.Key,Paths));
    cfg.CreatedFolders=cfg.CreatedFolders.Union(dirs,Paths).ToList();
    save();
   }catch{
@@ -239,7 +245,7 @@ partial class Manager{
    var preview=parts.Select(x=>Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source)+"  ->  "+x.Key).ToArray();
    if(!Preview("Review VISE package",$"{id} requires VISE. Luau scripts are included and can run in-game. VirusTotal plugin checks cover ASI and DLL files. Paths shown are for enabled installation. Disabled packages go under packages/.disabled."+(target==null?"":" The previous folder, including settings, moves to Trash."),preview,"Install disabled",false,out var activate,true))return;
    if(Ready()!=p)throw new IOException("Profile changed.");
-   await Task.Run(()=>CommitPackage(p,parts,repo,tag,target,Save,activate));ReadLocal();View(false);Say("Installed VISE package "+(activate?"enabled":"disabled")+" / "+id);return;
+   await Task.Run(()=>CommitPackage(p,parts,repo,tag,target,Save,activate));RefreshAfterInstall();Say("Installed VISE package "+(activate?"enabled":"disabled")+" / "+id);return;
   }
   if(target?.PackageId.Length>0)throw new IOException("Expected a VISE package.");
   await Task.Run(()=>Plan(parts,repo,target));
@@ -248,7 +254,7 @@ partial class Manager{
   if(Ready()!=p)throw new IOException("Profile changed.");
   ActivateNew(parts,enableNew);
   await Task.Run(()=>Commit(parts,repo,tag,Save));
-  ReadLocal();View(false);Say($"Installed {parts.Count(x=>!x.Keep)} files. Kept {parts.Count(x=>x.Keep)} existing files.");
+  RefreshAfterInstall();Say($"Installed {parts.Count(x=>!x.Keep)} files. Kept {parts.Count(x=>x.Keep)} existing files.");
  }
 }
 
