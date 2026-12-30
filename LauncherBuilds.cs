@@ -232,13 +232,14 @@ partial class Manager{
     var pick=new ComboBox{ItemsSource=latest.assets.Select(a=>a.name),Width=240,SelectedIndex=latest.assets.Length==1?0:-1,Margin=new Thickness(0,0,8,0),ToolTip="Select the matching Windows package"};
     row.Children.Add(pick);
     if(latest.assets.Length>1)Line("Choose a Windows build from the list before continuing.",Brushes.Wheat);
-    void Start(Profile? target,bool inspectOnly=false){
-     if(checkingBuilds){Say("Wait for launcher checks to finish.");return;}
-     if(pick.SelectedIndex<0){Say("Choose a Windows package first.");return;}
-     var asset=latest.assets[pick.SelectedIndex];_=Run(()=>ReviewRunner(s,latest.tag_name,asset,target,inspectOnly));
+    void Start(Profile? target,bool checkFirst=false){
+     if(checkingBuilds){Notice(this,"Wait for runner checks to finish, then try again.",s.Name);return;}
+     if(pick.SelectedIndex<0){Say("Choose a Windows package first.");pick.Focus();pick.IsDropDownOpen=true;return;}
+     var asset=latest.assets[pick.SelectedIndex];_=Run(()=>ReviewRunner(s,latest.tag_name,asset,target,checkFirst));
     }
-    row.Children.Add(BuildButton("Check VirusTotal",()=>Start(null,true)));
-    if(newer&&s.Family=="Suspect Native"&&p!=null&&(!Paths.Equals(p.Exe,"suspect-native.exe")||!cfg.Builds.Any(b=>Paths.Equals(b.Root,p.Dir)&&b.Source==s.Repo)))Line("Use New copy to keep the externally managed engine and its metadata intact.",Brushes.Wheat);
+    var externalNative=s.Family=="Suspect Native"&&p!=null&&(!Paths.Equals(p.Exe,"suspect-native.exe")||!cfg.Builds.Any(b=>Paths.Equals(b.Root,p.Dir)&&b.Source==s.Repo));
+    row.Children.Add(BuildButton("Check VirusTotal",()=>Start(newer&&!externalNative?p:null,true)));
+    if(newer&&externalNative)Line("Use New copy to keep the externally managed engine and its metadata intact.",Brushes.Wheat);
     else if(newer)row.Children.Add(BuildButton("Update",()=>Start(p)));
     row.Children.Add(BuildButton(p==null?"Install…":"New copy…",()=>Start(null)));
    }

@@ -3,3 +3,5 @@ Mods and runners now show one result per SHA-256, even when the same file has di
 
 Runner checks
 Download & check VirusTotal now shows download progress, package inspection and report checks. You can cancel during review. Failed checks show the reason in a popup and in the action log.
+
+From the results, continue to installation or update review without downloading again. You can reopen the results at the final confirmation or cancel without installing.

@@ -46,7 +46,7 @@ The Runners tab supplements signed discovery and Portwatch hardware reports with
 
 Each VirusTotal review shows one result per unique SHA-256 across all selected files. All original files still participate in installation and tracking. Runner reviews show download progress, package inspection and report lookup status. Cancel stops the review before installation.
 
-Use **Check VirusTotal** on a runner card to review a package without selecting an installation folder. If the publisher supplies a SHA-256, **View package report** opens the existing report without downloading. **Download & check VirusTotal** checks the temporary package and staged binaries. The final install prompt lets you reopen the results.
+Use **Check VirusTotal** on a runner card to review a package before choosing a folder. If the publisher supplies a SHA-256, **View package report** opens the existing report without downloading. **Download & check VirusTotal** checks the temporary package and staged binaries. Continue from the results to choose a folder or review an available update using the same download. You can reopen the results at the final confirmation. Cancel to discard the temporary files.
 
 VirusTotal submission requires a nonempty file up to 650 MB and explicit confirmation. Larger files still support hash lookups. A report for an archive may not cover every file inside.
 

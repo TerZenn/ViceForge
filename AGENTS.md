@@ -2,7 +2,9 @@
 
 After completing and testing requested ViceForge changes, commit and push the relevant source, assets and documentation to the private TerZenn/ViceForge GitHub repository. Check remote history first, preserve existing changes and never force-push. Exclude secrets, local settings, game files, downloaded mods and generated builds. Verify the remote commit and report any sync failures.
 
-Use the verified release copy at G:\Game\ViceForge.exe for desktop launches and Vodka Continued exclusively for live launcher testing. Preserve the versioned build for release verification.
+Use the verified release copy at G:\Game\Vice Forge Launcher.exe for desktop launches and Vodka Continued exclusively for live launcher testing. Preserve the versioned build for release verification. Wait for the owner to replace the EXE and give the go-ahead before live testing.
+
+Before pushing to GitHub or submitting the release executable to VirusTotal, test the full affected user journey, including the next action after each dialog, cancellation, failures and cleanup. Fix observed bugs and missing steps in the workflow and retest first. For runner checks, verify that results lead to installation or update confirmation without downloading twice. Cancel before writing to a live profile unless explicitly authorized. Keep changes local while verification is pending.
 
 ## VirusTotal release checks
 

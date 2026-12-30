@@ -1308,7 +1308,18 @@ partial class Manager{
     void RunnerTest(string outcome){
      var dialogs=new HashSet<string>();int downloads=0;int requests28=0;
      handler.simulate=_=>{downloads++;Thread.Sleep(outcome=="cancel"?350:80);return new HttpResponseMessage(outcome=="failure"?System.Net.HttpStatusCode.NotFound:System.Net.HttpStatusCode.OK){Content=new ByteArrayContent(bytes28)};};
-     using var fake28=new HttpClient(new TestServer{simulate=_=>{requests28++;return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);}});
+     bool proceed=outcome is "success" or "unknown" or "update";
+     Profile? existing=null;
+     if(outcome=="update"){
+      var oldRoot=Directory.CreateDirectory(Path.Combine(dir.FullName,"existing-native")).FullName;
+      existing=new Profile("Existing",oldRoot,"Suspect Native","suspect-native.exe");
+      File.WriteAllText(LaunchTarget(existing),"previous");
+     }
+     bool reachedInstall=false,missingButton=false;
+     window.vtCache.Remove(fixtureHash);
+     using var fake28=new HttpClient(new TestServer{simulate=_=>{requests28++;return outcome is "success" or "update"
+      ?new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(clean.Replace(sha,fixtureHash))}
+      :new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);}});
      window.agentCredential="vtai_fixture";window.testVt=fake28;
      var poll=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(10)};
      var seen=new HashSet<Window>();
@@ -1318,28 +1329,40 @@ partial class Manager{
       dialogs.Add(dialog.Title);
       string? caption=dialog.Title switch{
        "Runner / VirusTotal review"=>"Download & check VirusTotal",
-       "VirusTotal results"=>"Close",
-       "VirusTotal check failed"=>"OK",
+       "VirusTotal results" when outcome is "success" or "update"=>"Continue to installation review",
+       "VirusTotal results" when outcome is "unknown" or "cancelFolder"=>"Continue with unverified files",
+       "VirusTotal results"=>"Cancel",
+       "Choose the parent folder for Suspect Native"=>outcome=="cancelFolder"?"Cancel":"Use folder",
+       "Confirm runner installation"=>"Cancel",
+       "Runner operation stopped"=>"OK",
        "VirusTotal review / Suspect Native" when outcome=="cancel"=>"Cancel",
        _=>null
       };
       if(caption==null)return;
-      var body28=(Panel)((DockPanel)dialog.Content).Children[1];
-      var action=body28.Children.OfType<Button>().Concat(body28.Children.OfType<Panel>().SelectMany(p=>p.Children.OfType<Button>())).FirstOrDefault(b=>(string)b.Content==caption);
-      if(action==null){dialog.Close();return;}
+      var content28=((DockPanel)dialog.Content).Children[1];
+      var body28=content28 is ScrollViewer scroll28?(Panel)scroll28.Content:(Panel)content28;
+      if(dialog.Title.StartsWith("Choose the parent folder"))body28.Children.OfType<TextBox>().Single().Text=dir.FullName;
+      var buttons28=body28.Children.OfType<Button>().Concat(body28.Children.OfType<Panel>().SelectMany(p=>p.Children.OfType<Button>())).ToArray();
+      if(dialog.Title=="Confirm runner installation")reachedInstall=buttons28.Any(b=>Equals(b.Content,existing==null?"Install":"Update")&&b.IsEnabled)&&buttons28.Any(b=>Equals(b.Content,"VirusTotal results"));
+      var action=buttons28.FirstOrDefault(b=>Equals(b.Content,caption)&&b.IsEnabled);
+      if(action==null){missingButton=true;dialog.Close();return;}
       action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
      };
      poll.Start();
-     try{Pump(window.ReviewRunner(native28,"v3.2.2",file28,null,true));}
+     try{Pump(window.ReviewRunner(native28,"v3.2.2",file28,existing,true));}
      finally{poll.Stop();handler.simulate=null;window.testVt=null;window.agentCredential=null;}
-     Assert(dialogs.Contains("VirusTotal review / Suspect Native")&&!dialogs.Contains("Confirm runner installation"),"review-only progress without installation / "+outcome);
-     if(outcome=="success"){
+     Assert(!missingButton&&dialogs.Contains("VirusTotal review / Suspect Native")&&dialogs.Contains("Confirm runner installation")==proceed,"runner progress and correct confirmation path / "+outcome);
+     Assert(!Directory.Exists(Path.Combine(dir.FullName,"Suspect Native")),"cancel leaves runner destination untouched / "+outcome);
+     if(proceed){
+      Assert(reachedInstall&&dialogs.Contains("Choose the parent folder for Suspect Native")== (existing==null),"check first reaches correct install or update confirmation / "+outcome);
+      if(existing!=null)Assert(File.ReadAllText(LaunchTarget(existing))=="previous","canceling update preserves the existing runner");
       Assert(downloads==1&&requests28==1&&window.lastBatch.Count==1&&window.lastBatch.Single().Hash==fixtureHash&&dialogs.Contains("VirusTotal results"),"runner download and staged copy produce one request and one result");
       Assert(!File.Exists(window.lastBatch.Single().FilePath),"runner temporary file cleaned after results close");
-     }else if(outcome=="failure")Assert(requests28==0&&dialogs.Contains("VirusTotal check failed")&&window.Log.Text.Contains("HTTP 404"),"runner download failure produces popup and log");
+     }else if(outcome=="failure")Assert(requests28==0&&dialogs.Contains("Runner operation stopped")&&window.Log.Text.Contains("HTTP 404"),"runner download failure produces popup and log");
+     else if(outcome=="cancelResults"||outcome=="cancelFolder")Assert(dialogs.Contains("VirusTotal results")&&dialogs.Contains("Choose the parent folder for Suspect Native")==(outcome=="cancelFolder")&&!File.Exists(window.lastBatch.Single().FilePath),"cancel discards staging / "+outcome);
      else Assert(!dialogs.Contains("VirusTotal results")&&!dialogs.Contains("VirusTotal check failed")&&requests28==0,"canceling download stops before reports");
     }
-    RunnerTest("success");RunnerTest("failure");RunnerTest("cancel");
+    RunnerTest("success");RunnerTest("unknown");RunnerTest("update");RunnerTest("cancelResults");RunnerTest("cancelFolder");RunnerTest("failure");RunnerTest("cancel");
    }
    var demoPacks=new[]{asset with{name="Demo-Pack01-Core-Audio.zip"},asset with{name="Demo-Pack02-Cars.zip"}};
    ClickDialog("Download selected");
