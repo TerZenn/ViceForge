@@ -1,0 +1,3 @@
+Large removal previews now load in the background with a progress bar, entry count and Cancel button. Scroll through the file list without waiting for every row to render.
+
+Numbered ZIP packs now extract directly from the original downloads. A selection can expand beyond 2 GiB, up to 16 GiB combined, with disk-space checks. Each archive still has its own safety limits.

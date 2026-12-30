@@ -27,39 +27,62 @@ partial class Manager{
   bar.Children.Add(BuildButton("Cancel",()=>w.Close()));
   return ShowPopup(w)==true?Selection():[];
  }
- static void MergePacks(IEnumerable<string> paths,string output){
-  using var result=ZipFile.Open(output,ZipArchiveMode.Create);
-  var seen=new HashSet<string>(Paths);long total=0;
-  foreach(var path in paths){
-   using var input=ZipFile.OpenRead(path);
-   foreach(var (name,file) in IndexZip(input)){
-    if(!seen.Add(name))throw new InvalidDataException("Packs contain the same path. Choose compatible packs: "+name);
-    if(seen.Count>ArchiveEntryLimit||(total+=file.Length)>2147483648L)throw new InvalidDataException("Selected packs exceed the extraction limit.");
-    using var read=file.Open();
-    using var write=result.CreateEntry(name.Replace('\\','/'),CompressionLevel.NoCompression).Open();
-    var buffer=new byte[81920];long copied=0;int n;
-    while((n=read.Read(buffer))>0){
-     if((copied+=n)>file.Length)throw new InvalidDataException("Pack entry exceeds its declared size.");
-     write.Write(buffer,0,n);
-    }
-    if(copied!=file.Length)throw new InvalidDataException("Truncated pack entry.");
+ const long PackLimit=16L*1024*1024*1024;
+ static void CheckSpace(string path,long required){
+  var root=Path.GetPathRoot(Path.GetFullPath(path))!;
+  if(root.StartsWith(@"\\")||required<=0)return;
+  var free=new DriveInfo(root).AvailableFreeSpace;
+  if(free<required+268435456L)throw new IOException($"Insufficient space on {root} / need {required/1048576+256:N0} MiB including reserve, {free/1048576:N0} MiB free.");
+ }
+ // Keep the original archives open for review and extraction. No combined ZIP
+ // is written, and no individual download gets a larger extraction allowance.
+ sealed class PackSet:IDisposable{
+  readonly List<ZipArchive> opened=[];
+  public readonly Dictionary<string,ZipArchiveEntry> Files=new(Paths);
+  public long Expanded{get;private set;}
+  long downloaded;
+  public void Add(string path){
+   if((downloaded+=new FileInfo(path).Length)>PackLimit)throw new IOException("Selected downloads exceed 16 GiB. Choose fewer packs.");
+   var zip=ZipFile.OpenRead(path);opened.Add(zip);
+   foreach(var (name,entry) in IndexZip(zip)){
+    if(!Files.TryAdd(name,entry))throw new InvalidDataException("Packs contain the same path. Choose compatible packs: "+name);
+    Expanded+=entry.Length;
+    if(Files.Count>ArchiveEntryLimit||Expanded>PackLimit)throw new InvalidDataException("Selected packs exceed 65,536 files or 16 GiB extracted. Choose fewer packs.");
    }
   }
+  public List<Part> Extract(string temp,Profile p,string folder,string? expected,CancellationToken token=default,IProgress<(string label,double? fraction)>? progress=null){
+   if(!p.Roots.Contains(folder,Paths))throw new InvalidDataException("Unknown plugin destination.");
+   var stage=Path.Combine(temp,"extracted");
+   var layout=ArchiveLayout(new(Files,Paths),p,folder,stage,expected,true);
+   var sizes=layout.Select(part=>(part.Key,Size:Files[Path.GetRelativePath(stage,part.Source)].Length)).ToList();
+   var tempDrive=Path.GetPathRoot(temp);
+   long staged=sizes.Sum(x=>x.Size);
+   CheckSpace(temp,staged);
+   foreach(var drive in sizes.GroupBy(x=>Path.GetPathRoot(x.Key)!,Paths))
+    CheckSpace(drive.Key,drive.Sum(x=>x.Size)+(Paths.Equals(drive.Key,tempDrive)?staged:0));
+   return ExtractParts(Files,stage,layout,token,progress);
+  }
+  public void Dispose(){foreach(var zip in opened)zip.Dispose();}
  }
  async Task InstallPacks(Asset[] chosen,Profile p,string folder,string repo,string tag,Item? target){
   var temp=Directory.CreateTempSubdirectory("ViceForgePacks-");
   try{
-   List<(string Name,string Hash)> checks=[];List<string> paths=[];long total=0;
+   using var packs=new PackSet();
+   List<(string Name,string Hash)> checks=[];
    foreach(var a in chosen){
     var path=Path.Combine(temp.FullName,SafeRelative(a.name));
-    Say($"Downloading pack {paths.Count+1}/{chosen.Length} / {a.name}");
+    Say($"Downloading pack {checks.Count+1}/{chosen.Length} / {a.name}");
+    CheckSpace(temp.FullName,Math.Max(1,a.size));
     await Download(a,path);
-    if((total+=new FileInfo(path).Length)>2147483648L)throw new IOException("Combined downloads exceed 2 GiB.");
-    checks.Add((a.name,await FileHashAsync(path)));paths.Add(path);
+    await Task.Run(()=>packs.Add(path));
+    checks.Add((a.name,await FileHashAsync(path)));
    }
-   var merged=Path.Combine(temp.FullName,"combined.zip");
-   await Task.Run(()=>MergePacks(paths,merged));
-   await InstallParts(merged,await FileHashAsync(merged),p,folder,repo,tag,target,false,checks);
-  }finally{CleanupImport(temp);}
+   Say($"Selected {checks.Count} packs / {packs.Files.Count:N0} files / {packs.Expanded/1048576:N0} MiB expanded.");
+   var first=Path.Combine(temp.FullName,chosen[0].name);
+   if(!await ReviewContents(first,p,repo,tag,target,false,checks,packs.Files))return;
+   var parts=WithProgress("Extracting selected packs",(token,progress)=>packs.Extract(temp.FullName,p,folder,target?.Key,token,progress));
+   await FinishParts(first,checks[0].Hash,p,repo,tag,target,false,checks,parts);
+  }catch(OperationCanceledException){Say("Pack installation canceled.");}
+  finally{CleanupImport(temp);}
  }
 }

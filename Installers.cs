@@ -83,7 +83,9 @@ partial class Manager {
  }
  async Task<bool> ReviewArchive(string path,Profile p,string repo,string tag,Item? target,bool automatic,List<(string Name,string Hash)> checks){
   using var zip=ZipFile.OpenRead(path);
-  var files=IndexZip(zip,true);
+  return await ReviewContents(path,p,repo,tag,target,automatic,checks,IndexZip(zip,true));
+ }
+ async Task<bool> ReviewContents(string path,Profile p,string repo,string tag,Item? target,bool automatic,List<(string Name,string Hash)> checks,Dictionary<string,ZipArchiveEntry> files){
   var managed=CanManage(files.Keys);
   var choices=SetupOptions(files.Keys.Where(x=>!managed||!x.Split('\\').SkipLast(1).Any(d=>d.EndsWith("_Studio",StringComparison.OrdinalIgnoreCase))));
   var skipSetup=automatic&&managed&&target!=null;

@@ -111,15 +111,24 @@ partial class Manager{
   }
   return result;
  }
- static List<Part> ExtractParts(Dictionary<string,ZipArchiveEntry> files,string stage,List<Part> result){
+ static List<Part> ExtractParts(Dictionary<string,ZipArchiveEntry> files,string stage,List<Part> result,CancellationToken token=default,IProgress<(string label,double? fraction)>? progress=null){
+  long total=progress==null?0:result.Sum(x=>files[Path.GetRelativePath(stage,x.Source)].Length);
+  long written=0;var timer=Stopwatch.StartNew();
+  var buffer=new byte[81920];
   foreach(var part in result){
+   token.ThrowIfCancellationRequested();
    var file=part.Source;
    var entry=files[Path.GetRelativePath(stage,file)];
    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
    using(var input=entry.Open())
    using(var output=File.Open(file,FileMode.CreateNew,FileAccess.Write)){
-    byte[] buffer=new byte[81920];int n;
+    int n;
     while((n=input.Read(buffer))>0){
+     token.ThrowIfCancellationRequested();
+     written+=n;
+     if(progress!=null&&timer.ElapsedMilliseconds>=100){
+      progress.Report(($"Extracting / {written/1048576:N0} of {total/1048576:N0} MiB",(double)written/Math.Max(1,total)));timer.Restart();
+     }
      if(output.Length+n>entry.Length)throw new InvalidDataException("Unexpected ZIP length.");
      output.Write(buffer,0,n);
     }
@@ -220,7 +229,7 @@ partial class Manager{
   var bar=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,14,0,0)};DockPanel.SetDock(bar,Dock.Bottom);panel.Children.Add(bar);
   var check=new CheckBox{Foreground=Foreground,Margin=new Thickness(0,0,0,12),IsEnabled=lines.Length>0,Content=lines.Length>0?"Include the exclusive files below and remove empty mod folders":"No verified exclusive files. Existing settings and folders will stay."};
   if(optional){DockPanel.SetDock(check,Dock.Top);panel.Children.Add(check);}
-  var list=new TextBox{Style=(Style)FindResource(typeof(TextBox)),Text=string.Join(Environment.NewLine,lines),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};panel.Children.Add(list);
+  panel.Children.Add(PreviewRows(lines));
   var cancelButton=new Button{Content="Cancel",IsCancel=true,Style=(Style)FindResource(typeof(Button))};
   var ok=new Button{Content=action,Style=(Style)FindResource(typeof(Button)),Background=optional?Brushes.Maroon:Brushes.SteelBlue};
   ok.Click+=(_,_)=>w.DialogResult=true;bar.Children.Add(cancelButton);bar.Children.Add(ok);
@@ -230,7 +239,7 @@ partial class Manager{
   }
   var yes=ShowPopup(w)==true;include=check.IsChecked==true;return yes;
  }
- async Task InstallParts(string path,string hash,Profile p,string folder,string repo,string tag,Item? target,bool automatic=false,List<(string Name,string Hash)>? archives=null){
+ async Task InstallParts(string path,string hash,Profile p,string folder,string repo,string tag,Item? target,bool automatic=false){
   using var locked=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
   if(!Paths.Equals(hash,await FileHashAsync(path)))throw new IOException("File changed after review.");
   var original=path;
@@ -239,10 +248,13 @@ partial class Manager{
    path=await Task.Run(()=>ConvertSeven(original));
   }
   using var converted=original==path?null:File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
-  var checks=archives??new List<(string Name,string Hash)>();
-  if(!Binary(path)&&archives==null)checks.Add((Path.GetFileName(original),hash));
+  var checks=new List<(string Name,string Hash)>();
+  if(!Binary(path))checks.Add((Path.GetFileName(original),hash));
   if(!Binary(path)&&!await ReviewArchive(path,p,repo,tag,target,automatic,checks))return;
   var parts=await Task.Run(()=>Unpack(path,p,folder,target?.Key,true));
+  await FinishParts(path,hash,p,repo,tag,target,automatic,checks,parts);
+ }
+ async Task FinishParts(string path,string hash,Profile p,string repo,string tag,Item? target,bool automatic,List<(string Name,string Hash)> checks,List<Part> parts){
   foreach(var part in parts){
    part.Hash=part.Source==path?hash:await FileHashAsync(part.Source);
    if(Binary(part.Source)){

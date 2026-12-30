@@ -1,4 +1,4 @@
-# Vice Forge Launcher 1.0.22
+# Vice Forge Launcher 1.0.23
 
 ## Launcher catalog
 
@@ -10,7 +10,7 @@ Launcher filters use local Windows build, x64, AVX2, installed RAM and DXGI hard
 
 Vice Forge reads the [Portwatch Race](https://portwatch-vi.xyz/#race) community and tracker feeds alongside the signed list. Race is supplemental. Only the signed catalog can approve new forks. Matching Race and GTAHub records share a card and use the entry with the most testers. A missing Race entry or an outage does not block an approved source. Portwatch scores describe compatibility, not malware risk. The existing Darner and Vodka Continued entries use explicit community identities for scores only. Their download hosts remain unchanged. Americas Launcher is a manager and is excluded from game profiles. Scans still detect supported game launchers inside it.
 
-Removed sources stop offering downloads. An HTTP 451 disables the feed for the session. Network timeouts do not retire launchers. **Retired launchers** lists installed copies only. Use **Remove build** on an installed card or expand **Retired launchers**. Review the full folder path and contents. **Remove entire folder** asks Windows to recycle the whole dedicated build directory, including mods, settings and local saves. Cancel if Windows offers permanent deletion and you need recovery. Files outside the build stay in place. If the watched save source is inside, Vice Forge copies and verifies the recognized slots under `%LOCALAPPDATA%\G6Manager\SaveBackups` and switches to that copy. Shared or protected folders and linked files block removal.
+Removed sources stop offering downloads. An HTTP 451 disables the feed for the session. Network timeouts do not retire launchers. **Retired launchers** lists installed copies only. A cancellable scan shows progress while reading the folder. The preview renders only visible paths, and the folder is checked again before recycling. Use **Remove build** on an installed card or expand **Retired launchers**. Review the full folder path and contents. **Remove entire folder** asks Windows to recycle the whole dedicated build directory, including mods, settings and local saves. Cancel if Windows offers permanent deletion and you need recovery. Files outside the build stay in place. If the watched save source is inside, Vice Forge copies and verifies the recognized slots under `%LOCALAPPDATA%\G6Manager\SaveBackups` and switches to that copy. Shared or protected folders and linked files block removal.
 
 ### Maintaining the catalog
 
@@ -30,7 +30,7 @@ Choose **Save source** and browse to a backup or game saves directory. While ope
 
 Hide a launcher with its minus button and restore it from **Hidden launchers**. Hidden profiles survive rescans and restarts. Hiding a default launcher asks before clearing the default.
 
-ZIP and 7z files allow up to 65,536 entries, 1 GiB per file and 2 GiB total extracted data per archive. For .7z downloads or imports, install [7-Zip](https://www.7-zip.org/download.html) in Program Files. Independent archives are reviewed separately. Split volumes and encrypted archives are unsupported.
+ZIP and 7z files allow up to 65,536 entries, 1 GiB per file and 2 GiB total extracted data per archive. For numbered ZIP sets, each archive retains these limits. The selection may contain up to 65,536 files and 16 GiB expanded across all packs. Vice Forge checks available space and extracts directly into temporary staging without writing a second combined ZIP. For .7z downloads or imports, install [7-Zip](https://www.7-zip.org/download.html) in Program Files. Independent archives are reviewed separately. Split volumes and encrypted archives are unsupported.
 
 Choose a profile and click **Launch** to open its detected executable. Drag the handle above the action log or focus it and use the arrow keys to resize it. Double-click the handle to reset it.
 
@@ -100,7 +100,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.22/Vice Forge Launcher.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.23/Vice Forge Launcher.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

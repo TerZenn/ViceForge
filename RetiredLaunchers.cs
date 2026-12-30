@@ -25,7 +25,10 @@ partial class Manager{
   return !Path.IsPathRooted(rel)&&rel!=".."&&!rel.StartsWith(@"..\",StringComparison.Ordinal);
  }
  record BuildRemoval(string Root,string Watch,string[] Entries);
- BuildRemoval CleanupPlan(Profile p){
+ BuildRemoval ScanRemoval(Profile p,string title)=>WithProgress(title,(token,progress)=>CleanupPlan(p,token,progress));
+ BuildRemoval CleanupPlan(Profile p,CancellationToken token=default,IProgress<(string label,double? fraction)>? progress=null){
+  token.ThrowIfCancellationRequested();
+  progress?.Report(("Checking "+p.Family+" folder…",null));
   if(!detectedProfiles.Contains(p)||checkingBuilds)throw new IOException("Wait for launcher checks to finish, then try again.");
   var root=Path.TrimEndingDirectorySeparator(Path.GetFullPath(p.Dir));
   bool Inside(string path)=>InsideBuild(root,path);
@@ -52,6 +55,8 @@ partial class Manager{
   var entries=new List<string>();
   var options=new EnumerationOptions{RecurseSubdirectories=true,AttributesToSkip=0,IgnoreInaccessible=false};
   foreach(var f in new DirectoryInfo(root).EnumerateFileSystemInfos("*",options)){
+   token.ThrowIfCancellationRequested();
+   if(entries.Count%512==0)progress?.Report(($"Reading folder / {entries.Count:N0} entries found",null));
    if(f.Attributes.HasFlag(FileAttributes.ReparsePoint))throw new IOException("Linked folder or file detected. Nothing removed.\n"+f.FullName);
    var key=Path.GetRelativePath(root,f.FullName);
    if(!allowed.Contains(f.FullName)&&(Profile.Runners.ContainsKey(f.Name)||Profile.Frontends.ContainsKey(f.Name)||
@@ -61,11 +66,13 @@ partial class Manager{
     throw new IOException("Another application may share this folder. Nothing removed.\n"+f.FullName);
    entries.Add(key+(f is FileInfo file?"  ("+file.Length+" bytes)":@"\"));
   }
+  token.ThrowIfCancellationRequested();
+  progress?.Report(($"Sorting {entries.Count:N0} entries…",null));
   var watched=Inside(cfg.SaveSource)?SourceRoot(cfg.SaveSource):"";
   return new(root,watched,entries.OrderBy(x=>x,Paths).ToArray());
  }
- void RemoveFolder(Profile p,BuildRemoval plan,string backup,Action save,Action<string> recycle){
-  var current=CleanupPlan(p);
+ void RemoveFolder(Profile p,BuildRemoval plan,string backup,Action save,Action<string> recycle,Func<BuildRemoval>? rescan=null){
+  var current=rescan?.Invoke()??CleanupPlan(p);
   if(current.Root!=plan.Root||current.Watch!=plan.Watch||!current.Entries.SequenceEqual(plan.Entries))
    throw new IOException("Build contents changed. Review the folder again.");
   var old=cfg;
@@ -104,16 +111,16 @@ partial class Manager{
  }
  async Task RemoveBuild(Profile p){
   try{
-   var plan=await Task.Run(()=>CleanupPlan(p));
+   var plan=ScanRemoval(p,"Preparing removal preview");
    var backup=Path.Combine(Path.GetDirectoryName(Settings)!,"SaveBackups",Guid.NewGuid().ToString("N"),"saves");
    var warning="Remove the ENTIRE folder and everything inside it?\n"+plan.Root+
     "\nAll local mods, settings, saves and other files listed below will be removed. External files stay in place. Windows may warn if the folder cannot be recycled."+
     (plan.Watch==""?"":"\nWatched saves will be copied, verified and watched here first:\n"+backup);
-   if(!Preview("Remove "+p.Family+" folder?",warning,plan.Entries,"Remove entire folder",false,out _))return;
+   if(!Preview("Remove "+p.Family+" folder?  /  "+plan.Entries.Length.ToString("N0")+" entries",warning,plan.Entries,"Remove entire folder",false,out _))return;
    EnsureClosed();
    RemoveFolder(p,plan,backup,Save,root=>Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(root,
     Microsoft.VisualBasic.FileIO.UIOption.AllDialogs,Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin,
-    Microsoft.VisualBasic.FileIO.UICancelOption.ThrowException));
+    Microsoft.VisualBasic.FileIO.UICancelOption.ThrowException),()=>ScanRemoval(p,"Rechecking the folder before removal"));
    Say("Removed build folder / "+plan.Root);
    if(plan.Watch!="")Say("Watching verified save backup / "+backup);
    Reload();BuildMode(true);RenderBuilds();await CheckSource();

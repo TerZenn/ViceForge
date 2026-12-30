@@ -309,6 +309,7 @@ partial class Manager{
     File.WriteAllText(Path.Combine(watched,slotPath,"manifest"),"progress");
     window.cfg.SaveSource=watched;
     var outside=Path.Combine(mock.FullName,"backup","saves");
+    try{window.CleanupPlan(active,new CancellationToken(true));throw new Exception("scan cancel ignored");}catch(OperationCanceledException){Assert(true,"cancel removal enumeration");}
     var plan22=window.CleanupPlan(active);
     File.WriteAllText(Path.Combine(activeDir,"new.txt"),"new");
     try{window.RemoveFolder(active,plan22,outside,()=>{},RecycleMock);throw new Exception("changed folder allowed");}catch(IOException){}
@@ -855,13 +856,33 @@ partial class Manager{
     using var doc=JsonDocument.Parse(JsonSerializer.Serialize(new{tag_name="v1",description=string.Join("\n",links)+" [bad](https://gitlab.com/-/project/999/uploads/key/x.zip)",assets=new{links=new[]{new{url="https://gitlab.com/team/demo/uploads/"+1.ToString("D32")+"/Example-Pack01-Cars.zip"}}}}));
     var release=LabRelease(labRepo,42,doc.RootElement);
     Assert(release.assets.Length==20&&PackGroup(release.assets,release.assets.Last()).Length==20&&release.assets.All(a=>Allowed(a,labRepo)),"20 GitLab packs, normalized duplicates and foreign project rejected");
+    {
+     var multiRoot=Directory.CreateDirectory(Path.Combine(dir.FullName,"twenty-packs")).FullName;
+     var multiProfile=new Profile("test",multiRoot,"Vodka Continued","vodka-continued.exe");
+     using var packs=new PackSet();
+     var zeros=new byte[1024*1024];
+     for(int i=1;i<=20;i++){
+      var pack=Path.Combine(multiRoot,$"Pack{i:00}-test.zip");
+      using(var packZip=ZipFile.Open(pack,ZipArchiveMode.Create)){
+       if(i==1)packZip.CreateEntry("scripts/demo.luau");
+       using var body=packZip.CreateEntry($"mods/stream/demo/car{i}.zft",CompressionLevel.Fastest).Open();
+       for(int n=0;n<108;n++)body.Write(zeros);
+      }
+      packs.Add(pack);
+     }
+     Assert(packs.Expanded>int.MaxValue&&packs.Files.Count==21,"20 packs indexed above 2 GiB");
+     try{packs.Extract(multiRoot,multiProfile,multiProfile.Plugins,null,new CancellationToken(true));throw new Exception("cancel ignored");}catch(OperationCanceledException){}
+     var largeLayout=packs.Extract(multiRoot,multiProfile,multiProfile.Plugins,null);
+     Assert(largeLayout.Sum(x=>new FileInfo(x.Source).Length)==2160L*1024*1024&&!File.Exists(Path.Combine(multiRoot,"combined.zip")),"20 packs stream 2160 MiB directly to staging");
+     try{packs.Add(Path.Combine(multiRoot,"Pack01-test.zip"));throw new Exception("duplicate accepted");}catch(InvalidDataException){Assert(true,"duplicate pack paths rejected");}
+    }
     var packRoot=Environment.GetEnvironmentVariable("VF_PACK_FIXTURE");
     if(!string.IsNullOrEmpty(packRoot)){
      var packDir=Directory.CreateDirectory(Path.Combine(dir.FullName,"pack-real")).FullName;
      var testProfile22=new Profile("fixture",packDir,"Vodka Continued","vodka-continued.exe");
-     var joined=Path.Combine(packDir,"combined.zip");
-     MergePacks(new[]{"01-Core-Audio-Studio","02-Cars-2x"}.Select(s=>Path.Combine(packRoot,"ViceCustomImports-v1.5.0-Pack"+s+".zip")),joined);
-     var layout=Unpack(joined,testProfile22,testProfile22.Plugins,null,true);
+     using var packs22=new PackSet();
+     foreach(var suffix in new[]{"01-Core-Audio-Studio","02-Cars-2x"})packs22.Add(Path.Combine(packRoot,"ViceCustomImports-v1.5.0-Pack"+suffix+".zip"));
+     var layout=packs22.Extract(packDir,testProfile22,testProfile22.Plugins,null);
      Assert(layout.Count(x=>x.Key.EndsWith(".zft"))==6&&layout.Any(x=>x.Key==Path.Combine(packDir,@"mods\stream\vice-custom-imports\thrax.zft"))&&layout.Any(x=>x.Plugin&&x.Key.EndsWith("vice_custom_imports.luau")),"Vice Custom Imports core and six car assets");
      var mockInstall=new Manager{profile=testProfile22,cfg=new()};
      foreach(var part in layout)part.Hash=Digest(part.Source);
@@ -870,8 +891,7 @@ partial class Manager{
      Assert(layout.All(x=>File.Exists(x.Dest)&&Digest(x.Dest)==x.Hash)&&mockInstall.cfg.Resources.Count(r=>r.Path.EndsWith(".zft")&&r.Owners.Count>0)==6,"real core and cars installed and tracked in temporary profile");
      var altRunner=new Profile("demo",Path.Combine(packDir,"other"),"Larp",@"bin\larp.exe");
      Directory.CreateDirectory(altRunner.Plugins);
-     using var archive=ZipFile.OpenRead(joined);
-     var otherLayout=ArchiveLayout(IndexZip(archive),altRunner,altRunner.Plugins,Path.Combine(packDir,"stage-alt"),null,true);
+     var otherLayout=ArchiveLayout(new(packs22.Files,Paths),altRunner,altRunner.Plugins,Path.Combine(packDir,"stage-alt"),null,true);
      Assert(otherLayout.Any(x=>x.Key==Path.Combine(altRunner.Runner,@"scripts\vice_custom_imports.luau"))&&otherLayout.Count(x=>x.Key.EndsWith(".zft"))==6,"pack layout follows non-Vodka runner");
     }
    }
@@ -1061,6 +1081,22 @@ partial class Manager{
      action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
    }
+   var scanned23=window.WithProgress("Scanning test folder",(token,progress)=>{
+    progress.Report(("Reading test entries",null));
+    return Directory.EnumerateFileSystemEntries(dir.FullName).Count();
+   });
+   Assert(scanned23>0,"progress dialog returns background scan result");
+   var rows23=Enumerable.Range(0,100000).Select(i=>"Folder / item "+i).ToArray();
+   bool virtualized23=false;
+   window.Dispatcher.InvokeAsync(()=>{
+    var dialog=window.OwnedWindows.Cast<Window>().Single(w=>w.IsVisible);
+    var body=(DockPanel)((DockPanel)dialog.Content).Children[1];
+    var list23=body.Children.OfType<ListBox>().Single();
+    virtualized23=list23.Items.Count==100000&&list23.ItemContainerGenerator.ContainerFromIndex(0)!=null&&list23.ItemContainerGenerator.ContainerFromIndex(99999)==null;
+    dialog.Close();
+   },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+   Assert(!window.Preview("Remove folder?","Preview",rows23,"Remove entire folder",false,out _),"large removal preview cancels");
+   Assert(virtualized23,"100,000 preview rows render only visible items");
    window.promptVT=true;
    ClickDialog("Continue with unverified files");
    var unverified=window.CheckBatch([("release.zip",sha),("a.dll",sha),("b.asi",new string('B',64))]);
