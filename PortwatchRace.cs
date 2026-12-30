@@ -1,12 +1,34 @@
 partial class Manager{
  const string RaceBase="https://portwatch-vi.xyz/data/";
- record RaceResult(double Score,int Testers,bool Playable);
+ record RaceResult(double Score,int Testers,bool Playable,string[]? Filters=null){
+  public bool Supports(string gpu,string os)=>Filters?.Contains(gpu!=""&&os!=""?gpu+"+"+os:gpu+os)==true;
+ }
+ static string[] PlayableFilters(JsonElement b){
+  if(!b.TryGetProperty("filters",out var filters)||filters.ValueKind!=JsonValueKind.Object)return [];
+  List<string> keys=[];
+  foreach(var gpu in new[]{"","NVIDIA","AMD","Intel"})
+   foreach(var os in new[]{"","Windows","Linux"}){
+    var key=gpu!=""&&os!=""?gpu+"+"+os:gpu+os;
+    if(key!=""&&filters.TryGetProperty(key,out var entry)&&entry.ValueKind==JsonValueKind.Object&&
+       entry.TryGetProperty("lab",out var lab)&&lab.ValueKind==JsonValueKind.Object&&
+       lab.TryGetProperty("playable",out var ok)&&ok.ValueKind==JsonValueKind.True)keys.Add(key);
+   }
+  return keys.ToArray();
+ }
  Dictionary<string,RaceResult> race=new(Paths);
  static string RacePublisher(Source source)=>source.Repo switch{
   "ClemEsBot1/vodka-continued"=>"codefloe.com/ClemEsBot1/vodka-continued",
   "TrustNo1/Darner"=>"rad:z3ULDktgDAGeQZNxJa1e6gfoNzFzt@oak.radicle.garden",
   _=>source.Hub?"git.gtahub.st/"+source.Repo:source.Repo
  };
+ // Combine known alternate publisher IDs without changing the approved download URL.
+ static string RaceKey(string repo){
+  foreach(var s in Builtins.Where(s=>s.Hub)){
+   var key=RacePublisher(s);
+   if(Paths.Equals(repo,"git.gtahub.st/"+s.Repo)||StringComparer.Ordinal.Equals(repo,key))return key;
+  }
+  return repo;
+ }
  static Dictionary<string,RaceResult> ReadRace(string community,string tracker){
   using var scores=JsonDocument.Parse(community);
   using var history=JsonDocument.Parse(tracker);
@@ -23,13 +45,14 @@ partial class Manager{
    if(repo.Length is 0 or >200||retiredRepos.Contains(repo)||!b.TryGetProperty("lab",out var lab)||lab.ValueKind!=JsonValueKind.Object||
       !lab.TryGetProperty("score",out var points)||points.ValueKind!=JsonValueKind.Number||!points.TryGetDouble(out var score)||score is <0 or >100||
       !b.TryGetProperty("testers",out var testers)||testers.ValueKind!=JsonValueKind.Number||!testers.TryGetInt32(out int count)||count<0)continue;
-   var item=new RaceResult(score,count,lab.TryGetProperty("playable",out var flag)&&flag.ValueKind==JsonValueKind.True);
+   repo=RaceKey(repo);
+   var item=new RaceResult(score,count,lab.TryGetProperty("playable",out var flag)&&flag.ValueKind==JsonValueKind.True,PlayableFilters(b));
    if(!results.TryGetValue(repo,out var prior)||prior.Testers<count)results[repo]=item;
   }
   return results;
  }
- bool CanFetch(Source s)=>Available(s)&&(s.Review==null||
-  catalogOnline&&race.TryGetValue(s.Repo,out var result)&&result is {Playable:true,Testers:>=3});
+ bool CanFetch(Source s)=>Available(s)&&(s.Review==null||catalogOnline);
+ RaceResult? RaceFor(Source s)=>race.GetValueOrDefault(RacePublisher(s));
  async Task RefreshRace(){
   try{
    using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));

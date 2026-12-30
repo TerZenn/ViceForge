@@ -73,6 +73,8 @@ partial class Manager{
  }
  async Task InstallBuild(Source s,string version,Asset asset,Profile? target){
   if(!CanFetch(s)||checkingBuilds)throw new IOException("Launcher source unavailable.");
+  var fit=Assess(ThisPC.Value,RuleFor(s),RaceFor(s),asset.name);
+  if(fit.Blocked)throw new IOException(fit.Message);
   string root;
   if(target==null){
    var parent=PickFolder(this,"Choose the parent folder for "+s.Name);
@@ -88,7 +90,7 @@ partial class Manager{
   if(cfg.SaveSource!=""&&target==null&&
     (Paths.Equals(root,cfg.SaveSource)||root.StartsWith(cfg.SaveSource+"\\",StringComparison.OrdinalIgnoreCase)||cfg.SaveSource.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase)))
     throw new IOException("Choose an installation separate from the watched saves.");
-  if(!Confirm($"{s.Name}  {version}\n{s.Site}\n{asset.name}  ({asset.size/1048576.0:F1} MB)\n\nDestination\n{root}\n\nDownload for review?"))return;
+  if(!Confirm($"{s.Name}  {version}\n{s.Site}\n{asset.name}  ({asset.size/1048576.0:F1} MB)\n\n{fit.Message}\n\nDestination\n{root}\n\nDownload for review?"))return;
   var temp=Directory.CreateTempSubdirectory("ViceForgeBuild-");
   try{
    var path=Path.Combine(temp.FullName,SafeRelative(asset.name));

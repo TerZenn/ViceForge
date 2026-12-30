@@ -77,7 +77,7 @@ partial class Manager{
   if(checkingBuilds){queuedFullCheck|=all;return;}
   checkingBuilds=true;
   try{
-   await Task.WhenAll(RefreshCatalog(),RefreshRace());
+   await Task.WhenAll(RefreshCatalog(),RefreshRace(),Task.Run(()=>ThisPC.Value));
    foreach(var item in activeSources.Where(s=>!CanFetch(s))){releasesByBuild.Remove(item);buildErrors.Remove(item);}
    var set=all||BuildPage.Visibility==Visibility.Visible?activeSources:detectedProfiles.Select(p=>Identify(p).source).OfType<Source>().Distinct().ToArray();
    RenderBuilds();
@@ -127,6 +127,9 @@ partial class Manager{
  }
  void RenderBuilds(){
   if(BuildCards==null)return;
+  string Filter(ComboBox box)=>box.SelectedIndex>0?((ComboBoxItem)box.SelectedItem).Content.ToString()!:"";
+  var gpu=Filter(GpuFilter);var os=Filter(OsFilter);
+  var pc=ThisPC.Value;PcSpecs.Text="This PC  /  "+pc.Summary;
   BuildCards.Children.Clear();int updates=0;
   var local=detectedProfiles.Select(p=>(p,id:Identify(p))).ToArray();
   void Card(Source? s,Profile? p,string current){
@@ -136,14 +139,23 @@ partial class Manager{
    string state=p==null?"Not installed":current==""?"Installed · version unknown":"Installed "+current;
    var comparison=NumberOf(tag)==""?"":Compare(current,NumberOf(tag));
    bool newer=p!=null&&latest?.assets.Length>0&&comparison.StartsWith("Update ");
-   if(newer)updates++;
+   var rule=s==null?null:RuleFor(s);
+   var reports=s==null?null:RaceFor(s);
+   var fit=rule==null?null:Assess(pc,rule,reports);
+   if(newer&&fit?.Blocked!=true)updates++;
+   if(OnlyMine.IsChecked==true&&fit?.Match!=true)return;
+   if(rule==null?gpu!=""||os!="":!ShowHardware(rule,reports,gpu,os))return;
    if(BuildPage.Visibility!=Visibility.Visible)return;
    var panel=new StackPanel();
    void Line(string text,Brush brush,int size=13)=>panel.Children.Add(new TextBlock{Text=text,Foreground=brush,FontSize=size,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,1,0,4)});
    Line((s?.Name??p!.Label)+(p!=null&&IsHidden(p)?" · Hidden":""),Brushes.WhiteSmoke,17);
-   Line(state+"    /    "+(s==null?"No verified release source":!CanFetch(s)?"Awaiting signed catalog and Portwatch confirmation":latest==null?(buildErrors.ContainsKey(s)?"Check failed · see log":"Checking releases…"):"Latest "+tag+(newer?" · Update available":comparison=="Current"?" · Current":"")),newer?Brushes.HotPink:Brushes.Turquoise);
-   if(s!=null&&race.TryGetValue(RacePublisher(s),out var lab)&&lab.Testers>0)
+   Line(state+"    /    "+(s==null?"No verified release source":!CanFetch(s)?"Awaiting signed catalog confirmation":latest==null?(buildErrors.ContainsKey(s)?"Check failed · see log":"Checking releases…"):"Latest "+tag+(newer?" · Update available":comparison=="Current"?" · Current":"")),newer?Brushes.HotPink:Brushes.Turquoise);
+   if(s!=null&&RaceFor(s) is {Testers:>0} lab)
     Line($"Portwatch Race  /  {lab.Score:0.#}%  /  {lab.Testers} testers  /  {(lab.Playable?"Playable":"In testing")}"+(s.Hub?"  /  Download via GTAHub":""),Brushes.LightSteelBlue);
+   if(rule!=null){
+    Line("Package  /  "+rule.Label+(reports?.Filters is {Length:>0} keys?"     Community  /  "+string.Join(", ",keys):""),Brushes.LightSteelBlue);
+    Line(fit!.Message,fit.Blocked?Brushes.LightSalmon:fit.Match?Brushes.Turquoise:Brushes.Wheat);
+   }
    if(s?.Review is {} review)Line($"Reviewed {review.Reviewed:yyyy-MM-dd}  /  {review.Test}  /  {review.Tag}",Brushes.LightSteelBlue);
    if(p!=null)Line(LaunchTarget(p),Brushes.LightSteelBlue);
    if(p!=null){
@@ -169,7 +181,7 @@ partial class Manager{
    var row=new WrapPanel{Margin=new Thickness(0,5,0,0)};panel.Children.Add(row);
    row.Children.Add(BuildButton("Release page",()=>{try{Process.Start(new ProcessStartInfo(s.Site+"/releases"){UseShellExecute=true});}catch(Exception ex){Say(ex.Message);}}));
    if(latest!=null&&latest.assets.Length==0)Line("No supported Windows ZIP or direct executable in this release.",Brushes.Wheat);
-   if(latest!=null&&latest.assets.Length>0){
+   if(latest!=null&&latest.assets.Length>0&&fit?.Blocked!=true){
     var pick=new ComboBox{ItemsSource=latest.assets.Select(a=>a.name),Width=240,SelectedIndex=latest.assets.Length==1?0:-1,Margin=new Thickness(0,0,8,0),ToolTip="Select the matching Windows package"};
     row.Children.Add(pick);
     if(latest.assets.Length>1)Line("Choose a Windows build from the list before continuing.",Brushes.Wheat);
@@ -186,6 +198,8 @@ partial class Manager{
   }
   foreach(var row in local.OrderBy(x=>x.p.Family))Card(row.id.source,row.p,row.id.version);
   foreach(var s in activeSources.Where(s=>!local.Any(x=>x.id.source==s)))Card(s,null,"");
+  if(BuildPage.Visibility==Visibility.Visible&&BuildCards.Children.Count==0)
+   BuildCards.Children.Add(new TextBlock{Text="No matching launchers. Try all GPUs and platforms or clear My PC to include unknown results.",Foreground=Brushes.Wheat,TextWrapping=TextWrapping.Wrap});
   if(BuildPage.Visibility==Visibility.Visible)RenderRetired(local.Where(x=>x.id.source!=null&&!Available(x.id.source)).Select(x=>(x.p,x.id.source!.Name,x.id.version)).ToArray());
   BuildTab.Content=updates==0?"Launchers":"Launchers ("+updates+")";
   BuildStatus.Text=checkingBuilds?"Checking publisher releases…":$"{local.Length} detected   /   {updates} update{(updates==1?"":"s")}   /   {buildErrors.Count} checks unavailable   /   {(catalogOnline?"Signed catalog "+catalogRevision:"Offline list · forks paused")}";

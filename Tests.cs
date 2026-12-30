@@ -196,15 +196,32 @@ partial class Manager{
      string RaceSample(string repo,string status="testing",int testers=5,bool playable=true)=>JsonSerializer.Serialize(new{builds=new{sample=new{repo,status,testers,lab=new{score=91.2,playable}}}});
      const string raceHistory="""{"nukedBuilds":[]}""";
      var reviewWindow=new Manager{activeSources=[item],catalogOnline=true,promptVT=false};
-     bool Allowed(string sample,string exclusions=raceHistory){
+     bool Matched(string sample,string exclusions=raceHistory){
       reviewWindow.race=ReadRace(sample,exclusions);
-      return reviewWindow.CanFetch(item);
+      return reviewWindow.RaceFor(item)!=null;
      }
-     Assert(Allowed(RaceSample(fork.Repo))&&!Allowed(RaceSample("other/reviewed"))&&!Allowed(RaceSample("fake.com/"+fork.Repo)),"Portwatch requires an exact approved publisher and host");
-     Assert(!Allowed(RaceSample(fork.Repo,"retired"))&&!Allowed(RaceSample(fork.Repo,testers:2))&&!Allowed(RaceSample(fork.Repo,playable:false)),"exclude retired, insufficiently tested and unplayable Race entries");
-     Assert(!Allowed(RaceSample(fork.Repo),"""{"nukedBuilds":[{"lab":"sample"}]}""")&&!Allowed(RaceSample(fork.Repo),"""{"nukedBuilds":[{"repo":"example/reviewed"}]}"""),"exclude Portwatch takedowns by lab and repository");
+     Assert(Matched(RaceSample(fork.Repo))&&!Matched(RaceSample("other/reviewed"))&&!Matched(RaceSample("fake.com/"+fork.Repo)),"Portwatch requires an exact approved publisher and host");
+     Assert(!Matched(RaceSample(fork.Repo,"retired"))&&reviewWindow.CanFetch(item),"Race retirement suppresses metadata without overriding the signed catalog");
+     Assert(!Matched(RaceSample("other/project"))&&reviewWindow.CanFetch(item),"missing Race listing does not block a signed release");
+     reviewWindow.race=ReadRace("""{"builds":{"a":{"status":"testing","repo":"git.gtahub.st/ClemEsBot1/vodka-continued","lab":{"score":83,"playable":true},"testers":4},"b":{"status":"testing","repo":"codefloe.com/ClemEsBot1/vodka-continued","lab":{"score":96.5,"playable":true},"testers":199}}}""",raceHistory);
+     Assert(reviewWindow.race.Count==1&&reviewWindow.RaceFor(Sources[0])?.Testers==199,"merge matching GTAHub and Race listings without adding scores or users");
+     var labData=ReadRace("""{"builds":{"a":{"repo":"example/reviewed","status":"testing","testers":8,"lab":{"score":95},"filters":{"AMD":{"lab":{"playable":true}},"AMD+Windows":{"lab":{"playable":true}},"Intel":{"lab":{"playable":false}},"Linux":{"lab":{"playable":true}}}}}}""",raceHistory)[fork.Repo];
+     var dualGpu=new PcHardware(26100,true,true,32,[new("Intel","Integrated",0.25),new("AMD","Radeon",8)]);
+     var amdRule=new HardwareRule("Windows",["AMD"],VideoGB:8);
+     Assert(Assess(dualGpu,amdRule,null).Match&&Assess(dualGpu,amdRule with{VideoGB=12},null).Blocked,"match dedicated card on hybrid hardware and enforce VRAM");
+     Assert(Assess(dualGpu,RuleFor(Sources[8]),null).Blocked&&Assess(dualGpu,RuleFor(item with{Name="PengVIn"}),null).Blocked,"block NVIDIA-only and Linux-only downloads on AMD Windows");
+     Assert(!Assess(dualGpu with{Cards=[]},amdRule,null).Match&&!Assess(dualGpu with{Cards=[]},amdRule,null).Blocked,"missing GPUs remain unknown");
+     Assert(Assess(dualGpu,amdRule with{RamGB=64},null).Blocked&&Assess(dualGpu with{Avx=false},amdRule with{NeedsAvx2=true},null).Blocked,"memory and CPU requirements");
+     Assert(Assess(dualGpu,new(),labData,"win-amd64.zip").Match&&!Assess(dualGpu,new(),labData,"win-nvidia.zip").Match,"package labels distinguish architecture and GPU");
+     Assert(ShowHardware(new(),labData,"AMD","Windows")&&!ShowHardware(new(),labData,"AMD","Linux")&&!ShowHardware(new(),labData,"Intel",""),"filter exact playable GPU and platform combinations");
+     Assert(Reject(Signed(fork with{Requirements=new HardwareRule("unknown")})),"validate signed hardware requirements");
+     Assert(Assess(dualGpu with{Cards=[new("NVIDIA","NVIDIA GeForce RTX 3080 Ti",11.8)]},RuleFor(Sources[8]),null).Match,"RTX passes basic SandBar checks with advanced features unverified");
+     Assert(ThisPC.Value.Build>0&&ThisPC.Value.Summary.Length>0,"local Windows detection / "+ThisPC.Value.Summary);
+     reviewWindow.race.Clear();
+     Assert(reviewWindow.CanFetch(item)&&!reviewWindow.CanFetch(item with{Repo="unknown/repo"}),"Race outage preserves only signed download sources");
+     Assert(!Matched(RaceSample(fork.Repo),"""{"nukedBuilds":[{"lab":"sample"}]}""")&&!Matched(RaceSample(fork.Repo),"""{"nukedBuilds":[{"repo":"example/reviewed"}]}"""),"exclude Portwatch takedowns by lab and repository");
      reviewWindow.catalogOnline=false;
-     Assert(!Allowed(RaceSample(fork.Repo))&&reviewWindow.Available(item),"pause fork downloads without retiring installed profiles on network failure");
+     Assert(!reviewWindow.CanFetch(item)&&reviewWindow.Available(item),"pause fork downloads without retiring installed profiles on network failure");
      Assert(RacePublisher(Sources[0])=="codefloe.com/ClemEsBot1/vodka-continued"&&Sources[0].Api.StartsWith("https://git.gtahub.st/"),"Race scores never redirect the approved host");
      var candidate=JsonSerializer.Serialize(new{tag_name=fork.Tag,assets=new[]{new{name=fork.Package,size=100,browser_download_url=item.Site+"/releases/download/"+fork.Tag+"/"+fork.Package}}});
      Assert(BuildRelease(item,candidate).assets.Single().digest=="sha256:"+hash,"pin approved package hash");
@@ -223,6 +240,12 @@ partial class Manager{
     Assert(window.Identify(legacy).source==Sources[1]&&!window.Available(Sources[1])&&window.Available(Sources[0]),"retire original Vodka mirror independently of Continued");
     Assert(Blocked(new HttpRequestException("blocked",null,System.Net.HttpStatusCode.UnavailableForLegalReasons))&&!Blocked(new HttpRequestException("timeout")),"distinguish legal block from temporary failure");
     window.detectedProfiles=[testProfile,legacy];window.RenderBuilds();
+    window.OsFilter.SelectedIndex=2;
+    Assert(window.BuildCards.Children.OfType<Expander>().Count()==1&&!window.BuildCards.Children.OfType<Border>().Any(),"Linux filter retains retired list");
+    window.OsFilter.SelectedIndex=0;
+    window.GpuFilter.SelectedIndex=2;
+    Assert(window.BuildCards.Children.OfType<Border>().Count()==1,"NVIDIA filter includes SandBar without Race");
+    window.GpuFilter.SelectedIndex=0;
     var expander=window.BuildCards.Children.OfType<Expander>().Single();
     Assert(!expander.IsExpanded&&File.Exists(runner)&&File.Exists(front)&&window.BuildCards.Children.Count==Builtins.Length+1,"installed retired launcher remains intact in collapsed list");
     Assert(window.CleanupPlan(legacy).Length==2&&File.Exists(runner),"preview leaves files untouched");

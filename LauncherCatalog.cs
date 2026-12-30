@@ -3,7 +3,7 @@ using System.Net;
 partial class Manager{
  const string CatalogKey="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDjdxad/jf36ggIbQbehF43FWMLwm87lOWmqnYr0gbbho3ek5bnDaPxmOx7Zr04L2nGLuqSRRitAtsdRthx7D0Q==";
  const string CatalogUrl="https://raw.githubusercontent.com/TerZenn/ViceForge-Catalog/main/launchers.json";
- record ForkReview(string Name,string Repo,string Family,string Tag,string Package,string Sha256,string[] ExeHashes,DateOnly Reviewed,string Test,bool StartupPassed,bool ReportsClear);
+ record ForkReview(string Name,string Repo,string Family,string Tag,string Package,string Sha256,string[] ExeHashes,DateOnly Reviewed,string Test,bool StartupPassed,bool ReportsClear,HardwareRule? Requirements=null);
  record LauncherList(int Revision,string[] Enabled,ForkReview[] Forks);
  static Source[] Builtins=>Sources.Where(s=>s.Repo is "ClemEsBot1/vodka-continued" or "larp-more-better/larp-more-better" or "TrustNo1/Darner" or "SandBar-developer/VIctory-SandBar").ToArray();
  static Source[] VerifyList(string json,int minimum,out int revision,string key=CatalogKey){
@@ -20,7 +20,7 @@ partial class Manager{
   if(result.Count!=list.Enabled.Length)throw new IOException("Unknown built-in launcher.");
   foreach(var f in list.Forks){
    bool Hex(string value)=>Regex.IsMatch(value,@"\A[0-9a-fA-F]{64}\z");
-   if(!f.StartupPassed||!f.ReportsClear||string.IsNullOrWhiteSpace(f.Test)||f.Reviewed==default||f.Reviewed>DateOnly.FromDateTime(DateTime.UtcNow)||
+   if(f.Requirements is {Valid:false}||!f.StartupPassed||!f.ReportsClear||string.IsNullOrWhiteSpace(f.Test)||f.Reviewed==default||f.Reviewed>DateOnly.FromDateTime(DateTime.UtcNow)||
       !Hex(f.Sha256)||f.ExeHashes.Length is 0 or >64||!f.ExeHashes.All(Hex)||
       !Regex.IsMatch(f.Name,@"\A[A-Za-z0-9][A-Za-z0-9 _-]{1,55}[A-Za-z0-9]\z")||
       !Regex.IsMatch(f.Repo,@"\A[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*\z")||

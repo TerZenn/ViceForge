@@ -1,5 +1,6 @@
 Launcher catalog
-Portwatch Race scores and tester counts now appear on matching launcher cards. New forks need a playable Race entry and a signed review for their exact files.
+Filter by My PC, GPU vendor and platform. Launcher cards show local hardware checks and playable community results. Known conflicts prevent downloads. Existing installations stay untouched.
+Portwatch Race scores and tester counts now appear on matching launcher cards. Duplicate Race and GTAHub listings share one card. Race is optional. New forks require a signed review for their exact files.
 Americas Launcher itself no longer appears as a game profile. Vice Forge still detects supported game launchers inside its folders.
 Vice Forge checks a signed list at startup and when you check for updates. New forks require a tested release and matching package and executable hashes. Retired launchers remain installed. Expand Retired launchers to review optional, reversible cleanup.
 
