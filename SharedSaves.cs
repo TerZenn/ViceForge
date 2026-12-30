@@ -136,28 +136,34 @@ partial class Manager{
    EnsureClosed();
    var from=cfg.SaveSource;var dest=Destination(p);
    var msg=await Task.Run(()=>Seed(from,dest));Say(p.Label+" / "+msg);
-   if(msg.StartsWith("Existing"))MessageBox.Show(this,msg+"\n"+dest,"Save source");
+   if(msg.StartsWith("Existing"))Notice(this,msg+"\n"+dest,"Save source");
   }catch(Exception ex){
    Say("Save copy skipped / "+ex.Message);
-   MessageBox.Show(this,ex.Message+"\nUse Save source to choose a location and retry. The launcher remains installed.","Save copy skipped");
+   Notice(this,ex.Message+"\nUse Save source to choose a location and retry. The launcher remains installed.","Save copy skipped");
   }
  }
  void SaveSettings(object sender,RoutedEventArgs e){
   var p=profile;
-  var win=new Window{Owner=this,Title="Save source",WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,Width=610,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize};
-  var panel=new StackPanel{Margin=new Thickness(22)};win.Content=panel;
+  var win=ToolWindow(this,"Save source");
+  var panel=new StackPanel{Margin=new Thickness(22)};win.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
   TextBlock Label(string text,int size=14){
    var t=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,FontSize=size,Margin=new Thickness(0,6,0,10)};panel.Children.Add(t);return t;
   }
   Label("Save source for new launchers",20).Foreground=Brushes.Turquoise;
   Label("Choose a backup or an existing launcher's saves. New installations get a separate copy of the latest progress. Updates and folders with existing saves are left alone.");
-  var source=Label(cfg.SaveSource);var status=Label(watchState);status.Foreground=Brushes.Turquoise;
+  TextBox Field(string value){
+   var box=new TextBox{Text=value,Margin=new Thickness(0,2,0,8)};
+   panel.Children.Add(box);return box;
+  }
+  Label("Paste a save path or browse");
+  var source=Field(cfg.SaveSource);var status=Label(watchState);status.Foreground=Brushes.Turquoise;
+  source.TextChanged+=(_,_)=>status.Text="";
   var bar=new WrapPanel();panel.Children.Add(bar);
-  void Add(string name,Action action)=>bar.Children.Add(BuildButton(name,()=>{try{action();}catch(Exception ex){MessageBox.Show(win,ex.Message,"Save source");}}));
+  void Add(string name,Action action)=>bar.Children.Add(BuildButton(name,()=>{try{action();}catch(Exception ex){Notice(win,ex.Message,"Save source");}}));
   Add("Browse...",()=>{
-   var dlg=new Microsoft.Win32.OpenFolderDialog{Title="Choose a saves folder, data folder or backup"};
-   if(dlg.ShowDialog(win)!=true)return;
-   var root=SourceRoot(dlg.FolderName);status.Text=SlotCount(Snapshot(root))+" slots";source.Text=root;
+   var folder=PickFolder(win,"Choose a saves folder, data folder or backup",source.Text);
+   if(folder==null)return;
+   source.Text=SourceRoot(folder);status.Text=SlotCount(Snapshot(source.Text))+" slots";
   });
   Add("Stop watching",()=>{source.Text="";status.Text="Click Apply to stop copying saves.";});
   var destination="";bool reset=false;
@@ -165,20 +171,29 @@ partial class Manager{
    Label(p.Label+"  /  destination",16);
    try{destination=Destination(p);}catch{}
   }
-  var destLabel=Label(destination);
+  var destLabel=Field(destination);
+  if(p==null)destLabel.Visibility=Visibility.Collapsed;
+  destLabel.TextChanged+=(_,_)=>reset=false;
   if(p!=null){
    bar=new WrapPanel();panel.Children.Add(bar);
    Add("Choose data folder...",()=>{
-    var dlg=new Microsoft.Win32.OpenFolderDialog{Title="Choose this launcher's data folder or saves folder"};
-    if(dlg.ShowDialog(win)==true){reset=false;destLabel.Text=Paths.Equals(Path.GetFileName(dlg.FolderName),"saves")?dlg.FolderName:SaveRoot(dlg.FolderName);}
+    var folder=PickFolder(win,"Choose this launcher's data folder or saves folder");
+    if(folder!=null)destLabel.Text=SaveTarget(folder);
    });
-   Add("Use automatic path",()=>{reset=true;destLabel.Text=SaveDestination(p,Identify(p).source?.Repo??"",Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));});
+   Add("Use automatic path",()=>{destLabel.Text=SaveDestination(p,Identify(p).source?.Repo??"",Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));reset=true;});
   }
   Label("Missing folders are created automatically. Copy now only fills an empty destination. Close the game and launchers first.");
   bar=new WrapPanel();panel.Children.Add(bar);
   bool copy=false;
   void Apply(bool now){
    if(now&&(source.Text==""||destLabel.Text==""))throw new IOException("Choose both folders first.");
+   if(!string.IsNullOrWhiteSpace(source.Text)){
+    var root=SourceRoot(FolderPath(source.Text));
+    if(SlotCount(Snapshot(root))==0)throw new IOException("No complete save slots found.");
+    source.Text=root;
+   }else source.Text="";
+   if(p!=null&&!reset&&destLabel.Text!=destination)destLabel.Text=SaveTarget(destLabel.Text);
+   if(now&&source.Text=="")throw new IOException("Choose a save source.");
    var old=cfg.SaveSource;var paths=cfg.SaveDestinations;
    try{
     cfg.SaveSource=source.Text;cfg.SaveDestinations=new(paths);
@@ -193,7 +208,7 @@ partial class Manager{
   Add("Apply",()=>Apply(false));
   if(p!=null)Add("Apply and copy now",()=>Apply(true));
   Add("Cancel",()=>win.Close());
-  if(win.ShowDialog()!=true)return;
+  if(ShowPopup(win)!=true)return;
   watchState=status.Text;UpdateSaveLabel();_=CheckSource();
   if(copy&&p!=null)_=Run(()=>SeedProfile(p));
  }

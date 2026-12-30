@@ -73,7 +73,7 @@ partial class Manager {
   Add("Run selected installer…").Click+=(_,_)=>{if(list.SelectedItem is string file){selected=file;dlg.DialogResult=true;}};
   if(managed)Add("Skip installers and continue").Click+=(_,_)=>{selected="";dlg.DialogResult=true;};
   Add("Cancel").IsCancel=true;
-  return dlg.ShowDialog()==true?selected:null;
+  return ShowPopup(dlg)==true?selected:null;
  }
  static bool CanManage(IEnumerable<string> names){
   var utilities=BundledUtilities(names);
@@ -123,7 +123,7 @@ partial class Manager {
    using var process=Process.Start(start)??throw new IOException("Installer could not start.");
    Say("Complete setup in the installer window. Vice Forge Launcher will wait.");
    await process.WaitForExitAsync();
-   MessageBox.Show(this,"Wait for all setup windows to finish, then click OK to record changes in "+p.Runner+".","Finish tracking setup",MessageBoxButton.OK,MessageBoxImage.Information);
+   Notice(this,"Wait for all setup windows to finish, then click OK to record changes in "+p.Runner+".","Finish tracking setup",MessageBoxButton.OK,MessageBoxImage.Information);
    var changes=await Task.Run(()=>Difference(before,Snapshot(p),payload));
    ReadLocal(false);
    var log=new SetupLog(p.Runner,repo==""?"Local / "+Path.GetFileName(path):repo,tag,choice,DateTime.UtcNow,process.ExitCode,changes);

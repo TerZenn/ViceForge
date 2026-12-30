@@ -35,6 +35,9 @@ partial class Manager{
   foreach(var f in Directory.EnumerateFiles(root,"*.exe",SearchOption.AllDirectories))File.Delete(f);
   string Make(string key)=>Directory.CreateDirectory(Path.Combine(root,key,"7952987A","saves")).FullName;
   var src=Make("original");
+  check(SaveTarget("\""+Path.Combine(root,"original")+"\"")==src&&SaveTarget(src+"\\")==src,"pasted data path and direct saves path");
+  bool rejected=false;try{FolderPath("relative");}catch(IOException){rejected=true;}
+  check(rejected,"reject relative folder input");
   var key=@"0009000000000001\00000000-0000-0000-0000-00007952987a\SARC0000~1234\v23";
   var slot=Directory.CreateDirectory(Path.Combine(src,key)).FullName;
   var save=Path.Combine(slot,"manifest");File.WriteAllText(save,"old");
@@ -111,6 +114,22 @@ partial class Manager{
     preview.Render(scene);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(preview));
     using(var imageFile=File.Create("obj/blackjack120.png"))encoder.Save(imageFile);
     table.Close();
+    foreach(var choice in new[]{"Use folder","Cancel","Close"}){
+     bool styled=false;
+     window.Dispatcher.InvokeAsync(()=>{
+      var dialog=window.OwnedWindows.Cast<Window>().First(w=>w.IsVisible);
+      var layout=(DockPanel)dialog.Content;
+      var caption=(StackPanel)((DockPanel)layout.Children[0]).Children[0];
+      styled=caption.Children.OfType<Button>().Select(b=>b.Tag as string).SequenceEqual(new[]{"Minimize","Maximize","Close"});
+      var browser=(StackPanel)((ScrollViewer)layout.Children[1]).Content;
+      ((TextBox)browser.Children[1]).Text=dir.FullName;
+      if(choice=="Close"){dialog.Close();return;}
+      var action=((WrapPanel)browser.Children[5]).Children.OfType<Button>().Single(b=>Equals(b.Content,choice));
+      action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+     var result=window.PickFolder(window,"Test folder",dir.FullName);
+     Assert(styled&&result==(choice=="Use folder"?dir.FullName:null),"folder browser with shared controls / "+choice);
+    }
     var mock=Directory.CreateDirectory(Path.Combine(dir.FullName,"launch-test"));
     File.WriteAllText(Path.Combine(mock.FullName,"vodka-continued.exe"),"fixture");
     var selectedProfile=Profile.At(mock.FullName).Single();
@@ -532,7 +551,7 @@ partial class Manager{
     var visible=false;
     window.Dispatcher.InvokeAsync(()=>{
      var dialog=window.OwnedWindows.Cast<Window>().First(w=>w.Title=="Choose installation method");
-     var panel=(DockPanel)dialog.Content;
+     var panel=(DockPanel)((DockPanel)dialog.Content).Children[1];
      var action=panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().FirstOrDefault(b=>(string)b.Content==button);
      if(action==null){dialog.Close();return;}
      visible=action.IsVisible&&action.IsEnabled&&action.ActualWidth>0;
@@ -842,7 +861,7 @@ partial class Manager{
    void ClickDialog(string caption){
     window.Dispatcher.InvokeAsync(()=>{
      var dialog=window.OwnedWindows.Cast<Window>().First(w=>w.IsVisible);
-     var controls=((Panel)dialog.Content).Children.OfType<Panel>().SelectMany(panel=>panel.Children.OfType<Button>());
+     var controls=((Panel)((DockPanel)dialog.Content).Children[1]).Children.OfType<Panel>().SelectMany(panel=>panel.Children.OfType<Button>());
      var action=controls.SingleOrDefault(b=>(string)b.Content==caption);
      if(action==null||!action.IsVisible||!action.IsEnabled){dialog.Close();return;}
      action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

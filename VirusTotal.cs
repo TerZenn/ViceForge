@@ -63,7 +63,7 @@ partial class Manager{
   StackPanel Bar(){var row=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,14)};panel.Children.Add(row);return row;}
   void ButtonFor(StackPanel row,string text,Action act){
    var b=new Button{Content=text,Style=(Style)FindResource(typeof(Button))};
-   b.Click+=(_,_)=>{try{act();}catch(Exception ex){MessageBox.Show(win,ex.Message);}};row.Children.Add(b);
+   b.Click+=(_,_)=>{try{act();}catch(Exception ex){Notice(win,ex.Message);}};row.Children.Add(b);
   }
   void Open(string url)=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
   Label("VirusTotal   /   "+(name??"Settings"),20);
@@ -105,7 +105,7 @@ partial class Manager{
     win.DialogResult=true;
    });
   }
-  var ok=win.ShowDialog()==true;reviewed=accepted;return ok;
+  var ok=ShowPopup(win)==true;reviewed=accepted;return ok;
  }
  async Task<bool> Gate(string path,string hash){
   if(vtKey!=""){Say(Path.GetFileName(path)+" • "+await Reputation(hash));return true;}

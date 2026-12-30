@@ -104,8 +104,8 @@ partial class Manager:Window{
  }
  void Folder(object s,RoutedEventArgs e){
   if(busy)return;
-  var dialog=new Microsoft.Win32.OpenFolderDialog{Title="Choose the game folder or launcher folder"};
-  if(dialog.ShowDialog()==true)try{cfg.Root=dialog.FolderName;cfg.Extra.Clear();Reload();Save();_ = CheckBuilds(false);if(detectedProfiles.Count==0&&Confirm("No active plugin layout found nearby. Review options for a wider launcher search?"))Discover(this,new());}catch(Exception ex){Say(ex.Message);}
+  var chosen=PickFolder(this,"Choose the game folder or launcher folder");
+  if(chosen!=null)try{cfg.Root=chosen;cfg.Extra.Clear();Reload();Save();_ = CheckBuilds(false);if(detectedProfiles.Count==0&&Confirm("No active plugin layout found nearby. Review options for a wider launcher search?"))Discover(this,new());}catch(Exception ex){Say(ex.Message);}
  }
  void Refresh(object s,RoutedEventArgs e){if(!busy)try{Reload();}catch(Exception ex){Say(ex.Message);}}
  void Reload(){

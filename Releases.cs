@@ -213,7 +213,7 @@ partial class Manager{
   if(linking!=null)throw new Exception("Use Link selected to track this file, or click Discover Mods to leave linking mode.");
   await Deploy(Pick().Repo,null);
  });
- bool Confirm(string text)=>MessageBox.Show(this,text,"Vice Forge Launcher",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+ bool Confirm(string text)=>Notice(this,text,"Vice Forge Launcher",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
  static async Task Download(Asset asset,string path){
   if(asset is LabAsset lab){
    await DownloadLab(lab,path);
@@ -332,6 +332,6 @@ partial class Manager{
   void Suggest(){if(target==null&&files.SelectedItem is Asset a)folders.SelectedItem=Suggested(p,a.name,catalog.FirstOrDefault(x=>x.Tracks(repo))?.Hints??"");}
   files.SelectionChanged+=(_,_)=>{Suggest();Update();};folders.SelectionChanged+=(_,_)=>Update();Suggest();Update();
   go.Click+=(_,_)=>{if(ack.IsChecked==true||ConfirmedReview(p,repo,target,local,folders.SelectedItem as string))win.DialogResult=true;else hint.Text="Confirm compatibility above before downloading.";};
-  return win.ShowDialog()==true?((Asset)files.SelectedItem,(string)folders.SelectedItem):null;
+  return ShowPopup(win)==true?((Asset)files.SelectedItem,(string)folders.SelectedItem):null;
  }
 }

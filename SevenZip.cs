@@ -7,7 +7,7 @@ partial class Manager {
   try{SevenTool();return true;}
   catch(IOException){
    Say("Skipped "+name+" / 7-Zip is required.");
-   if(MessageBox.Show(this,name+"\n\nThis archive requires 7-Zip. Install it in Program Files, then retry. No mod files have been downloaded or installed for this archive.\n\nOpen the official 7-Zip download page?","7-Zip required",MessageBoxButton.YesNo,MessageBoxImage.Information)==MessageBoxResult.Yes)
+   if(Notice(this,name+"\n\nThis archive requires 7-Zip. Install it in Program Files, then retry. No mod files have been downloaded or installed for this archive.\n\nOpen the official 7-Zip download page?","7-Zip required",MessageBoxButton.YesNo,MessageBoxImage.Information)==MessageBoxResult.Yes)
     Process.Start(new ProcessStartInfo("https://www.7-zip.org/download.html"){UseShellExecute=true});
    return false;
   }

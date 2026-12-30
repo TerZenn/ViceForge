@@ -34,7 +34,7 @@ partial class Manager{
    if((p.Family=="Custom"||p.Family.StartsWith("Vodka")&&Paths.Equals(info.FileName,Path.Combine(p.Dir,p.Exe))&&!Profile.Frontends.ContainsKey(p.Exe))&&!Confirm("Start this executable directly? It may open the game without a launcher window.\n"+info.FileName))return;
    using var process=Process.Start(info)??throw new IOException("Windows did not start the launcher.");
    Say("Started "+p.Family+" / "+info.FileName);
-  }catch(Exception ex){Say("Launch failed / "+ex.Message);MessageBox.Show(this,ex.Message,"Cannot launch "+p.Family);}
+  }catch(Exception ex){Say("Launch failed / "+ex.Message);Notice(this,ex.Message,"Cannot launch "+p.Family);}
  }
  int taps;
  long lastTap;
@@ -46,7 +46,7 @@ partial class Manager{
  }
  void BrandClick(object sender,MouseButtonEventArgs e){
   e.Handled=true;
-  if(!busy&&LogoTap(Environment.TickCount64))BlackjackWindow().ShowDialog();
+  if(!busy&&LogoTap(Environment.TickCount64))ShowPopup(BlackjackWindow());
  }
  sealed class Round{
   readonly Queue<int> deck;

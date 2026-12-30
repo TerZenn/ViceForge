@@ -3,4 +3,6 @@ Open Launchers to see Windows builds, choose an install folder and review availa
 
 Review VirusTotal reports for launcher downloads and their executables. Use VirusTotal report on an installed launcher to look up its current file.
 
+Browse folders inside Vice Forge or paste a path directly. Pop-ups now share the main window controls.
+
 Choose Save source to watch an existing saves folder or backup. New installations get an independent copy in their empty save location, even before first launch. Existing progress and updates stay untouched. Select a profile and use Apply and copy now to retry or choose a custom data location.

@@ -98,6 +98,6 @@ partial class Manager {
   };
   Add("Skip archive and continue").Click+=(_,_)=>dialog.DialogResult=true;
   Add("Cancel").IsCancel=true;
-  return dialog.ShowDialog()==true;
+  return ShowPopup(dialog)==true;
  }
 }

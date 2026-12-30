@@ -61,7 +61,7 @@ partial class Manager {
     var after=installed.FirstOrDefault(i=>Paths.Equals(i.Key,item.Key)&&Paths.Equals(i.Repo,item.Repo));
     if(after!=null&&Compare(oldVersion,after.Version).StartsWith("Update ")){complete++;continue;}
     Say("No version change confirmed / "+item.Name);
-   }catch(Exception ex){Say(item.Name+" / "+ex.Message);MessageBox.Show(this,ex.Message,"Update blocked / "+item.DisplayName,MessageBoxButton.OK,MessageBoxImage.Warning);}
+   }catch(Exception ex){Say(item.Name+" / "+ex.Message);Notice(this,ex.Message,"Update blocked / "+item.DisplayName,MessageBoxButton.OK,MessageBoxImage.Warning);}
    if(attempted<queue.Count&&!keepGoing())break;
   }
   Say($"Update review finished. {complete} of {queue.Count} version changes confirmed.");

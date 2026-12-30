@@ -74,9 +74,9 @@ partial class Manager{
  async Task InstallBuild(Source s,string version,Asset asset,Profile? target){
   string root;
   if(target==null){
-   var picker=new Microsoft.Win32.OpenFolderDialog{Title="Choose the parent folder for "+s.Name};
-   if(picker.ShowDialog(this)!=true)return;
-   root=Path.Combine(picker.FolderName,s.Name);
+   var parent=PickFolder(this,"Choose the parent folder for "+s.Name);
+   if(parent==null)return;
+   root=Path.Combine(parent,s.Name);
    if(Directory.Exists(root)&&Directory.EnumerateFileSystemEntries(root).Any())throw new IOException("Choose another location. Folder already in use: "+root);
   }else{
    root=target.Dir;

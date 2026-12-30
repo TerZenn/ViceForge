@@ -20,7 +20,7 @@ partial class Manager {
    WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,
    Width=Math.Min(1240,area.Width),Height=Math.Min(850,area.Height),MinWidth=640,MinHeight=400
   };
-  WindowChrome.SetWindowChrome(dialog,new WindowChrome{CaptionHeight=54,GlassFrameThickness=new Thickness(0),UseAeroCaptionButtons=false});
+
   var frame=new DockPanel{Margin=new Thickness(8)};
   dialog.Content=frame;
   var bar=new DockPanel{Height=46};
@@ -101,10 +101,9 @@ partial class Manager {
   }
   Add("Back",()=>{if(current?.CanGoBack==true)current.GoBack();});
   Add("Retry",Load);
-  Add("Maximize",()=>dialog.WindowState=dialog.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
-  Add("Close",dialog.Close);
+
   dialog.Loaded+=(_,_)=>Load();
   dialog.Closed+=(_,_)=>Release();
-  dialog.ShowDialog();
+  ShowPopup(dialog);
  }
 }

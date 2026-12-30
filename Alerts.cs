@@ -29,6 +29,6 @@ partial class Manager {
    var button=new Button{Content=name,Style=(Style)FindResource(typeof(Button))};
    button.Click+=(_,_)=>click();bar.Children.Add(button);
   }
-  Add("Newer",()=>Show(i-1));Add("Older",()=>Show(i+1));Add("Open hash report",()=>ShowReport(win,alerts[i].Hash));Show(0);win.ShowDialog();
+  Add("Newer",()=>Show(i-1));Add("Older",()=>Show(i+1));Add("Open hash report",()=>ShowReport(win,alerts[i].Hash));Show(0);ShowPopup(win);
  }
 }

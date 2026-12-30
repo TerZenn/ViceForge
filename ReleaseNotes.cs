@@ -33,7 +33,7 @@ partial class Manager {
    WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=536,SizeToContent=SizeToContent.Height,
    Background=Background,Foreground=Foreground,ResizeMode=ResizeMode.NoResize,FontFamily=FontFamily
   };
-  WindowChrome.SetWindowChrome(dialog,new WindowChrome{CaptionHeight=78,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(0),CornerRadius=new CornerRadius(0),UseAeroCaptionButtons=false});
+
   var panel=new StackPanel{Margin=new Thickness(28,24,28,22)};
   dialog.Content=new Border{BorderBrush=Brushes.SlateGray,BorderThickness=new Thickness(1),Child=panel};
   panel.Children.Add(new TextBlock{Text="VICE FORGE LAUNCHER    /    v"+AppVersion,Foreground=Brushes.Turquoise,FontWeight=FontWeights.Bold,FontSize=13});
@@ -54,9 +54,9 @@ partial class Manager {
   var security=new Button{Content="Defender protection history",Style=(Style)FindResource(typeof(Button)),Margin=new Thickness(0,22,10,0)};
   security.Click+=(_,_)=>{
    try{Process.Start(new ProcessStartInfo("windowsdefender://history"){UseShellExecute=true});}
-   catch(Exception ex){MessageBox.Show(dialog,ex.Message);}
+   catch(Exception ex){Notice(dialog,ex.Message);}
   };
   buttons.Children.Add(security);buttons.Children.Add(done);panel.Children.Add(buttons);
-  dialog.ShowDialog();
+  ShowPopup(dialog);
  }
 }

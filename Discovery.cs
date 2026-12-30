@@ -42,7 +42,7 @@ partial class Manager{
    box.Click+=(_,_)=>start.IsEnabled=boxes.Any(x=>x.IsChecked==true);
   }
   start.Click+=(_,_)=>dialog.DialogResult=true;
-  return dialog.ShowDialog()==true?boxes.Where(x=>x.IsChecked==true).Select(x=>(string)x.Tag).ToArray():[];
+  return ShowPopup(dialog)==true?boxes.Where(x=>x.IsChecked==true).Select(x=>(string)x.Tag).ToArray():[];
  }
  async void Discover(object sender,RoutedEventArgs e){
   if(cancel!=null){cancel.Cancel();return;}

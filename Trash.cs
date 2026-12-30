@@ -65,7 +65,7 @@ partial class Manager{
  async void DeleteMod(object sender,RoutedEventArgs e)=>await Run(async()=>{
   var p=Ready();var it=Pick();
   if(online||!installed.Contains(it))throw new IOException("Select an installed mod.");
-  if(!expanded&&Members(it).Count>1){expanded=true;Display();MessageBox.Show(this,"Components are now visible. Select the individual file to delete. Shared companions stay protected.");return;}
+  if(!expanded&&Members(it).Count>1){expanded=true;Display();Notice(this,"Components are now visible. Select the individual file to delete. Shared companions stay protected.");return;}
   GuardShared(it);
   if(it.PackageId!=""){
    var dir=VerifyPackage(p,it);
@@ -104,12 +104,12 @@ partial class Manager{
    try{
     if(Ready()!=p)throw new IOException("Profile changed.");
     if(permanent&&row.Folder=="VISE"&&!Confirm("Permanently delete this entire archived VISE folder and all its contents?\n"+row.PathName))return;
-    if(permanent&&row.Folder!="VISE"&&MessageBox.Show(win,$"Permanently delete {row.Name} and {cfg.TrashFiles.GetValueOrDefault(row.PathName)?.Count??0} companion files?\n\n{row.PathName}\n\nThis cannot be undone.","Vice Forge Launcher Trash",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+    if(permanent&&row.Folder!="VISE"&&Notice(win,$"Permanently delete {row.Name} and {cfg.TrashFiles.GetValueOrDefault(row.PathName)?.Count??0} companion files?\n\n{row.PathName}\n\nThis cannot be undone.","Vice Forge Launcher Trash",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
     if(row.Folder=="VISE")RestorePackage(p,row,permanent);else RecoverGroup(p,row,permanent,Save);Say(row.Name+(permanent?" permanently deleted.":" restored disabled."));ReloadTrash();RefreshFiles();
    }catch(Exception ex){note.Text=ex.Message;}
   }
   list.SelectionChanged+=(_,_)=>{restore.IsEnabled=purge.IsEnabled=list.SelectedItem!=null;if(list.SelectedItem is DeletedMod row)note.Text=$"{cfg.TrashFiles.GetValueOrDefault(row.PathName)?.Count??0} companion files • Restored plugins start disabled.";};
   restore.Click+=(_,_)=>Apply(false);purge.Click+=(_,_)=>Apply(true);close.Click+=(_,_)=>win.Close();
-  ReloadTrash();win.ShowDialog();return Task.CompletedTask;
+  ReloadTrash();ShowPopup(win);return Task.CompletedTask;
  });
 }

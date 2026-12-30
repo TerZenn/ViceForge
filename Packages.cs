@@ -228,7 +228,7 @@ partial class Manager{
    var enable=new Button{Content="Install and enable",Style=(Style)FindResource(typeof(Button)),Background=Brushes.Teal};
    enable.Click+=(_,_)=>{check.IsChecked=true;w.DialogResult=true;};bar.Children.Add(enable);
   }
-  var yes=w.ShowDialog()==true;include=check.IsChecked==true;return yes;
+  var yes=ShowPopup(w)==true;include=check.IsChecked==true;return yes;
  }
  async Task InstallParts(string path,string hash,Profile p,string folder,string repo,string tag,Item? target,bool automatic=false){
   using var locked=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
