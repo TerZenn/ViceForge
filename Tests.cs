@@ -208,6 +208,18 @@ partial class Manager{
     window.releasesByBuild[Sources[0]]=new ReleaseData("v1.1.4","",[new Asset("fixture.zip","",1,null)]);
     window.BuildMode(true);
     Assert(window.BuildTab.Content.ToString()=="Runners (1)"&&window.BuildCards.Children.Count==Builtins.Length&&window.ModPage.Visibility==Visibility.Collapsed,"startup update badge and launcher cards");
+    foreach(var extra in OptionalRunners){
+     var filename=extra.Name switch{"Tequila"=>"tequila-win64.zip","Original CNF"=>"larp.zip","WingVIn"=>"WingVIn-windows-x64.zip",_=>"foxhound-windows-x64.zip"};
+     var link=extra.Site+"/releases/download/v1.0/"+filename;
+     var data=JsonSerializer.Serialize(new{tag_name="v1.0",assets=new[]{new{id=123,name=filename,size=120,browser_download_url=link}}});
+     var candidate=BuildRelease(extra,data);
+     Assert(candidate.assets.Length==1&&BuildRelease(extra,data.Replace(extra.Site,"https://example.com")).assets.Length==0&&window.CanFetch(extra)&&!window.CanFetch(extra with{Repo="fake/repo"}),"unreviewed package restricted to known publisher / "+extra.Name);
+     window.releasesByBuild[extra]=candidate;window.RenderBuilds();
+     Assert(window.BuildCards.Children.OfType<Border>().Select(b=>b.Child).OfType<StackPanel>().SelectMany(b=>b.Children.OfType<TextBlock>()).Any(t=>t.Text.Contains(RunnerWarning)&&t.Text.Contains(extra.Site)),"runner warning / "+extra.Name);
+     window.blockedSources.Add(extra);window.RenderBuilds();
+     Assert(!window.CanFetch(extra)&&window.BuildCards.Children.Count==Builtins.Length,"blocked unreviewed runner hidden / "+extra.Name);
+     window.releasesByBuild.Remove(extra);window.blockedSources.Remove(extra);
+    }
     window.cfg.Builds[0]=window.cfg.Builds[0] with{Version="v1.1.4"};window.RenderBuilds();
     Assert(window.BuildTab.Content.ToString()=="Runners","updated launcher clears badge");
     Assert(VerifyList("""{"payload":{"Revision":1,"Enabled":["ClemEsBot1/vodka-continued","larp-more-better/larp-more-better","TrustNo1/Darner","SandBar-developer/VIctory-SandBar"],"Forks":[]},"signature":"6xY+rlnkI8dJvIbTJPtF3WKeKIJquEdprryb9Y/sifyJFHgZxCzKCS8Ppkm50T9FkvecWa0n3z8j4VGI4raB9w=="}""",1,out var rev).Length==4&&rev==1,"public catalog signature and active sources");

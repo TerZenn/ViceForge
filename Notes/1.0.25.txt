@@ -5,7 +5,7 @@ VirusTotal & keys
 Add optional GitHub, GitLab and VirusTotal credentials for your session or remember them for this Windows user.
 
 Discover Mods
-Standalone mod managers are hidden from search and browsing. The Launchers tab is now called Runners. Its game builds and update checks are unchanged.
+Standalone mod managers are hidden from search and browsing. The Launchers tab is now called Runners. Additional runners appear when a supported Windows release is available. Unreviewed builds carry a warning and a VirusTotal review before installation.
 
 Installation fixes
 Carbon VI keeps its private runtime. PhoneKit's host is copied and checked as a companion instead of launched as setup. Resolve installation problems by assigning folders to individual files, skipping unwanted variants or choosing a bundled installer. Downloads stay temporary during review.

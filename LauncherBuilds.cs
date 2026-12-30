@@ -3,7 +3,7 @@ using System.Windows.Media;
 using System.Reflection.PortableExecutable;
 record BuildReceipt(string Source,string Root,string Version,string Asset,string Hash,Dictionary<string,string> Files);
 partial class Manager{
- record Source(string Name,string Repo,string Family,string Pattern,bool Hub=false,ForkReview? Review=null){
+ record Source(string Name,string Repo,string Family,string Pattern,bool Hub=false,ForkReview? Review=null,bool Unreviewed=false){
   public string Site=>"https://"+(Hub?"git.gtahub.st":"github.com")+"/"+Repo;
   public string Api=>(Hub?"https://git.gtahub.st/api/v1/repos/":"https://api.github.com/repos/")+Repo+"/releases/"+(Review==null?"latest":"tags/"+Review.Tag);
  }
@@ -15,8 +15,11 @@ partial class Manager{
   new("Larp AMD","iceboerg00/larp-amd","Larp",@".*\.zip"),
   new("Darner","TrustNo1/Darner","Darner",@"darner(?:.*\.zip|\.exe)",true),
   new("ReVIctory","ReTerryDavis/ReVIctory","ReVIctory",@".*\.zip|revictory\.exe"),
-  new("FoxHound","github/readmet3xt-lab--foxhound","FoxHound",@".*\.zip",true),
+  new("FoxHound","github/readmet3xt-lab--foxhound","FoxHound",@"foxhound-windows-x64\.zip",true,Unreviewed:true),
   new("VIctory SandBar","SandBar-developer/VIctory-SandBar","VIctory",@".*\.zip|victory\.exe"),
+  new("Tequila","recompdev/tequila","Tequila",@"tequila-win64\.zip",Unreviewed:true),
+  new("WingVIn","wingvindev/WingVIn","WingVIn",@"WingVIn-windows-x64\.zip",true,Unreviewed:true),
+  new("Original CNF","recklessfish/CNF-Larp","Larp",@"larp\.zip",true,Unreviewed:true),
   new("VIctory Bogdy","ByBogdy/victory-bogdy","VIctory",@".*\.zip|victory\.exe")
  ];
  static string FieldOf(JsonElement e,string key)=>e.TryGetProperty(key,out var v)?v.ToString():"";
@@ -84,7 +87,7 @@ partial class Manager{
   try{
    await Task.WhenAll(RefreshCatalog(),RefreshRace(),Task.Run(()=>ThisPC.Value));
    foreach(var item in activeSources.Where(s=>!CanFetch(s))){releasesByBuild.Remove(item);buildErrors.Remove(item);}
-   var set=all||BuildPage.Visibility==Visibility.Visible?activeSources:detectedProfiles.Select(p=>Identify(p).source).OfType<Source>().Distinct().ToArray();
+   var set=all||BuildPage.Visibility==Visibility.Visible?RunnerSources:detectedProfiles.Select(p=>Identify(p).source).OfType<Source>().Distinct().ToArray();
    RenderBuilds();
    using var slots=new SemaphoreSlim(3);
    await Task.WhenAll(set.Where(CanFetch).Select(async s=>{
@@ -108,7 +111,7 @@ partial class Manager{
   BuildTab.Background=show?Brushes.DarkMagenta:new SolidColorBrush(Color.FromRgb(36,44,69));
   if(show){Local.Background=Online.Background=new SolidColorBrush(Color.FromRgb(36,44,69));RenderBuilds();}
  }
- void ShowBuilds(object sender,RoutedEventArgs e){BuildMode(true);if(!checkingBuilds&&activeSources.Any(s=>CanFetch(s)&&!releasesByBuild.ContainsKey(s)))_ = CheckBuilds(true);}
+ void ShowBuilds(object sender,RoutedEventArgs e){BuildMode(true);if(!checkingBuilds&&RunnerSources.Any(s=>CanFetch(s)&&!releasesByBuild.ContainsKey(s)))_ = CheckBuilds(true);}
  void RefreshBuilds(object sender,RoutedEventArgs e){
   try{Reload();_ = CheckBuilds(true);}catch(Exception ex){Say(ex.Message);}
  }
@@ -140,6 +143,7 @@ partial class Manager{
   void Card(Source? s,Profile? p,string current){
    if(s!=null&&(!Available(s)||p==null&&!CanFetch(s)))return;
    var latest=s==null?null:releasesByBuild.GetValueOrDefault(s);
+   if(s?.Unreviewed==true&&p==null&&latest?.assets.Length is null or 0)return;
    var tag=latest?.tag_name??"";
    string state=p==null?"Not installed":current==""?"Installed · version unknown":"Installed "+current;
    var comparison=NumberOf(tag)==""?"":Compare(current,NumberOf(tag));
@@ -165,6 +169,7 @@ partial class Manager{
     Line("Package  /  "+rule.Label+(reports?.Filters is {Length:>0} keys?"     Community  /  "+string.Join(", ",keys):""),Brushes.LightSteelBlue);
     Line(fit!.Message,fit.Blocked?Brushes.LightSalmon:fit.Match?Brushes.Turquoise:Brushes.Wheat);
    }
+   if(s?.Unreviewed==true)Line("UNREVIEWED  /  "+s.Site+"\n"+RunnerWarning,Brushes.Wheat);
    if(s?.Review is {} review)Line($"Reviewed {review.Reviewed:yyyy-MM-dd}  /  {review.Test}  /  {review.Tag}",Brushes.LightSteelBlue);
    if(p!=null)Line(LaunchTarget(p),Brushes.LightSteelBlue);
    if(p!=null){
@@ -216,7 +221,7 @@ partial class Manager{
    AddCard();
   }
   foreach(var row in local.OrderBy(x=>x.p.Family))Card(row.id.source,row.p,row.id.version);
-  foreach(var s in activeSources.Where(s=>!local.Any(x=>x.id.source==s)))Card(s,null,"");
+  foreach(var s in RunnerSources.Where(s=>!local.Any(x=>x.id.source==s)))Card(s,null,"");
   if(BuildPage.Visibility==Visibility.Visible&&BuildCards.Children.Count==0)
    BuildCards.Children.Add(new TextBlock{Text="No matching runners. Try all GPUs and platforms or clear My PC to include unknown results.",Foreground=Brushes.Wheat,TextWrapping=TextWrapping.Wrap});
   if(BuildPage.Visibility==Visibility.Visible)RenderRetired(local.Where(x=>x.id.source!=null&&!Available(x.id.source)).Select(x=>(x.p,x.id.source!.Name,x.id.version)).ToArray());

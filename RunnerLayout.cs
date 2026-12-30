@@ -1,6 +1,6 @@
 partial record Profile {
  internal static readonly Dictionary<string,string> Runners=new(StringComparer.OrdinalIgnoreCase){
-  ["foxhound.exe"]="FoxHound",["vodka.exe"]="Vodka",["vodka-continued.exe"]="Vodka Continued",["vodka-rdna.exe"]="Vodka RDNA",
+  ["wingvin.exe"]="WingVIn",["foxhound.exe"]="FoxHound",["vodka.exe"]="Vodka",["vodka-continued.exe"]="Vodka Continued",["vodka-rdna.exe"]="Vodka RDNA",
   ["larp.exe"]="Larp",["larp-amd.exe"]="Larp",["victory.exe"]="VIctory",["victory-amd.exe"]="VIctory",
   ["victory-nvidia.exe"]="VIctory",["victory-intel.exe"]="VIctory",["revictory.exe"]="ReVIctory",
   ["darner.exe"]="Darner",["tequila.exe"]="Tequila",["aura.exe"]="Aura",["vesper.exe"]="Vesper",

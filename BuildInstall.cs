@@ -79,7 +79,8 @@ partial class Manager{
   if(cfg.SaveSource!=""&&target==null&&
     (Paths.Equals(root,cfg.SaveSource)||root.StartsWith(cfg.SaveSource+"\\",StringComparison.OrdinalIgnoreCase)||cfg.SaveSource.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase)))
     throw new IOException("Choose an installation separate from the watched saves.");
-  if(!Confirm($"{s.Name}  {version}\n{s.Site}\n{asset.name}  ({asset.size/1048576.0:F1} MB)\n\n{fit.Message}\n\nDestination\n{root}\n\nDownload for review?"))return;
+  var warning=s.Unreviewed?"UNREVIEWED\n"+RunnerWarning+"\n\n":"";
+  if(!Confirm($"{warning}{s.Name}  {version}\n{s.Site}\n{asset.name}  ({asset.size/1048576.0:F1} MB)\n\n{fit.Message}\n\nDestination\n{root}\n\nDownload for review?"))return;
   var temp=Directory.CreateTempSubdirectory("ViceForgeBuild-");
   try{
    var path=Path.Combine(temp.FullName,SafeRelative(asset.name));
@@ -96,14 +97,14 @@ partial class Manager{
    CheckExecutables(s,digests.Where(x=>Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>x.Value));
    var checks=new List<(string Name,string Hash)>{(asset.name,hash)};
    checks.AddRange(digests.Where(x=>Binary(x.Key)||Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>(x.Key,x.Value)));
-   if(!await CheckBatch(checks.Distinct()))return;
+   if(!await CheckBatch(checks.Distinct(),requireReview:s.Unreviewed))return;
    var prior=cfg.Builds.FirstOrDefault(b=>Paths.Equals(b.Root,root));
    var changes=await Task.Run(()=>Changes(root,files,prior));
    var conflicts=changes.Keys.Where(key=>File.Exists(Path.Combine(root,key))).ToArray();
    if(target==null&&conflicts.Length!=0)throw new IOException("Installation folder changed.");
    var backup=Path.Combine(Path.GetDirectoryName(Settings)!,"BuildBackups",Guid.NewGuid().ToString("N"));
    var details=conflicts.Length==0?"":$"\nBackup folder\n{backup}\nReplacing {conflicts.Length} files\n"+string.Join("\n",conflicts.Take(8));
-   if(!Confirm($"Install {s.Name} {version} to\n{root}\n\n{changes.Count} files to write. Close the game and launchers first.\n"+(asset.digest==null?"No publisher checksum provided.":"Publisher SHA-256 matched.")+details+"\n\nNo setup scripts will run. Continue?"))return;
+   if(!Confirm($"{warning}Install {s.Name} {version} to\n{root}\n\n{changes.Count} files to write. Close the game and launchers first.\n"+(asset.digest==null?"No publisher checksum provided.":"Publisher SHA-256 matched.")+details+"\n\nNo setup scripts will run. Continue?"))return;
    if(!CanFetch(s)||checkingBuilds)throw new IOException("Launcher source changed. Check updates again.");
    EnsureClosed();
    var roots=cfg.LauncherRoots;var records=cfg.Builds;

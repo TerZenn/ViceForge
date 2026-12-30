@@ -2,7 +2,7 @@ using System.Windows.Media;
 partial class Manager{
  record ScanRow(string Name,string Hash,VtResult Result);
  List<ScanRow> lastBatch=[];
- async Task<bool> CheckBatch(IEnumerable<(string Name,string Hash)> input,bool inspect=false){
+ async Task<bool> CheckBatch(IEnumerable<(string Name,string Hash)> input,bool inspect=false,bool requireReview=false){
   var rows=new List<ScanRow>();
   var lookup=new Dictionary<string,VtResult>(Paths);
   foreach(var (name,hash) in input){
@@ -24,7 +24,7 @@ partial class Manager{
   if(rows.Count==0)return true;
   lastBatch=rows.OrderByDescending(r=>r.Result.Review).ThenByDescending(r=>r.Result.Flags??-1).ToList();
   if(inspect)return BatchWindow(this,lastBatch,false);
-  if(lastBatch.Any(x=>x.Result.Review||x.Result.Flags==null&&(vtKey!=""||promptVT)))
+  if(requireReview||lastBatch.Any(x=>x.Result.Review||x.Result.Flags==null&&(vtKey!=""||promptVT)))
    return BatchWindow(this,lastBatch,true);
   Say($"VirusTotal / {rows.Count} files. See VirusTotal > Last scan results.");
   return true;
@@ -41,7 +41,7 @@ partial class Manager{
   var bar=new WrapPanel{Margin=new Thickness(0,12,0,0)};DockPanel.SetDock(bar,Dock.Bottom);root.Children.Add(bar);
   var close=BuildButton(gate?"Cancel":"Close",()=>w.DialogResult=!gate);close.IsCancel=true;bar.Children.Add(close);
   if(gate){
-   var proceed=BuildButton(high>0?"Accept risk and continue":"Continue with unverified files",()=>w.DialogResult=true);
+   var proceed=BuildButton(high>0?"Accept risk and continue":unknown>0?"Continue with unverified files":"Continue to installation review",()=>w.DialogResult=true);
    if(high>0){
     var ack=new CheckBox{Content="I reviewed the flagged files and accept the risk",Foreground=Brushes.Wheat,Margin=new Thickness(0,10,0,0)};
     DockPanel.SetDock(ack,Dock.Bottom);root.Children.Add(ack);proceed.IsEnabled=false;
