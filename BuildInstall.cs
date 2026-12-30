@@ -95,8 +95,8 @@ partial class Manager{
    var files=await Task.Run(()=>StageBuild(path,stage,s));
    var digests=await Task.Run(()=>files.ToDictionary(f=>f.Key,f=>Digest(f.Value),Paths));
    CheckExecutables(s,digests.Where(x=>Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>x.Value));
-   var checks=new List<(string Name,string Hash)>{(asset.name,hash)};
-   checks.AddRange(digests.Where(x=>Binary(x.Key)||Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>(x.Key,x.Value)));
+   var checks=new List<(string Name,string Hash)>{(path,hash)};
+   checks.AddRange(digests.Where(x=>Binary(x.Key)||Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>(files[x.Key],x.Value)));
    if(!await CheckBatch(checks.Distinct(),requireReview:s.Unreviewed))return;
    var prior=cfg.Builds.FirstOrDefault(b=>Paths.Equals(b.Root,root));
    var changes=await Task.Run(()=>Changes(root,files,prior));

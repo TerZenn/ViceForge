@@ -74,7 +74,7 @@ partial class Manager {
   var queue=UpdateQueue();
   if(queue.Count==0){Say("No available updates confirmed. Check the log for unavailable sources.");return;}
   var lines=queue.Select(i=>$"{(BatchEligible(runner,i)?"Auto if matched":"Review")}   /   {i.DisplayName}   /   {i.Version} → {i.Update[7..]}   /   {i.Repo}").ToArray();
-  if(!Preview("Update all",runner.Label+"\n"+runner.Runner+"\nIncludes hidden results. Confirmed mods update automatically when the build and components match. Other updates and required installers need review.\n"+(vtKey==""?"No API key. Review VirusTotal manually before automatic installation.":"Flagged or unavailable VirusTotal results block installation."),lines,"Start updates",false,out _))return;
+  if(!Preview("Update all",runner.Label+"\n"+runner.Runner+"\nIncludes hidden results. Confirmed mods update automatically when the build and components match. Other updates and required installers need review.\n"+(vtKey==""?"Automatic VirusTotal hash checks use keyless access.":"Flagged or unavailable VirusTotal results block installation."),lines,"Start updates",false,out _))return;
   await ProcessQueue(runner,queue,i=>ReviewOne(i,true),()=>Confirm("This update was skipped or could not be confirmed. Continue with the remaining updates?"));
   UpdateControls();
  });

@@ -253,7 +253,7 @@ partial class Manager{
   }
   using var converted=original==path?null:File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
   var checks=new List<(string Name,string Hash)>();
-  if(!Binary(path))checks.Add((Path.GetFileName(original),hash));
+  if(!Binary(path))checks.Add((original,hash));
   Say($"Review / {Path.GetFileName(original)} / {p.Label} / {p.Runner}");
   if(Binary(path)){
    await FinishParts(path,hash,p,repo,tag,target,automatic,checks,Unpack(path,p,folder,target?.Key,true));return;
@@ -266,11 +266,11 @@ partial class Manager{
    part.Hash=part.Source==path?hash:await FileHashAsync(part.Source);
    if(Executable(part.Source)){
     ValidateHost(part.Source);
-    checks.Add((Path.GetFileName(part.Source),part.Hash));
+    checks.Add((part.Source,part.Hash));
    }
    if(Binary(part.Source)){
     try{ValidatePart(part,parts);}catch(Exception ex){throw new InvalidDataException("Binary validation failed / "+Path.GetFileName(part.Source),ex);}
-    checks.Add((Path.GetFileName(part.Source),part.Hash));
+    checks.Add((part.Source,part.Hash));
    }
   }
   if(!await CheckBatch(checks))return;

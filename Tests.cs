@@ -479,6 +479,35 @@ partial class Manager{
    Assert(ReportSite(Report(sha)) && !ReportSite("https://www.virustotal.com.fake.test/gui/file/a") && !ReportSite("http://www.virustotal.com/gui/file/a") && !ReportSite("file:///gui/file/a"),"report navigation boundary");
    Assert(Report(sha).Contains(sha.ToLowerInvariant()),"manual VirusTotal hash URL");
    var clean="""{"data":{"id":"HASH","attributes":{"last_analysis_date":1700000000,"last_analysis_stats":{"malicious":0,"suspicious":0,"undetected":72,"harmless":0}}}}""".Replace("HASH",sha);
+   {
+    var compact="""{"data":{"id":"HASH","analysis_date":"2026-12-30T00:00:00Z","last_analysis_stats":{"malicious":2,"suspicious":1,"undetected":60,"harmless":0}}}""".Replace("HASH",sha);
+    using var auth=FileReportRequest(sha,"vtai_fixture",true);
+    using var classic=FileReportRequest(sha,"fixture",false);
+    Assert(auth.RequestUri!.Host=="ai.virustotal.com"&&auth.Headers.Authorization?.Scheme=="Bearer"&&!auth.Headers.Contains("x-apikey")&&classic.RequestUri!.Host=="www.virustotal.com"&&classic.Headers.Authorization==null&&classic.Headers.Contains("x-apikey"),"separate keyless and classic credentials");
+    Assert(UploadSite(UploadPage)&&UploadSite(Report(sha))&&!UploadSite("https://www.virustotal.com.fake/gui/home/upload")&&!ReportSite(UploadPage),"submission page isolated from read-only reports");
+    var fake=new TestServer();
+    using var client=new HttpClient(fake);
+    var vt=new Manager{agentCredential="vtai_fixture",testVt=client};
+    int requests=0;
+    fake.simulate=url=>{requests++;return new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(compact)};};
+    var report=vt.Lookup(sha,false,true);Pump(report);
+    Assert(report.Result.Review&&report.Result.Text.Contains("2026-12-30")&&vt.Lookup(sha.ToLowerInvariant()).Result.Text.StartsWith("Cached")&&requests==1,"keyless summary and case-insensitive report cache preserve review");
+    Assert(vt.RecentReport(sha,DateTime.UtcNow.AddHours(2))==null,"old reports expire");
+    vt.vtKey="fixture";
+    fake.simulate=url=>new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+    var absent=vt.Lookup(sha,false,true,true);Pump(absent);
+    Assert(absent.Result.Missing&&absent.Result.Flags==null&&vt.vtCache.Count==0,"404 offers submission without caching a verdict");
+    requests=0;
+    fake.simulate=url=>++requests==1?new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests){Headers={RetryAfter=new(TimeSpan.FromSeconds(1))}}:new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(clean)};
+    var limited=vt.Lookup(sha,false,true);Pump(limited);
+    Assert(limited.Result.Flags==0&&requests==2,"429 respects delay and retries hash without uploading");
+    fake.simulate=url=>new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests){Headers={RetryAfter=new(TimeSpan.FromHours(1))}};
+    var deferred=vt.Lookup(new string('C',64),false,true);
+    try{deferred.GetAwaiter().GetResult();throw new Exception("Long quota returned a verdict");}
+    catch(Exception e)when(e.Message.Contains("HTTP 429")){Assert(vt.vtResume>DateTime.UtcNow.AddMinutes(59),"long quota defers the batch without submission");}
+    vt.ApplyKeys(new("","",""));
+    Assert(vt.vtCache.Count==0,"changing API mode invalidates cached reports");
+   }
    var sample=new RegistryEntry(new Item{Repo="aviary:sample"},new ReleaseData("1.0","",[])){Previous=[(sha,"1.0")]};
    Assert(ExactLinks([sample],sha).Single().Repo=="aviary:sample"&&ExactLinks([sample],sha+"1").Count==0&&ExactLinks([sample,sample with{Row=new Item{Repo="aviary:other"}}],sha).Count==2,"automatic links require unique binary matches");
    var verifiedAsset=new RegistryAsset("demo","Test.asi","https://git.gtahub.st/team/demo/releases/download/v1/Test.asi",12,sha);

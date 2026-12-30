@@ -1,45 +1,64 @@
 using System.Windows.Media;
 partial class Manager{
- record ScanRow(string Name,string Hash,VtResult Result);
+ record ScanRow(string Name,string Hash,VtResult Result,string? FilePath=null);
  List<ScanRow> lastBatch=[];
  async Task<bool> CheckBatch(IEnumerable<(string Name,string Hash)> input,bool inspect=false,bool requireReview=false){
-  var rows=new List<ScanRow>();
-  var lookup=new Dictionary<string,VtResult>(Paths);
-  foreach(var (name,hash) in input){
-   cancel?.Token.ThrowIfCancellationRequested();
-   _=Report(hash);
-   if(!lookup.TryGetValue(hash,out var result)){
-    if(vtKey=="")result=new(null,"Unverified / no API key");
-    else try{result=await Lookup(hash,true,true);}
-    catch(OperationCanceledException)when(cancel?.IsCancellationRequested==true){throw;}
-    catch(InvalidDataException){throw;}
-    catch(Exception e)when(e is not (JsonException or KeyNotFoundException or InvalidOperationException)){
-     result=new(null,"Unverified / "+e.Message);
+  var files=input.ToArray();
+  bool refresh=false;
+  while(true){
+   string? failure=null;
+   var rows=new List<ScanRow>();
+   var lookup=new Dictionary<string,VtResult>(Paths);
+   if(refresh)foreach(var previous in lastBatch.Where(x=>x.Result.Flags!=null))lookup[previous.Hash]=previous.Result;
+   foreach(var (source,hash) in files){
+    var path=Path.IsPathFullyQualified(source)?source:null;
+    var name=path==null?source:Path.GetFileName(path);
+    cancel?.Token.ThrowIfCancellationRequested();
+    _=Report(hash);
+    if(!lookup.TryGetValue(hash,out var result)){
+     if(failure!=null)result=new(null,"Not checked / "+failure);
+     else try{result=await Lookup(hash,true,true,refresh);}
+     catch(OperationCanceledException)when(cancel?.IsCancellationRequested==true){throw;}
+     catch(InvalidDataException){throw;}
+     catch(Exception e){
+      var problem=e is OperationCanceledException?"VirusTotal timeout":e.Message;
+      if((vtKey==""&&agentCredential==null)||vtResume>DateTime.UtcNow||problem.Contains("access denied"))failure=problem;
+      result=new(null,"Unverified / "+problem);
+     }
+     lookup.Add(hash,result);
     }
-    lookup.Add(hash,result);
+    rows.Add(new(name,hash,result,path));
+    Say(name+" / "+result.Text.Split('\n')[0]);
    }
-   rows.Add(new(name,hash,result));
-   Say(name+" / "+result.Text.Split('\n')[0]);
+   if(rows.Count==0)return true;
+   lastBatch=rows.OrderByDescending(r=>r.Result.Review).ThenByDescending(r=>r.Result.Flags??-1).ToList();
+   if(refresh||inspect||requireReview||lastBatch.Any(x=>x.Result.Review||x.Result.Flags==null&&(vtKey!=""||promptVT))){
+    bool again=false;
+    var accepted=BatchWindow(this,lastBatch,!inspect,()=>again=true);
+    if(!again)return accepted;
+    refresh=true;
+    continue;
+   }
+   Say($"VirusTotal / {rows.Count} files. See VirusTotal > Last scan results.");
+   return true;
   }
-  if(rows.Count==0)return true;
-  lastBatch=rows.OrderByDescending(r=>r.Result.Review).ThenByDescending(r=>r.Result.Flags??-1).ToList();
-  if(inspect)return BatchWindow(this,lastBatch,false);
-  if(requireReview||lastBatch.Any(x=>x.Result.Review||x.Result.Flags==null&&(vtKey!=""||promptVT)))
-   return BatchWindow(this,lastBatch,true);
-  Say($"VirusTotal / {rows.Count} files. See VirusTotal > Last scan results.");
-  return true;
  }
- bool BatchWindow(Window owner,List<ScanRow> rows,bool gate){
-  var w=new Window{Owner=owner,Title="VirusTotal results",Width=780,Height=560,MinWidth=500,MinHeight=320,
+ bool BatchWindow(Window owner,List<ScanRow> rows,bool gate,Action? retry=null){
+  var w=new Window{Owner=owner,Title="VirusTotal results",Width=920,Height=620,MinWidth=500,MinHeight=320,
    WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground};
   var root=new DockPanel{Margin=new Thickness(20)};w.Content=root;
   int high=rows.Count(r=>r.Result.Review),unknown=rows.Count(r=>r.Result.Flags==null);
   var summary=new TextBlock{Text=$"{rows.Count} files   /   {high} with 3+ flags   /   {unknown} unverified\n"+
-   (unknown>0?"Unavailable results are unknown. Open reports by hash or configure a key in VirusTotal for automatic counts.":"The threshold applies to each file separately. Low detection counts do not guarantee safety."),
+   (unknown>0?"Unverified files may be unsafe. Only a missing report offers submission.":"The threshold applies to each file separately. Low detection counts do not guarantee safety."),
    FontSize=15,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)};
   DockPanel.SetDock(summary,Dock.Top);root.Children.Add(summary);
+  if(vtKey==""){
+   var note=new TextBlock{Text="Keyless checks show VirusTotal summaries. Add a personal API key in VirusTotal & keys for automatic retrieval of detailed vendor reports.",Foreground=Brushes.Wheat,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,10)};
+   DockPanel.SetDock(note,Dock.Top);root.Children.Add(note);
+  }
   var bar=new WrapPanel{Margin=new Thickness(0,12,0,0)};DockPanel.SetDock(bar,Dock.Bottom);root.Children.Add(bar);
   var close=BuildButton(gate?"Cancel":"Close",()=>w.DialogResult=!gate);close.IsCancel=true;bar.Children.Add(close);
+  if(retry!=null&&unknown>0)bar.Children.Add(BuildButton("Refresh unverified",()=>{retry();w.DialogResult=false;}));
   if(gate){
    var proceed=BuildButton(high>0?"Accept risk and continue":unknown>0?"Continue with unverified files":"Continue to installation review",()=>w.DialogResult=true);
    if(high>0){
@@ -56,8 +75,13 @@ partial class Manager{
    var line=new DockPanel{Margin=new Thickness(6)};
    var open=BuildButton("Report",()=>ShowReport(w,r.Hash));open.VerticalAlignment=VerticalAlignment.Top;
    DockPanel.SetDock(open,Dock.Right);line.Children.Add(open);
+   if(r.Result.Missing&&r.FilePath is {} path&&File.Exists(path)){
+    var submit=BuildButton("Submit file…",()=>OfferSubmission(w,path,r.Hash));
+    submit.VerticalAlignment=VerticalAlignment.Top;
+    DockPanel.SetDock(submit,Dock.Right);line.Children.Add(submit);
+   }
    var info=new StackPanel();
-   info.Children.Add(new TextBlock{Text=r.Name,Foreground=Brushes.WhiteSmoke,FontSize=15,TextWrapping=TextWrapping.Wrap});
+   info.Children.Add(new TextBlock{Text=r.Name,ToolTip=r.FilePath,Foreground=Brushes.WhiteSmoke,FontSize=15,TextWrapping=TextWrapping.Wrap});
    info.Children.Add(new TextBlock{Text=r.Result.Text,Foreground=r.Result.Review?Brushes.LightSalmon:r.Result.Flags==0?Brushes.Turquoise:Brushes.Wheat,TextWrapping=TextWrapping.Wrap});
    info.Children.Add(new TextBlock{Text=r.Hash,ToolTip=r.Hash,TextTrimming=TextTrimming.CharacterEllipsis,FontFamily=new FontFamily("Consolas"),FontSize=11,Foreground=Brushes.LightSteelBlue});
    line.Children.Add(info);list.Items.Add(line);

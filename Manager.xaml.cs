@@ -287,7 +287,7 @@ partial class Manager:Window{
     else{
      var hash=await FileHashAsync(it.PathName);
      if(it.Hash!=""&&!Paths.Equals(hash,it.Hash))throw new IOException("Hash mismatch");
-     batch.Add((it.Name,hash));
+     batch.Add((it.PathName,hash));
     }
     groups.Add((it,start,batch.Count-start,stamp));
    }catch(Exception ex){

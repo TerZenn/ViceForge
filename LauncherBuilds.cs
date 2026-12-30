@@ -186,7 +186,7 @@ partial class Manager{
      }
      foreach(var file in files){
       Guard(file);
-      if(File.Exists(file))checks.Add((Path.GetRelativePath(p.Dir,file),await FileHashAsync(file)));
+      if(File.Exists(file))checks.Add((file,await FileHashAsync(file)));
      }
      await CheckBatch(checks,true);
     })));

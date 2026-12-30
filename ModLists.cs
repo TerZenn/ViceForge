@@ -123,7 +123,7 @@ partial class Manager{
   });
   foreach(var line in lines)Say(line);
   if(queue.Count==0){Notice(this,"Nothing to copy. See the action log for each reason.");return;}
-  var checks=queue.SelectMany(x=>x.Parts).Where(x=>x.Plugin||Executable(x.Key)||Binary(x.Key)||Paths.Equals(Path.GetFileName(x.Key),Manifest)).Select(x=>(Path.GetFileName(x.Key),x.Hash));
+  var checks=queue.SelectMany(x=>x.Parts).Where(x=>x.Plugin||Executable(x.Key)||Binary(x.Key)||Paths.Equals(Path.GetFileName(x.Key),Manifest)).Select(x=>(x.Source,x.Hash));
   if(!await CheckBatch(checks))return;
   var detail=queue.SelectMany(q=>q.Parts.Select(x=>(x.Keep?"Keep ":"Copy ")+(q.Mod.Package!=""&&!q.Mod.Enabled?Path.Combine(PackageDir(target,q.Mod.Package,false),Path.GetRelativePath(PackageDir(target,q.Mod.Package,true),x.Key)):q.Mod.Package!=""?x.Key:x.Dest)));
   if(!Preview("Apply mod list",$"{list.Name} / {source.Label} to {target.Label}\n{target.Runner}\n{queue.Count} ready, {list.Mods.Count-queue.Count} skipped. Copies tracked files and settings. Existing mods stay in place. Check loader compatibility before playing. Enabled mods can run code.",lines.Concat(detail).ToArray(),"Apply list",false,out _))return;

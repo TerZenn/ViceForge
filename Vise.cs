@@ -133,7 +133,7 @@ partial class Manager {
    if(!Binary(file))continue;
    Validate(file);
   }
-  var native=checkedFiles.Where(x=>Binary(x.Key)||Paths.Equals(x.Key,item.PathName)).Select(x=>(Path.GetFileName(x.Key),x.Value));
+  var native=checkedFiles.Where(x=>Binary(x.Key)||Paths.Equals(x.Key,item.PathName)).Select(x=>(x.Key,x.Value));
   if(batch!=null)batch.AddRange(native);
   else if(!await CheckBatch(native))return false;
   if(!checkedFiles.Keys.ToHashSet(Paths).SetEquals(PackageFiles(dir))||checkedFiles.Any(x=>Digest(x.Key)!=x.Value))throw new IOException("Package changed during scan.");

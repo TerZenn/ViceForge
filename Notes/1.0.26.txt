@@ -1,0 +1,8 @@
+VirusTotal checks
+Vice Forge now checks SHA-256 hashes automatically without a personal key using VirusTotal AI. It stores a service token encrypted for this Windows user. Add a personal VirusTotal API key for automatic retrieval of detailed vendor reports.
+
+Review and submission
+Missing reports are separate from service errors and quota limits. Choose Submit file to open the official upload form, then select and confirm the file yourself. Uploaded files may be shared. Refresh unverified results after analysis.
+
+Repeated checks
+Identical files share one lookup. Completed results stay in memory for one hour. Temporary rate limits trigger bounded retries. Three or more flags still require explicit review.

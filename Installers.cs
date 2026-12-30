@@ -113,7 +113,7 @@ partial class Manager {
    using var handle=File.Open(exe,FileMode.Open,FileAccess.Read,FileShare.Read);
    var hash=await FileHashAsync(exe);
    var start=InstallerStart(exe,Paths.Equals(choice,LeonidaSetup)?p.Runner:null);
-   checks.Add((choice,hash));
+   checks.Add((exe,hash));
    if(!await CheckBatch(checks))return false;
    var origin=repo==""?"Local import":repo;
    if(!Preview("External installer",$"{origin} / {Path.GetFileName(path)}\n{p.Label} / {p.Runner}\nThe complete archive will be staged, including any nested ZIPs. The installer can run other files and change your PC. Select the runner shown above. Vice Forge Launcher records changes in its mod folders. Setup can modify other paths and shared files outside ViceForge's control.",

@@ -15,6 +15,7 @@ partial class Manager {
  static Keys Unseal(byte[] data)=>JsonSerializer.Deserialize<Keys>(ProtectedData.Unprotect(data,null,DataProtectionScope.CurrentUser))!;
  void ApplyKeys(Keys keys){
   ValidateKeys(keys);
+  if(vtKey!=keys.VirusTotal)vtCache.Clear();
   (githubKey,gitlabKey,vtKey)=(keys.GitHub,keys.GitLab,keys.VirusTotal);
  }
  void LoadKeys(){

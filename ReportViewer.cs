@@ -7,12 +7,29 @@ partial class Manager {
     Uri.TryCreate(url,UriKind.Absolute,out var u) && u.Scheme=="https" && u.IsDefaultPort &&
     u.UserInfo=="" && u.Host=="www.virustotal.com" && u.AbsolutePath.StartsWith("/gui/file/",StringComparison.Ordinal);
 
+ const string UploadPage="https://www.virustotal.com/gui/home/upload";
+ static bool UploadSite(string url)=>ReportSite(url)||url==UploadPage||
+  (Uri.TryCreate(url,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.IsDefaultPort&&u.UserInfo==""&&u.Host=="www.virustotal.com"&&u.AbsolutePath.StartsWith("/gui/file-analysis/",StringComparison.Ordinal));
+ async void OfferSubmission(Window owner,string path,string hash){
+  try{
+   Guard(path);
+   if(!File.Exists(path))throw new IOException("File no longer available. Run a new check.");
+   if(Notice(owner,$"Submit {Path.GetFileName(path)} for public analysis?\n\n{path}\nSHA-256 {hash}\n\nVirusTotal may share the entire file with security partners and the community. Never submit private files. Choose the file and confirm on VirusTotal, then return and refresh unverified results. Open the upload page?","VirusTotal submission",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   using var locked=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+   string actual;
+   owner.IsEnabled=false;
+   try{actual=await FileHashAsync(path);}finally{owner.IsEnabled=true;}
+   if(!owner.IsVisible)return;
+   if(!Paths.Equals(actual,hash))throw new IOException("File changed since review. Run a new check.");
+   ShowPage(owner,UploadPage,"VirusTotal","ReportBrowser",UploadSite,uploadPath:path);
+  }catch(Exception e){if(owner.IsVisible)Notice(owner,e.Message);}
+ }
  void ShowReport(Window owner,string hash)=>ShowPage(owner,Report(hash),"VirusTotal","ReportBrowser",ReportSite);
  static bool CatalogPage(string address,string host)=>
   Uri.TryCreate(address,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.UserInfo==""&&u.IsDefaultPort&&
   host is "aviary.at" or "portwatch-vi.xyz"&&u.Host==host&&
   (u.AbsolutePath=="/mods"||u.AbsolutePath.StartsWith("/mods/",StringComparison.Ordinal));
- void ShowPage(Window owner,string url,string site,string storage,Func<string,bool> allowed,Action<bool>? proceed=null){
+ void ShowPage(Window owner,string url,string site,string storage,Func<string,bool> allowed,Action<bool>? proceed=null,string? uploadPath=null){
   if(!allowed(url))throw new InvalidDataException("Unapproved page.");
   var area=SystemParameters.WorkArea;
   var dialog=new Window{
@@ -36,6 +53,11 @@ partial class Manager {
    var button=new Button{Content=caption,Style=(Style)FindResource(typeof(Button))};
    button.Click+=(_,_)=>action();
    buttons.Children.Add(button);
+  }
+  if(uploadPath!=null){
+   var prompt=new TextBlock{Text="Use Copy file path, then paste it into the file picker for "+Path.GetFileName(uploadPath)+". Confirm only the intended file.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(10)};
+   DockPanel.SetDock(prompt,Dock.Top);frame.Children.Add(prompt);
+   Add("Copy file path",()=>{try{Clipboard.SetText(uploadPath);}catch(Exception e){Notice(dialog,e.Message);}});
   }
   if(proceed!=null){
    var actions=new WrapPanel{Margin=new Thickness(6)};
@@ -89,7 +111,7 @@ partial class Manager {
     };
     web.NavigationCompleted+=(_,e)=>{
      if(current!=view || e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled)return;
-     status.Text=e.IsSuccess?"Vice Forge Launcher   /   "+site+"   /   Read only":"Page unavailable. Check your connection and retry.";
+     status.Text=e.IsSuccess?"Vice Forge Launcher   /   "+site+(uploadPath==null?"   /   Read only":"   /   Public submission"):"Page unavailable. Check your connection and retry.";
     };
     web.Navigate(url);
    }catch(Exception ex){

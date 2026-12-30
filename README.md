@@ -1,4 +1,12 @@
-# Vice Forge Launcher 1.0.25
+# Vice Forge Launcher 1.0.26
+
+## VirusTotal checks and submissions
+
+Checks send SHA-256 hashes. Without a personal key Vice Forge registers once with [VirusTotal AI](https://docs.virustotal.com/docs/vtai-overview) using the program name and version. It saves the service token separately under the current Windows user's G6Manager folder with Windows data protection. Clearing personal keys leaves this service identity available for keyless summaries. Automatic retrieval of detailed vendor reports requires a personal VirusTotal key. The Report button opens the official report inside the app.
+
+The results window distinguishes missing reports from failed checks. **Submit file** is available for a missing report while the file remains accessible. Check the filename and sharing notice, then use **Copy file path** and paste into the official upload form's picker. Verify the file and confirm on VirusTotal. Submissions may be shared with security partners and the community. Do not submit private files. During review, choose **Refresh unverified** after analysis. Temporary downloads are still cleared when the installation ends.
+
+Identical hashes share one lookup per batch. Completed reports stay in memory for up to one hour. HTTP 429 triggers up to two retries for waits of two minutes or less. Longer waits are shown for later retry. A missing report or zero detections cannot establish safety.
 
 ## Copy installed mods between profiles
 
@@ -38,7 +46,7 @@ The Runners tab also checks a fixed list of unreviewed publishers for Tequila, W
 
 Open **Runners** to check publisher releases, choose a Windows asset and select the parent folder for a new installation. Startup checks detected builds. Update appears when a newer comparable stable version and a supported asset are available. Unknown builds can be opened via **Choose EXE**. Source-only releases, scripts and unrecognized archives require manual setup. Updates retain saves and mods and back up replaced files under %LOCALAPPDATA%\\G6Manager\\BuildBackups.
 
-Use **VirusTotal results** for an installed launcher's executables, managed libraries and original package. **Verify files** compares managed files with the recorded installation hashes. VirusTotal lookups send hashes only. Open **VirusTotal → Last scan results** to revisit the latest batch. With an API key, three or more malicious or suspicious results on a single file require explicit acknowledgment. Smaller counts still appear. Unavailable reports are unverified. Without a key, review the group together or turn off the optional prompt in VirusTotal settings.
+Use **VirusTotal results** for an installed launcher's executables, managed libraries and original package. **Verify files** compares managed files with the recorded installation hashes. VirusTotal lookups send hashes only. Open **VirusTotal → Last scan results** to revisit the latest batch. Three or more malicious or suspicious results on a single file require explicit acknowledgment. Smaller counts still appear. Unavailable reports are unverified. In keyless mode, you can turn off the extra prompt for unavailable results in VirusTotal settings.
 
 GitLab releases include same-project downloads linked in release notes and attachments. For numbered ZIP sets like Vice Custom Imports, choose a release pack, then select additional packs. The core pack is included when identified. The manager checks each download and merges selected files into one tracked installation. Optional Studio tools are excluded from managed installation. Streamed ZFT files follow the selected profile's mods folder. Check the author's hook requirements and launcher compatibility before use.
 
@@ -50,7 +58,7 @@ ZIP and 7z files allow up to 65,536 entries, 1 GiB per file and 2 GiB total extr
 
 Choose a profile and click **Launch** to open its detected executable. Drag the handle above the action log or focus it and use the arrow keys to resize it. Double-click the handle to reset it.
 
-Use **Update selected** for a single release review or **Update all** to check the current launcher and include all available updates, even those hidden by search. After one batch confirmation, locally confirmed mods with a single matching stable build and unchanged entry set install automatically. Required installers, ambiguous builds and VISE package replacements retain review. Optional setup tools and nested ZIPs are ignored for automatic updates. A VirusTotal API key enables unattended checks. Results above the threshold or unverified files return the update to interactive installation review.
+Use **Update selected** for a single release review or **Update all** to check the current launcher and include all available updates, even those hidden by search. After one batch confirmation, locally confirmed mods with a single matching stable build and unchanged entry set install automatically. Required installers, ambiguous builds and VISE package replacements retain review. Optional setup tools and nested ZIPs are ignored for automatic updates. Both keyless and personal API checks support automatic summaries. Results above the threshold or unverified files return the update to interactive installation review.
 
 **Mod options** includes file details, scanning, linking, local compatibility notes and removal. **Library tools** includes update checks, ZIP comparisons, profile scanning, component view, setup history and Trash. Marking a mod as working only updates a local preference for its installed path. Launcher icons come from detected executables when available.
 
@@ -74,7 +82,7 @@ Discover Mods stays open after installation with the current selection, filters 
 
 Drop local ZIP, 7z, ASI or DLL files into the app or select Import mod. Review each file separately. Originals stay in place. ViceForge checks installed entries against live catalogs at startup, profile changes and refresh. Unique name matches are labeled unverified and require confirmation before updating. Exact hash matches can establish a version. Ambiguous matches are left for review. Nested ZIP previews show up to 500 names without installing inner files. Skip bundled source archives to continue.
 
-ViceForge does not invoke Defender or change Windows protection. SHA-256 checks identify files but do not establish safety. Use VirusTotal for manual reports or configure a personal API key for automatic reputation checks. Only hashes are submitted by ViceForge.
+ViceForge does not invoke Defender or change Windows protection. SHA-256 checks identify files but do not establish safety. Automatic checks send hashes only. Uploading through the official VirusTotal form requires your separate approval.
 
 ZIPs can offer EXE, CMD, BAT and SH installers alongside plugins. Choose **Run selected installer** to review the file hash and VirusTotal report, then confirm **Run installer**. Windows users should select Install-VISE.cmd for the VISE runner bundle or install.bat for Kerosene. SH requires Git Bash under Program Files. The installer runs interactively in its own folder with all archive companions available, including nested ZIPs. Its files and child processes can change your PC outside ViceForge. A report on the selected installer does not verify its dependencies. Wait for all child setup windows to finish before clicking OK. ViceForge compares SHA-256 snapshots of the selected runner's native mod, plugin, scripts and packages directories, and top-level runner configuration and binaries. It records observed changes in **Setup history**. Changes outside those paths and earlier installations cannot be reconstructed. Avoid concurrent edits while setup runs. Third-party installers control their own writes and ViceForge cannot undo replacements.
 

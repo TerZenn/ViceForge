@@ -66,7 +66,7 @@ partial class Manager {
 
    moves.Add((i.PathName,dest,hash));
   }
-  if(!await CheckBatch(moves.Where(x=>x.From.EndsWith(".disabled",StringComparison.OrdinalIgnoreCase)).Select(x=>(Path.GetFileName(x.To),x.Hash))))return;
+  if(!await CheckBatch(moves.Where(x=>x.From.EndsWith(".disabled",StringComparison.OrdinalIgnoreCase)).Select(x=>(x.From,x.Hash))))return;
   if(Ready()!=p)throw new IOException("Launcher changed.");
   var done=new Stack<(string From,string To)>();
   try{

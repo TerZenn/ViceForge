@@ -9,19 +9,24 @@ partial class Manager{
   if(!Regex.IsMatch(hash,@"\A[0-9a-fA-F]{64}\z"))throw new InvalidDataException("Invalid SHA-256.");
   return "https://www.virustotal.com/gui/file/"+hash.ToLowerInvariant()+"/detection";
  }
- record VtResult(int? Flags,string Text){
+ record VtResult(int? Flags,string Text,bool Missing=false){
   public bool Review=>Flags>2;
  }
  static VtResult Verdict(string json,string hash){
   using var doc=JsonDocument.Parse(json);
   var data=doc.RootElement.GetProperty("data");
   if(!hash.Equals(data.GetProperty("id").GetString(),StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("VirusTotal returned a different hash.");
-  var attr=data.GetProperty("attributes");
+  var classic=data.TryGetProperty("attributes",out var attr);
+  if(!classic)attr=data;
   var stats=attr.GetProperty("last_analysis_stats");
   int Count(string name)=>stats.GetProperty(name).GetInt32() is >=0 and <=10000 and var n?n:throw new InvalidDataException("Invalid vendor count.");
   int bad=Count("malicious"),sus=Count("suspicious"),other=Count("undetected")+Count("harmless");
   int flags=bad+sus;
   if(other+flags<=0)throw new InvalidDataException("VirusTotal has no completed engine results.");
+  if(!classic){
+   var stamp=attr.TryGetProperty("analysis_date",out var d)&&d.ValueKind==JsonValueKind.String&&d.TryGetDateTimeOffset(out var dt)?dt.UtcDateTime.ToString("yyyy-MM-dd"):"date unavailable";
+   return new(flags,$"VT {flags}/{flags+other} flagged / {stamp} / VTAI"+(flags==0?"":$"\n{bad} malicious, {sus} suspicious. Review the full report."));
+  }
   var date=DateTimeOffset.FromUnixTimeSeconds(attr.GetProperty("last_analysis_date").GetInt64());
   return new(flags,$"VT {flags}/{flags+other} flagged / {date:yyyy-MM-dd}"+(flags==0?"":"\n"+Evidence(attr,bad,sus,other)));
  }
@@ -30,26 +35,74 @@ partial class Manager{
   if(result.Review)throw new InvalidDataException(result.Text);
   return result.Text;
  }
- async Task<VtResult> Lookup(string hash,bool record=true,bool waitForQuota=false){
+ readonly Dictionary<string,(DateTime At,VtResult Result)> vtCache=new(Paths);
+ DateTime vtResume;
+ static TimeSpan RetryDelay(System.Net.Http.Headers.RetryConditionHeaderValue? header,DateTime now){
+  var wait=header?.Delta??(header?.Date-new DateTimeOffset(now))??TimeSpan.FromSeconds(61);
+  return wait<TimeSpan.FromSeconds(1)?TimeSpan.FromSeconds(1):wait;
+ }
+ void RememberReport(string hash,VtResult result,DateTime now){
+  if(result.Flags==null)return;
+  if(vtCache.Count>=1024)vtCache.Remove(vtCache.MinBy(x=>x.Value.At).Key);
+  vtCache[hash]=(now,result);
+ }
+ VtResult? RecentReport(string hash,DateTime now){
+  if(!vtCache.TryGetValue(hash,out var entry)||now<entry.At||now-entry.At>=TimeSpan.FromHours(1))return null;
+  return entry.Result with{Text=$"Cached {entry.At.ToLocalTime():HH:mm} / "+entry.Result.Text};
+ }
+ async Task<VtResult> Lookup(string hash,bool record=true,bool waitForQuota=false,bool refresh=false){
   _=Report(hash);
-  var now=DateTime.UtcNow;
-  while(calls.TryPeek(out var t)&&now-t>TimeSpan.FromMinutes(1))calls.Dequeue();
-  if(calls.Count>=4){
-   if(!waitForQuota)throw new Exception("VirusTotal rate limit. Retry in a minute.");
-   Say("Waiting for VirusTotal quota.");
-   await Task.Delay(calls.Peek().AddSeconds(61)-now,cancel?.Token??default);
-   return await Lookup(hash,record,true);
+  if(!refresh&&RecentReport(hash,DateTime.UtcNow) is {} cached)return cached;
+  bool agent=vtKey=="";
+  var client=VtClient;
+#if DEBUG
+  if(Environment.GetCommandLineArgs().Contains("--test")){
+   if(testVt==null)return new(null,"Offline test");
+   client=testVt;
   }
-  calls.Enqueue(now);
-  using var req=new HttpRequestMessage(HttpMethod.Get,"https://www.virustotal.com/api/v3/files/"+hash.ToLowerInvariant());
-  req.Headers.Add("x-apikey",vtKey);
-  using var res=await VtClient.SendAsync(req);
-  if(res.StatusCode==HttpStatusCode.NotFound)throw new Exception("VirusTotal has no report. Reputation unknown.");
-  if((int)res.StatusCode==429)throw new Exception("VirusTotal quota reached. Retry later.");
-  if(!res.IsSuccessStatusCode)throw new Exception("VirusTotal lookup failed • HTTP "+(int)res.StatusCode);
-  var result=Verdict(await res.Content.ReadAsStringAsync(),hash);
-  if(record&&result.Flags>0)RecordAlert(hash,result.Text);
-  return result;
+#endif
+  var credential=agent?await AgentCredential():vtKey;
+  var token=cancel?.Token??default;
+  for(int retry=0;;){
+   token.ThrowIfCancellationRequested();
+   var now=DateTime.UtcNow;
+   if(vtResume>now)throw new Exception($"Rate limited / retry after {vtResume.ToLocalTime():g}");
+   while(calls.TryPeek(out var t)&&now-t>=TimeSpan.FromSeconds(61))calls.Dequeue();
+   if(agent&&now<nextAgentRead){
+    if(!waitForQuota)throw new Exception("VirusTotal rate limit. Retry shortly.");
+    await Task.Delay(nextAgentRead-now+TimeSpan.FromMilliseconds(5),token);
+    continue;
+   }
+   if(!agent&&calls.Count>=4){
+    if(!waitForQuota)throw new Exception("VirusTotal rate limit. Retry in a minute.");
+    Say("Waiting for VirusTotal quota.");
+    await Task.Delay(calls.Peek().AddSeconds(61)-now,token);
+    continue;
+   }
+   if(agent)nextAgentRead=now.AddMilliseconds(1100);else calls.Enqueue(now);
+   using var req=FileReportRequest(hash,credential,agent);
+   using var res=await client.SendAsync(req,token);
+   if(res.StatusCode==HttpStatusCode.NotFound){
+    vtCache.Remove(hash);
+    return new(null,"No existing report / SHA-256 not found",true);
+   }
+   if((int)res.StatusCode==429){
+    now=DateTime.UtcNow;
+    var delay=RetryDelay(res.Headers.RetryAfter,now);
+    vtResume=now+delay;
+    if(!waitForQuota||retry++>=2||delay>TimeSpan.FromSeconds(120))
+     throw new Exception($"Rate limited / HTTP 429. Retry after {vtResume.ToLocalTime():g}");
+    Say($"VirusTotal rate limited / HTTP 429. Retry {retry}/2 in {Math.Ceiling(delay.TotalSeconds)} seconds.");
+    await Task.Delay(delay+TimeSpan.FromMilliseconds(100),token);
+    continue;
+   }
+   if(res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)throw new Exception("API access denied. Check VirusTotal & keys.");
+   if(!res.IsSuccessStatusCode)throw new Exception("VirusTotal lookup failed / HTTP "+(int)res.StatusCode);
+   var result=Verdict(await res.Content.ReadAsStringAsync(token),hash);
+   RememberReport(hash,result,DateTime.UtcNow);
+   if(record&&result.Flags>0)RecordAlert(hash,result.Text);
+   return result;
+  }
  }
  async void VirusTotal(object sender,RoutedEventArgs e){
   if(busy)return;
@@ -60,7 +113,7 @@ partial class Manager{
     Guard(it.PathName);
     hash=await Task.Run(()=>Digest(it.PathName));
    }
-   if(ReportDialog(it?.Name,hash)&&it!=null&&vtKey!="")await Inspect(it);
+   if(ReportDialog(it?.Name,hash)&&it!=null)await Inspect(it);
   });
  }
  bool ReportDialog(string? name,string? hash){
@@ -96,10 +149,10 @@ partial class Manager{
    var github=Secret("GitHub token",githubKey);
    var gitlab=Secret("GitLab personal access token",gitlabKey);
    Label("VirusTotal API key",15);
-   Label("With a key, Vice Forge Launcher sends hashes during scans, installation and enabling. Three or more malicious or suspicious votes on one file require review. Unavailable reports are unverified. Vice Forge limits automatic lookups to four per minute.");
+   Label("Automatic retrieval of detailed vendor reports requires a personal API key. Keyless checks provide summaries. Checks send SHA-256 hashes only. Without a personal key, Vice Forge registers once with VirusTotal AI and saves its encrypted token for this Windows user. A personal key uses the classic API at up to four requests per minute. Three or more flags require review.");
    var input=new PasswordBox{Password=vtKey,Padding=new Thickness(8),MaxLength=64};panel.Children.Add(input);
    var remember=new CheckBox{Content="Remember keys for this Windows user (encrypted). Uncheck and apply to forget.",IsChecked=File.Exists(KeyStore),Foreground=Foreground,Margin=new Thickness(0,10,0,0)};panel.Children.Add(remember);
-   var ask=new CheckBox{Content="Offer manual review before installation and enabling when no key is set",Foreground=Foreground,IsChecked=promptVT,Margin=new Thickness(0,14,0,14)};panel.Children.Add(ask);
+   var ask=new CheckBox{Content="Review unavailable results when using keyless checks",Foreground=Foreground,IsChecked=promptVT,Margin=new Thickness(0,14,0,14)};panel.Children.Add(ask);
    var actions=Bar();
    ButtonFor(actions,"VirusTotal key",()=>Open("https://www.virustotal.com/gui/join-us"));
    ButtonFor(actions,"GitHub",()=>Open("https://github.com/settings/tokens"));
@@ -109,12 +162,12 @@ partial class Manager{
     if(input.Password!=""&&!Regex.IsMatch(input.Password,@"\A[0-9a-fA-F]{64}\z"))throw new Exception("Enter a 64-character hex key or clear the field.");
     SaveKeys(new(github.Password,gitlab.Password,input.Password),remember.IsChecked==true);promptVT=ask.IsChecked==true;
     VtButton.Content="VirusTotal & keys";
-    Say(vtKey==""?"VirusTotal • manual mode.":"VirusTotal • automatic hash checks enabled for this session.");
+    Say(vtKey==""?"VirusTotal • automatic keyless hash checks enabled.":"VirusTotal • automatic hash checks enabled for this session.");
     win.DialogResult=true;
    });
   }
   return ShowPopup(win)==true;
  }
- Task<bool> Gate(string path,string hash)=>CheckBatch([(Path.GetFileName(path),hash)]);
+ Task<bool> Gate(string path,string hash)=>CheckBatch([(path,hash)]);
 }
 

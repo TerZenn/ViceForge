@@ -80,7 +80,7 @@ partial class Manager{
     Say($"Downloading pack {number} / {a.name}");
     await Download(a,path,new PackTransfer(number,token,Status,Say));
     token.ThrowIfCancellationRequested();
-    checks.Add((a.name,await FileHashAsync(path)));
+    checks.Add((path,await FileHashAsync(path)));
     packs.Add(path);
     }
     return true;
