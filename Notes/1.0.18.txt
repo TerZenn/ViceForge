@@ -1,0 +1,4 @@
+Fewer prompts in Update all
+Mark a mod as working locally on its launcher to let Update all install matching stable updates after one batch confirmation. Optional setup tools are skipped. Required installers, ambiguous builds, changed component sets and VISE package replacements still need review.
+
+Add a personal key under VirusTotal for automatic checks during this session. Flagged, missing or failed results block that update. Without a key, review the reports manually. Skipping a report restores the installation review. Update selected still offers full review.
