@@ -2,6 +2,7 @@
 /obj/
 /DesktopApp/
 /Portable/
+/Builds/
 /G6Tests-*/
 /preview.png
 *.zip

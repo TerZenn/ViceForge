@@ -129,3 +129,7 @@ GitHub installs look for a published prerelease if no stable asset is available.
 Install VISE separately. For ZIPs with one packages/<id>/vise.mod.json using vise.mod.v1, ViceForge validates the ID and declared plugin and script paths, then hashes the runtime files. The existing VirusTotal policy applies to the archive and native plugins. Luau scripts do not receive individual VirusTotal lookups. Multiple manifests are rejected.
 
 The manager moves the entire package between packages/.disabled and packages beside the launcher executable. Choose **Install and enable** or **Install disabled** at final review. Existing loose entries retain their state on update. Skipping a manual VirusTotal report does not override a detection or constitute a clean result. Updates move the previous directory including its private settings to Trash. Deleting a package moves its entire directory to Trash. Restore requires a free package ID. A mod's game build, VISE version requirements and behavior still need user review.
+
+## Release history for contributors
+
+The public series starts at 1.0 with no release notes. For each later version create `PublicNotes/<version>.txt` before building. Separate entries with a blank line and put the heading on the first line of each entry. Include the same changes in the GitHub release. The older `Notes/` directory documents development builds and is excluded from the app.

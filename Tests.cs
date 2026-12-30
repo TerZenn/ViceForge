@@ -129,7 +129,7 @@ partial class Manager{
    void Assert(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
    new Application(); SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
    var window=new Manager{promptVT=false};
-   Assert(window.VersionLabel.Text=="v"+typeof(Manager).Assembly.GetName().Version!.ToString(3),"header shows running version");
+   Assert(window.VersionLabel.Text=="v"+AppVersion && (AppVersion!="1.0"||window.VersionLabel.Text=="v1.0"),"header shows running version");
    {
     Assert(window.Title=="Vice Forge Launcher"&&window.LogGrip.ResizeDirection==GridResizeDirection.Rows,"launcher title and resizable log");
     Assert(!window.LogoTap(100)&&!window.LogoTap(800)&&!window.LogoTap(900)&&window.LogoTap(1000)&&!window.LogoTap(1100),"triple click timer and reset");
@@ -385,7 +385,7 @@ partial class Manager{
    }
    var seen=Path.Combine(dir.FullName,"notes");
    int opens=0;
-   Assert(History().First()==AppVersion&&History().Contains("1.0")&&History().All(v=>NotesText(v).Length>0),"offline release history");
+   Assert(!History().Contains("1.0")&&History().All(v=>NotesText(v).Length>0)&&NotesFolder.EndsWith(@"ReleaseNotes\Public"),"offline release history");
    {
     Assert(!Discoverable(new Item{Name="Americas Launcher"})&&!Discoverable(new Item{Repo="isaac-btw/AmericasLauncher"})&&Discoverable(new Item{Name="Americas Launcher Compatibility Patch"}),"Americas manager hidden without hiding related mods");
     Item[] candidates=[new(){Name="Palm",Repo="signup098ezxs/Palm"},new(){Name="Aviary Mod Manager",AvId="manager"},new(){Name="Mangrove",Description="A small mod manager for GTA VI"},new(){Name="VISE Mod Studio | Smart Mod Installer & Manager for VISE"},new(){Name="Vice Launcher",Description="Launcher and mod manager"},new(){Name="Outfit & Body Manager"},new(){Name="Mod Manager Compatibility Patch"},new(){Name="PhoneKit",Description="Install with a mod manager"}];
@@ -414,7 +414,7 @@ partial class Manager{
     bytes[0]^=1;
     try{VerifyIndex(bytes,signature);throw new Exception("accepted tampered registry");}catch(InvalidDataException){}
    }
-   Assert(NotesText().Length>0,"current release notes embedded");
+   Assert(AppVersion=="1.0" ? !History().Any()&&!window.VersionButton.IsHitTestVisible&&!window.VersionButton.Focusable : History().First()==AppVersion&&NotesText().Length>0,"public baseline has no notes and subsequent versions require notes");
    Assert(ShowOnce(seen,AppVersion,()=>opens++)&&!ShowOnce(seen,AppVersion,()=>opens++)&&opens==1,"notes once per version");
    Assert(ShowOnce(seen,"2.3.4",()=>opens++)&&!ShowOnce(seen,AppVersion,()=>opens++)&&opens==2,"new build and rollback");
    Assert(ShowOnce(Path.Combine(seen,"other"),AppVersion,()=>opens++),"independent Windows profile");

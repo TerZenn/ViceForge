@@ -2,7 +2,7 @@ using System.Windows.Media;
 using System.Windows.Shell;
 
 partial class Manager {
- static string NotesFolder=>Path.Combine(Path.GetDirectoryName(Settings)!,"ReleaseNotes");
+ static string NotesFolder=>Path.Combine(Path.GetDirectoryName(Settings)!,"ReleaseNotes","Public");
  static IEnumerable<string> History()=>typeof(Manager).Assembly.GetManifestResourceNames()
   .Where(n=>n.StartsWith("ViceForge.Notes.")&&n.EndsWith(".txt")).Select(n=>n["ViceForge.Notes.".Length..^4]).OrderByDescending(v=>Version.Parse(v));
  static string NotesText(string? version=null){
@@ -22,11 +22,11 @@ partial class Manager {
  void FirstLaunch(object? sender,EventArgs args){
   ContentRendered-=FirstLaunch;
   autoReady=true;StartWatching();QueueLinks();_ = CheckBuilds(false);
-  try{ShowOnce(NotesFolder,AppVersion,()=>ShowNotes(false));}
+  try{if(History().Contains(AppVersion))ShowOnce(NotesFolder,AppVersion,()=>ShowNotes(false));}
   catch(Exception ex){Say("Release notes / "+ex.Message);}
   if(IsVisible&&cfg.Root=="")Folder(this,new());
  }
- void OpenNotes(object sender,RoutedEventArgs e)=>ShowNotes(true);
+ void OpenNotes(object sender,RoutedEventArgs e){if(History().Any())ShowNotes(true);}
  void ShowNotes(bool history){
   var dialog=new Window{
    Owner=this,Title="Vice Forge Launcher "+AppVersion+" — Release notes",ShowInTaskbar=false,

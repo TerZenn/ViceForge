@@ -83,10 +83,16 @@ partial class Manager:Window{
   manager.ContentRendered+=manager.FirstLaunch;
   return application.Run(manager);
  }
- static string AppVersion=>typeof(Manager).Assembly.GetName().Version!.ToString(3);
+ static string AppVersion=>typeof(Manager).Assembly.GetName().Version is {Major:1,Minor:0,Build:0} ? "1.0" : typeof(Manager).Assembly.GetName().Version!.ToString(3);
  public Manager(){
   InitializeComponent();
   VersionLabel.Text="v"+AppVersion;
+  if(!History().Any()){
+   VersionButton.IsHitTestVisible=false;
+   VersionButton.Focusable=false;
+   VersionButton.ToolTip=null;
+   System.Windows.Automation.AutomationProperties.SetName(VersionButton,"Vice Forge Launcher "+AppVersion);
+  }
   try{if(File.Exists(Cache)&&new FileInfo(Cache).Length<32000000){catalog=ParseFeed(File.ReadAllText(Cache));cached=true;foreach(var row in catalog)row.State="Cached";}}catch{}
   SourceInitialized+=(_,_)=>{int dark=1;DwmSetWindowAttribute(new WindowInteropHelper(this).Handle,20,ref dark,4);};
   Closing+=(_,e)=>{if(busy){cancel?.Cancel();e.Cancel=true;Say("Wait for the current operation to finish.");}};

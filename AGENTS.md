@@ -1,6 +1,6 @@
 # ViceForge project workflow
 
-After completing and testing requested ViceForge changes, commit and push the relevant source, assets and documentation to the private TerZenn/ViceForge GitHub repository. Check remote history first, preserve existing changes and never force-push. Exclude secrets, local settings, game files, downloaded mods and generated builds. Verify the remote commit and report any sync failures.
+After completing and testing requested ViceForge changes, commit and push the relevant source, assets and documentation to the public TerZenn/ViceForge GitHub repository. Check remote history first, preserve existing changes and never force-push. Exclude secrets, local settings, game files, downloaded mods and generated builds. Verify the remote commit and report any sync failures.
 
 Use the verified release copy at G:\Game\Vice Forge Launcher.exe for desktop launches and Vodka Continued exclusively for live launcher testing. Preserve the versioned build for release verification. Wait for the owner to replace the EXE and give the go-ahead before live testing.
 
@@ -8,14 +8,18 @@ Before pushing to GitHub or submitting the release executable to VirusTotal, tes
 
 ## VirusTotal release checks
 
-For each future ViceForge update prepared for distribution, calculate the SHA-256 of the final portable ViceForge.exe after any signing. Look up that hash on VirusTotal and submit the exact executable for analysis or reanalysis. Standard submissions may share the binary with security partners. Keep internal test builds, source, user data, keys and mods out of submissions.
+For each future ViceForge update prepared for distribution, calculate the SHA-256 of the final standalone Vice Forge Launcher.exe after any signing. Look up that hash on VirusTotal and submit the exact executable for analysis or reanalysis. Standard submissions may share the binary with security partners. Keep internal test builds, source, user data, keys and mods out of submissions.
 
 Verify the completed report matches the release hash. Include the VirusTotal report link, SHA-256 and dated detection count in GitHub release notes. Investigate and report detections before distribution. If submission or verification is blocked, state that the scan is unverified. Never imply a clean scan guarantees safety. Repeat the check if the executable changes.
 
 ## Automatic GitHub releases
 
-The owner authorizes publishing each completed ViceForge application update to the private TerZenn/ViceForge repository without a separate request or confirmation. Skip documentation-only edits and intermediate test builds. Respect any explicit request to hold a release.
+The owner authorizes publishing each completed ViceForge application update to the public TerZenn/ViceForge repository without a separate request or confirmation. Skip documentation-only edits and intermediate test builds. Respect any explicit request to hold a release.
 
-Choose the next unused version (patch by default), update the version and build paths, run the regression suite, and build the final portable Windows x64 executable. Complete the source sync and VirusTotal checks above. Pause publication and report any failed checks, unresolved detections or missing verification.
+Choose the next unused version (patch by default), update the version and build paths, run the regression suite, and build the final standalone Windows x64 executable. Complete the source sync and VirusTotal checks above. Pause publication and report any failed checks, unresolved detections or missing verification.
 
-Publish a stable GitHub release marked Latest with tag v<version> at the verified source commit. Attach the exact scanned ViceForge.exe as a release asset. Include user-facing changes since the previous release, upgrade instructions, the VirusTotal report link, dated detection count and SHA-256 in the notes. Preserve previous releases and repository visibility. Verify the published tag, commit, download link and asset digest against the scanned file. Return the release, download and report links and disclose any blockers.
+Publish a stable GitHub release marked Latest with tag v<version> at the verified source commit. Attach the exact scanned Vice Forge Launcher.exe as a release asset. Include user-facing changes since the previous release, upgrade instructions, the VirusTotal report link, dated detection count and SHA-256 in the notes. Preserve previous releases and repository visibility. Verify the published tag, commit, download link and asset digest against the scanned file. Return the release, download and report links and disclose any blockers.
+
+## Public series
+Public 1.0 has no in-app notes and a blank GitHub release body. Verify its scan and digest and provide the report separately. Starting with 1.0.1, include notes in the app and GitHub again. Use Builds/<version>/Vice Forge Launcher.exe and Publish.ps1. Keep pre-public EXEs under Portable and consult Portable/History/History.md and index.csv for earlier fixes. Never publish the local archive.
+Keep Notes/ as pre-public history. Add new release notes to PublicNotes/<version>.txt starting with 1.0.1.

@@ -1,9 +1,7 @@
 <p align="center"><img src="ViceForge.png" width="112" alt="Vice Forge Launcher logo"></p>
 <h1 align="center">Vice Forge Launcher</h1>
 <p align="center">Manage GTA VI mods, runners and saves from one Windows app.</p>
-<p align="center"><a href="https://github.com/TerZenn/ViceForge/releases"><strong>Windows x64 releases</strong></a> · <a href="Guide.md">User guide</a> · <a href="https://github.com/TerZenn/ViceForge/issues">Report a bug</a></p>
-
-> **Public 1.0 is in testing.** The EXE will appear under Releases after verification. The instructions below apply once it is available.
+<p align="center"><a href="https://github.com/TerZenn/ViceForge/releases/latest/download/Vice.Forge.Launcher.exe"><strong>Download for Windows x64</strong></a> · <a href="Guide.md">User guide</a> · <a href="https://github.com/TerZenn/ViceForge/issues">Report a bug</a></p>
 
 ## Download and run
 
@@ -66,4 +64,4 @@ See the [full guide](Guide.md) for installation layouts, archive limits, update 
 
 ## Build from source
 
-Developers need Windows x64 and the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Run the publish script in the repository root with PowerShell to build the standalone executable. Keep settings, signing keys, downloaded mods and generated files out of Git.
+Developers need Windows x64 and the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Run `./Publish.ps1` in the repository root with PowerShell to build the standalone executable. Keep settings, signing keys, downloaded mods and generated files out of Git.
