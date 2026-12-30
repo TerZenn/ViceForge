@@ -1,6 +1,6 @@
 partial record Profile {
  internal static readonly Dictionary<string,string> Runners=new(StringComparer.OrdinalIgnoreCase){
-  ["vodka.exe"]="Vodka",["vodka-continued.exe"]="Vodka Continued",["vodka-rdna.exe"]="Vodka RDNA",
+  ["foxhound.exe"]="FoxHound",["vodka.exe"]="Vodka",["vodka-continued.exe"]="Vodka Continued",["vodka-rdna.exe"]="Vodka RDNA",
   ["larp.exe"]="Larp",["larp-amd.exe"]="Larp",["victory.exe"]="VIctory",["victory-amd.exe"]="VIctory",
   ["victory-nvidia.exe"]="VIctory",["victory-intel.exe"]="VIctory",["revictory.exe"]="ReVIctory",
   ["darner.exe"]="Darner",["tequila.exe"]="Tequila",["aura.exe"]="Aura",["vesper.exe"]="Vesper",
@@ -10,19 +10,35 @@ partial record Profile {
  public string Plugins=>Path.Combine(Runner,"plugins");
  public bool Vise=>File.Exists(Path.Combine(Runner,"vise_core.dll"));
  public static bool BinRunner(string path,string name)=>Runners.TryGetValue(name,out var family)&&family=="Larp"&&Path.GetFileName(path).Equals("bin",StringComparison.OrdinalIgnoreCase);
+ public static IEnumerable<string> FrontNames(string exe){
+  var stem=Path.GetFileNameWithoutExtension(exe);
+  if(stem.EndsWith("launcher",StringComparison.OrdinalIgnoreCase))yield break;
+  foreach(var suffix in new[]{"-launcher","_launcher","Launcher"," Launcher"})yield return stem+suffix+".exe";
+ }
+ public static readonly Dictionary<string,string> Frontends=Runners.Keys.SelectMany(n=>FrontNames(n).Select(f=>(f,n))).ToDictionary(x=>x.f,x=>x.n,StringComparer.OrdinalIgnoreCase);
  public static IEnumerable<Profile> At(string folder){
+  if(!Directory.Exists(folder))yield break;
   foreach(var (name,family) in Runners){
    if(!File.Exists(Path.Combine(folder,name)))continue;
+   if(family=="Larp"&&!BinRunner(folder,name)&&File.Exists(Path.Combine(folder,"bin",name)))continue;
    var bin=BinRunner(folder,name);
    var root=bin?Path.GetDirectoryName(folder)!:folder;
    yield return new(family+" / "+Path.GetFileName(root),root,family,bin?Path.Combine("bin",name):name);
+  }
+ }
+ public static IEnumerable<Profile> FrontOnly(string folder){
+  if(!Directory.Exists(folder))yield break;
+  foreach(var (front,core) in Frontends){
+   if(!File.Exists(Path.Combine(folder,front))||File.Exists(Path.Combine(folder,core))||File.Exists(Path.Combine(folder,"bin",core)))continue;
+   var family=Runners[core];
+   yield return new(family+" / "+Path.GetFileName(folder),folder,family,front);
   }
  }
  public static IEnumerable<Profile> KnownRunners(){
   var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
   foreach(var path in new[]{"larp-more-better","CNF-Larp-Community","CNF-Larp-AMD","tequila-n","vodka-continued","victory","darner","revictory","minixs","VODKA",@"AmericasLauncher\sources\vodka\target\release"}){
    var root=Path.Combine(local,path);
-   foreach(var dir in new[]{root,Path.Combine(root,"bin")})foreach(var p in At(dir))yield return p;
+   foreach(var dir in new[]{root,Path.Combine(root,"bin")})foreach(var p in At(dir).Concat(FrontOnly(dir)))yield return p;
   }
  }
  static bool Same(string a,string b)=>StringComparer.OrdinalIgnoreCase.Equals(a,b);

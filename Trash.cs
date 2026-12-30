@@ -85,7 +85,7 @@ partial class Manager{
  });
  async void ViewTrash(object sender,RoutedEventArgs e)=>await Run(()=>{
   var p=profile??throw new IOException("Select a launcher first.");
-  var win=new Window{Owner=this,Title="ViceForge   /   Trash",Background=Background,Foreground=Foreground,Width=690,Height=440,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+  var win=new Window{Owner=this,Title="Vice Forge Launcher   /   Trash",Background=Background,Foreground=Foreground,Width=690,Height=440,WindowStartupLocation=WindowStartupLocation.CenterOwner};
   var panel=new DockPanel{Margin=new Thickness(22)};win.Content=panel;
   var title=new TextBlock{Text="Trash   /   "+p.Label,FontSize=21,Margin=new Thickness(0,0,0,12)};DockPanel.SetDock(title,Dock.Top);panel.Children.Add(title);
   var bar=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,14,0,0)};DockPanel.SetDock(bar,Dock.Bottom);panel.Children.Add(bar);
@@ -104,7 +104,7 @@ partial class Manager{
    try{
     if(Ready()!=p)throw new IOException("Profile changed.");
     if(permanent&&row.Folder=="VISE"&&!Confirm("Permanently delete this entire archived VISE folder and all its contents?\n"+row.PathName))return;
-    if(permanent&&row.Folder!="VISE"&&MessageBox.Show(win,$"Permanently delete {row.Name} and {cfg.TrashFiles.GetValueOrDefault(row.PathName)?.Count??0} companion files?\n\n{row.PathName}\n\nThis cannot be undone.","ViceForge Trash",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+    if(permanent&&row.Folder!="VISE"&&MessageBox.Show(win,$"Permanently delete {row.Name} and {cfg.TrashFiles.GetValueOrDefault(row.PathName)?.Count??0} companion files?\n\n{row.PathName}\n\nThis cannot be undone.","Vice Forge Launcher Trash",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
     if(row.Folder=="VISE")RestorePackage(p,row,permanent);else RecoverGroup(p,row,permanent,Save);Say(row.Name+(permanent?" permanently deleted.":" restored disabled."));ReloadTrash();RefreshFiles();
    }catch(Exception ex){note.Text=ex.Message;}
   }

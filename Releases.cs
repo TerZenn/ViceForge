@@ -138,7 +138,7 @@ partial class Manager{
  static bool Allowed(Asset a,string repo){
   if(a is RegistryAsset)return RegistryAllowed(a,repo);
   if(a is LabAsset lab)return lab.Project==repo&&GitLab(repo)&&LabUrl(new Uri(lab.browser_download_url),repo,lab.Id)&&LabName(lab.name);
-  return a.size is >0 and <=1073741824&&Regex.IsMatch(a.name,@"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(zip|dll|asi)$",RegexOptions.IgnoreCase)
+  return a.size is >0 and <=1073741824&&Regex.IsMatch(a.name,@"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(zip|7z|dll|asi)$",RegexOptions.IgnoreCase)
    &&Uri.TryCreate(a.browser_download_url,UriKind.Absolute,out var uri)&&uri.AbsoluteUri.StartsWith("https://github.com/"+repo+"/releases/download/",StringComparison.OrdinalIgnoreCase)&&uri.Segments.Last()==a.name;
  }
  async Task<ReleaseData> Latest(string repo,bool install=false){
@@ -213,7 +213,7 @@ partial class Manager{
   if(linking!=null)throw new Exception("Use Link selected to track this file, or click Discover Mods to leave linking mode.");
   await Deploy(Pick().Repo,null);
  });
- bool Confirm(string text)=>MessageBox.Show(this,text,"ViceForge",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+ bool Confirm(string text)=>MessageBox.Show(this,text,"Vice Forge Launcher",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
  static async Task Download(Asset asset,string path){
   if(asset is LabAsset lab){
    await DownloadLab(lab,path);
@@ -245,7 +245,7 @@ partial class Manager{
   using var pe=new PEReader(File.OpenRead(file));
   if(!pe.PEHeaders.IsDll||pe.PEHeaders.CoffHeader.Machine!=Machine.Amd64)throw new Exception("Expected a Windows x64 plugin.");
  }
- static bool SourceZip(string name)=>Regex.IsMatch(name,@"(?:^|[._-])(?:source(?:[-_.]?code)?|src)(?:[._-].*)?\.zip$",RegexOptions.IgnoreCase);
+ static bool SourceZip(string name)=>Regex.IsMatch(name,@"(?:^|[._-])(?:source(?:[-_.]?code)?|src)(?:[._-].*)?\.(?:zip|7z)$",RegexOptions.IgnoreCase);
  static int AssetPriority(Profile p,string name){
   if(Regex.IsMatch(name,@"^VISE-Runner-Bundle-.+-windows-x64\.zip$",RegexOptions.IgnoreCase))return 10;
   if(name.StartsWith("Kerosene-",StringComparison.OrdinalIgnoreCase)){
@@ -267,13 +267,14 @@ partial class Manager{
   var assets=r.assets.Where(a=>Allowed(a,repo)&&!SourceZip(a.name)).OrderByDescending(a=>AssetPriority(p,a.name)).ToArray();
   if(Paths.Equals(repo,"letilav0/VISE")&&assets.Any(a=>AssetPriority(p,a.name)==10))
    assets=assets.Where(a=>AssetPriority(p,a.name)==10).ToArray();
-  if(assets.Length==0)throw new Exception(GitLab(repo)?"No project-hosted ZIP, ASI or DLL in this GitLab release. Source archives, EXE installers and external links are excluded.":"No supported ZIP, ASI or DLL release assets.");
+  if(assets.Length==0)throw new Exception(GitLab(repo)?"No project-hosted ZIP, 7z, ASI or DLL in this GitLab release. Source archives, EXE installers and external links are excluded.":"No supported ZIP, 7z, ASI or DLL release assets.");
   var automatic=upgradingFrom!=null&&target!=null&&!r.prerelease&&SingleBuild(p,assets)&&BatchEligible(p,target);
   (Asset,string)? chosen=automatic?(assets[0],Path.GetDirectoryName(target!.Key)!):Choose(p,repo,r.tag_name,notes,assets,target);
   if(automatic)Say("Updating locally confirmed mod / "+repo+" / "+r.tag_name);
   if(chosen==null)return;
   var (asset,folder)=chosen.Value;
   if(!p.Roots.Contains(folder,Paths))folder=p.Roots.FirstOrDefault(x=>target?.Key.StartsWith(x+"\\",StringComparison.OrdinalIgnoreCase)==true)??p.Plugins;
+  if(!EnsureArchiveReader(asset.name))return;
   await WithDownload(asset,async (path,hash)=>await InstallParts(path,hash,p,folder,repo,r.tag_name,target,automatic),automatic);
  }
  async Task WithDownload(Asset asset,Func<string,string,Task> process,bool automatic=false){
@@ -326,7 +327,7 @@ partial class Manager{
    if(confirmed&&AssetPriority(p,name)<9)
     hint.Text=ReviewName(repo,name,local)+"  •  Confirmed by you on "+p.Family;
    hint.Foreground=confirmed?System.Windows.Media.Brushes.LightSeaGreen:System.Windows.Media.Brushes.Wheat;
-   go.IsEnabled=folders.SelectedItem!=null&&(!packageOnly||name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase));
+   go.IsEnabled=folders.SelectedItem!=null&&(!packageOnly||Nested(name));
   }
   void Suggest(){if(target==null&&files.SelectedItem is Asset a)folders.SelectedItem=Suggested(p,a.name,catalog.FirstOrDefault(x=>x.Tracks(repo))?.Hints??"");}
   files.SelectionChanged+=(_,_)=>{Suggest();Update();};folders.SelectionChanged+=(_,_)=>Update();Suggest();Update();

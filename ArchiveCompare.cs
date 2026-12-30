@@ -98,7 +98,7 @@ partial class Manager {
   }
  }
  async void CompareZips(object sender,RoutedEventArgs args)=>await Run(async()=>{
-  if(!Confirm("Compare installed mods with published ZIPs? Up to 1 GiB may be downloaded temporarily. No files will be installed, launched or uploaded. Only tracking records will change."))return;
+  if(!Confirm("Compare installed mods with published ZIP and 7z archives? Up to 1 GiB may be downloaded temporarily. No files will be installed, launched or uploaded. Only tracking records will change."))return;
   await CompareInstalled(true);
  });
  async Task CompareInstalled(bool history,Action? persist=null){
@@ -110,6 +110,7 @@ partial class Manager {
   var releases=new Dictionary<string,List<Candidate>>();
   var temp=Directory.CreateTempSubdirectory("ViceForgeCompare-");
   var matches=new HashSet<string>(Paths);
+  bool skippedSeven=false;
   var found=0;var attempted=0;var limited=false;
   cancel=new();Detect.Content="Cancel scan";
   try{
@@ -132,13 +133,15 @@ partial class Manager {
      try{
       if(!cache.TryGetValue(key,out var download)){
        if(budget<=0||file.size>budget){limited=true;continue;}
-       var path=Path.Combine(temp.FullName,Guid.NewGuid().ToString("N")+".zip");
+       if(Seven(file.name)&&(skippedSeven||!EnsureArchiveReader(file.name))){skippedSeven=true;continue;}
+       var path=Path.Combine(temp.FullName,Guid.NewGuid().ToString("N")+Path.GetExtension(file.name));
        Say("Comparing "+mod.Name+" / "+file.name);
        if(file is LabAsset lab){
         try{await DownloadLab(lab,path,budget);}finally{if(File.Exists(path))budget-=new FileInfo(path).Length;}
        }else{budget-=file.size;await Download(file,path);}
        var hash=await FileHashAsync(path);
        if(vtKey!="")await Reputation(hash);
+       if(Seven(path)){var original=path;path=await Task.Run(()=>ConvertSeven(original));}
        cache[key]=download=(path,hash);
       }
       attempted++;

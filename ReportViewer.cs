@@ -16,7 +16,7 @@ partial class Manager {
   if(!allowed(url))throw new InvalidDataException("Unapproved page.");
   var area=SystemParameters.WorkArea;
   var dialog=new Window{
-   Owner=owner,Title="ViceForge   /   "+site,ShowInTaskbar=false,
+   Owner=owner,Title="Vice Forge Launcher   /   "+site,ShowInTaskbar=false,
    WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,
    Width=Math.Min(1240,area.Width),Height=Math.Min(850,area.Height),MinWidth=640,MinHeight=400
   };
@@ -89,7 +89,7 @@ partial class Manager {
     };
     web.NavigationCompleted+=(_,e)=>{
      if(current!=view || e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled)return;
-     status.Text=e.IsSuccess?"ViceForge   /   "+site+"   /   Read only":"Page unavailable. Check your connection and retry.";
+     status.Text=e.IsSuccess?"Vice Forge Launcher   /   "+site+"   /   Read only":"Page unavailable. Check your connection and retry.";
     };
     web.Navigate(url);
    }catch(Exception ex){

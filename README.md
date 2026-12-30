@@ -1,4 +1,16 @@
-# ViceForge 1.0.18
+# Vice Forge Launcher 1.0.20
+
+Open **Launchers** to check publisher releases, choose a Windows asset and select the parent folder for a new installation. Startup checks detected builds. Update appears when a newer comparable stable version and a supported asset are available. Unknown builds can be opened via **Choose EXE**. Source-only releases, scripts and unrecognized archives require manual setup. Updates retain saves and mods and back up replaced files under %LOCALAPPDATA%\\G6Manager\\BuildBackups.
+
+Use **VirusTotal report** for the detected executable or **Package report** for the original managed download. These are SHA-256 lookups. No launcher files are automatically submitted. A missing report is inconclusive. **Verify files** compares managed files with the recorded installation hashes.
+
+Choose **Save source** and browse to a backup or game saves directory. While open, the app checks the folder every 12 seconds. It reads it again during each new installation and copies an independent snapshot into the empty data/7952987A/saves tree. Existing saves and launcher updates are skipped. The source stays untouched. No settings files or junctions are changed. The default is the launcher's own data directory with specific rules for Vodka, Larp More Better, Darner and VIctory. For unusual layouts, select a profile, choose its data folder under **Save source** and use **Apply and copy now**. Close launchers before copying. Keep a separate backup for incompatible game builds.
+
+Hide a launcher with its minus button and restore it from **Hidden launchers**. Hidden profiles survive rescans and restarts. Hiding a default launcher asks before clearing the default.
+
+ZIP and 7z files allow up to 65,536 entries, 1 GiB per file and 2 GiB total extracted data per archive. For .7z downloads or imports, install [7-Zip](https://www.7-zip.org/download.html) in Program Files. Independent archives are reviewed separately. Split volumes and encrypted archives are unsupported.
+
+Choose a profile and click **Launch** to open its detected executable. Drag the handle above the action log or focus it and use the arrow keys to resize it. Double-click the handle to reset it.
 
 Use **Update selected** for a single release review or **Update all** to check the current launcher and include all available updates, even those hidden by search. After one batch confirmation, locally confirmed mods with a single matching stable build and unchanged entry set install automatically. Required installers, ambiguous builds and VISE package replacements retain review. Optional setup tools and nested ZIPs are ignored for automatic updates. A session VirusTotal API key enables unattended checks. Flagged, missing or failed API results block the update. Without a key, manual VirusTotal prompts remain and skipping a report restores installation review.
 
@@ -22,7 +34,7 @@ Select a mod and open **Associated files** for the last comparison. Paths are re
 
 Discover Mods stays open after installation with the current selection, filters and scroll position. Combine a site, category and search text. Popular ranks by repository stars. Newest uses the listing date or repository creation date. Most downloaded uses published counts when available and places missing data last.
 
-Drop local ZIP, ASI or DLL files into the app or select Import mod. Review each file separately. Originals stay in place. ViceForge checks installed entries against live catalogs at startup, profile changes and refresh. Unique name matches are labeled unverified and require confirmation before updating. Exact hash matches can establish a version. Ambiguous matches are left for review. Nested ZIP previews show up to 500 names without installing inner files. Skip bundled source archives to continue.
+Drop local ZIP, 7z, ASI or DLL files into the app or select Import mod. Review each file separately. Originals stay in place. ViceForge checks installed entries against live catalogs at startup, profile changes and refresh. Unique name matches are labeled unverified and require confirmation before updating. Exact hash matches can establish a version. Ambiguous matches are left for review. Nested ZIP previews show up to 500 names without installing inner files. Skip bundled source archives to continue.
 
 ViceForge does not invoke Defender or change Windows protection. SHA-256 checks identify files but do not establish safety. Use VirusTotal for manual reports or configure a personal API key for automatic reputation checks. Only hashes are submitted by ViceForge.
 
@@ -66,7 +78,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.18/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.20/Vice Forge Launcher.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

@@ -16,7 +16,7 @@ partial record Profile(string Label,string Dir,string Family,string Exe){
   for(int i=0;i<3;i++)dirs.AddRange(dirs.ToArray().Where(d=>RelativeDepth(d)==i).SelectMany(d=>Directory.EnumerateDirectories(d,"*",new EnumerationOptions{IgnoreInaccessible=true,AttributesToSkip=FileAttributes.ReparsePoint})).Take(500));
   int RelativeDepth(string d)=>d==root?0:Path.GetRelativePath(root,d).Split('\\').Length;
   foreach(var d in dirs){
-   foreach(var p in At(d))yield return p;
+   foreach(var p in At(d).Concat(FrontOnly(d)))yield return p;
    if(File.Exists(Path.Combine(d,"AmericasLauncher.exe"))){
     foreach(var runner in new[]{"vodka","larp","victory","revictory","tequila","darner"}){
      var baseDir=Path.Combine(d,"sources",runner);
@@ -28,6 +28,12 @@ partial record Profile(string Label,string Dir,string Family,string Exe){
 }
 record Info(string Repo="",string Version="",string Hash="",bool Inferred=false,string Batch="");
 class Config{
+ public List<string> LauncherRoots{get;set;}=[];
+ public List<string> CustomExecutables{get;set;}=[];
+ public string SaveSource{get;set;}="";
+ public Dictionary<string,string> SaveDestinations{get;set;}=new();
+ public List<BuildReceipt> Builds{get;set;}=[];
+ public List<string> HiddenProfiles{get;set;}=new();
  public string Preferred{get;set;}="";
  public Dictionary<string,List<string>> TrashFiles{get;set;}=new();
  public List<ArchiveMatch> Comparisons{get;set;}=new();
@@ -99,19 +105,34 @@ partial class Manager:Window{
  void Folder(object s,RoutedEventArgs e){
   if(busy)return;
   var dialog=new Microsoft.Win32.OpenFolderDialog{Title="Choose the game folder or launcher folder"};
-  if(dialog.ShowDialog()==true)try{cfg.Root=dialog.FolderName;cfg.Extra.Clear();Reload();Save();if(Profiles.Items.Count==0&&Confirm("No active plugin layout found nearby. Review options for a wider launcher search?"))Discover(this,new());}catch(Exception ex){Say(ex.Message);}
+  if(dialog.ShowDialog()==true)try{cfg.Root=dialog.FolderName;cfg.Extra.Clear();Reload();Save();_ = CheckBuilds(false);if(detectedProfiles.Count==0&&Confirm("No active plugin layout found nearby. Review options for a wider launcher search?"))Discover(this,new());}catch(Exception ex){Say(ex.Message);}
  }
  void Refresh(object s,RoutedEventArgs e){if(!busy)try{Reload();}catch(Exception ex){Say(ex.Message);}}
  void Reload(){
-  var old=profile;var list=Profile.Find(cfg.Root).Concat(cfg.Extra.SelectMany(d=>Profile.Find(d).Where(p=>Paths.Equals(p.Dir,d)||Paths.Equals(p.Runner,d)))).Distinct().OrderBy(p=>p.Label).ToList();
-  RootLabel.Text=cfg.Root+"\n"+list.Count+" profiles detected";
-  Profiles.ItemsSource=list;Profiles.SelectedItem=list.FirstOrDefault(p=>p==old)??(cfg.Preferred!=""?list.FirstOrDefault(IsPreferred):list.FirstOrDefault(p=>p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f)) && Directory.EnumerateFiles(Path.Combine(p.Dir,f)).Any(n=>Binary(n)&&!Protected(Path.GetFileName(n)))))??list.FirstOrDefault());
+  var old=profile;var list=Profile.Find(cfg.Root).Concat(cfg.Extra.Concat(cfg.LauncherRoots).Distinct(Paths).SelectMany(d=>Profile.Find(d).Where(p=>Paths.Equals(p.Dir,d)||Paths.Equals(p.Runner,d)))).Distinct().OrderBy(p=>p.Label).ToList();
+  foreach(var path in cfg.CustomExecutables.Where(File.Exists))
+   if(!list.Any(p=>Paths.Equals(LaunchTarget(p),path)))list.Add(CustomProfile(path));
+  detectedProfiles=list;
+  ApplyProfileFilter(old,false);
+  RenderBuilds();
+ }
+ void ApplyProfileFilter(Profile? old,bool requireSelection){
+  var list=detectedProfiles.Where(p=>!IsHidden(p)).ToList();
+  var count=detectedProfiles.Count-list.Count;
+  HiddenButton.Visibility=count>0?Visibility.Visible:Visibility.Collapsed;
+  HiddenButton.Content=$"Hidden launchers ({count})   \u25BE";
+  RootLabel.Text=cfg.Root+"\n"+list.Count+" profiles visible";
+  Profiles.ItemsSource=list;Profiles.SelectedItem=requireSelection?null:list.FirstOrDefault(p=>p==old)??(cfg.Preferred!=""?list.FirstOrDefault(IsPreferred):list.FirstOrDefault(p=>p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f)) && Directory.EnumerateFiles(Path.Combine(p.Dir,f)).Any(n=>Binary(n)&&!Protected(Path.GetFileName(n)))))??list.FirstOrDefault());
   if(Profiles.SelectedItem!=null)Profiles.ScrollIntoView(Profiles.SelectedItem);
-  if(list.Count>0&&Profiles.SelectedItem==null){RootLabel.Text="Default unavailable. Choose a launcher.";Say(RootLabel.Text);}
-  if(list.Count==0){profile=null;installed=[];View(false);if(cfg.Root!="")Say("No supported launcher detected. Choose a game folder.");}
+  if(list.Count>0&&Profiles.SelectedItem==null){RootLabel.Text=requireSelection?"Choose a launcher.":"Default unavailable. Choose a launcher.";Say(RootLabel.Text);}
+  if(list.Count==0){profile=null;installed=[];View(false);if(count>0)RootLabel.Text="Restore a hidden launcher to get started.";else if(cfg.Root!="")Say("No supported launcher detected. Choose a game folder.");}
  }
  void SelectProfile(object s,SelectionChangedEventArgs e){
   profile=Profiles.SelectedItem as Profile;
+  UpdateSaveLabel();
+  LaunchButton.IsEnabled=profile!=null;
+  LaunchButton.Content=profile==null?"▶   Launch":"▶   Launch "+profile.Family;
+  LaunchButton.ToolTip=profile==null?null:LaunchTarget(profile);
   DefaultButton.Content=profile!=null&&IsPreferred(profile)?"Clear default":"Set as default";linking=null;installed=[];
   try{ReadLocal();}catch(Exception ex){Say(ex.Message);}View(online);
  }
@@ -123,7 +144,7 @@ partial class Manager:Window{
  static string Digest(string file){using var stream=File.OpenRead(file);return Convert.ToHexString(SHA256.HashData(stream));}
  static bool Protected(string name)=>Regex.IsMatch(name,@"^(SDL3\.dll$|AudacityHook\.dll$|RhaiHook\.asi$|ViceLuau\.asi$|ViceLua\.asi$|vise-(luau|menu|mnk|textures|vfs|input|console|loader)\.asi$|vise_core\.dll$|ViceHook\.|scarlett[_N]|xinput|version\.dll|dinput|dxgi\.)",RegexOptions.IgnoreCase);
  void ReadLocal(bool repairGroups=true){
-  installed=[];if(profile==null)return; RootLabel.Text=profile.Runner+"\n"+profile.HookLabel+"\n"+Profiles.Items.Count+" profiles detected";
+  installed=[];if(profile==null)return; RootLabel.Text=profile.Runner+"\n"+profile.HookLabel+"\n"+Profiles.Items.Count+" profiles visible";
   var versions=new Dictionary<string,Info>(StringComparer.OrdinalIgnoreCase);
   var manifest=Path.Combine(profile.Dir,@"mods\ModStore\installed.json");
   if(File.Exists(manifest))try{
@@ -232,12 +253,13 @@ partial class Manager:Window{
  void Search(object s,TextChangedEventArgs e)=>Display();
  void Selected(object s,SelectionChangedEventArgs e){Hero(Rows.SelectedItem as Item);UpdateDetails();UpdateControls();}
  void ShowLocal(object s,RoutedEventArgs e){
+  BuildMode(false);
   if(busy)return;
   linking=null;
   try{ReadLocal();}catch(Exception ex){Say(ex.Message);}
   View(false);
  }
- void ShowOnline(object s,RoutedEventArgs e){linking=null;View(true);if(cached||DateTime.UtcNow>=freshUntil)Catalog(s,e);}
+ void ShowOnline(object s,RoutedEventArgs e){BuildMode(false);linking=null;View(true);if(cached||DateTime.UtcNow>=freshUntil)Catalog(s,e);}
  Item Pick()=>Rows.SelectedItem as Item??throw new Exception("Select a row first.");
  Profile Ready(){
   var p=profile??throw new Exception("Select a launcher.");Guard(p.Dir);

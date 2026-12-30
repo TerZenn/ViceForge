@@ -4,7 +4,7 @@ partial class Manager {
  static bool DigestMatches(Asset file,string hash)=>string.Equals(file.digest,"sha256:"+hash,StringComparison.OrdinalIgnoreCase);
  static bool ZipMatches(string path,string name,long length,string hash){
   using var zip=ZipFile.OpenRead(path);
-  if(zip.Entries.Count>2048||length>64*1024*1024)return false;
+  if(zip.Entries.Count>ArchiveEntryLimit||length>64*1024*1024)return false;
   var candidates=zip.Entries.Where(x=>Paths.Equals(x.Name,name)&&x.Length==length).Take(2).ToArray();
   if(candidates.Length!=1)return false;
   using var input=candidates[0].Open();

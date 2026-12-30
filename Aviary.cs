@@ -20,7 +20,7 @@ partial class Manager {
  static bool RegistryAllowed(Asset a,string key){
   if(a is not RegistryAsset file||key!="aviary:"+file.Id||a.size is <=0 or >1073741824||
      !Regex.IsMatch(a.digest??"",@"\Asha256:[a-fA-F0-9]{64}\z"))return false;
-  var match=Regex.Match(a.browser_download_url,@"\Ahttps://(?:github\.com|git\.gtahub\.st)/[\w.-]+/[\w.-]+/releases/download/[\w.+-]+/([a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:zip|dll|asi))\z",RegexOptions.IgnoreCase);
+  var match=Regex.Match(a.browser_download_url,@"\Ahttps://(?:github\.com|git\.gtahub\.st)/[\w.-]+/[\w.-]+/releases/download/[\w.+-]+/([a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:zip|7z|dll|asi))\z",RegexOptions.IgnoreCase);
   return match.Success&&match.Groups[1].Value==a.name&&!Regex.IsMatch(a.browser_download_url,@"/\.{1,2}/");
  }
  static List<RegistryEntry> VerifyIndex(byte[] bytes,string signature){

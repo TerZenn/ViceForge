@@ -2,6 +2,60 @@ using System.Net.Http;
 using System.Windows.Media.Imaging;
 using System.IO.Compression;
 partial class Manager{
+ static void TestBuilds(string root,Action<bool,string> check){
+  var bin=Directory.CreateDirectory(Path.Combine(root,"bin")).FullName;
+  var direct=Path.Combine(bin,"larp.exe");var front=Path.Combine(root,"larp-launcher.exe");
+  File.WriteAllText(direct,"bin");File.WriteAllText(front,"ui");
+  var profile=Profile.Find(root).Single();
+  check(LaunchInfo(profile).FileName==front&&LaunchInfo(profile).WorkingDirectory==root,"prefer Larp frontend above bin");
+  File.Delete(front);check(LaunchInfo(profile).FileName==direct,"Larp bin without frontend");File.Delete(direct);
+  var source=Sources[0];
+  string url=source.Site+"/releases/download/v1.2.0/vodka-continued-win64.zip";
+  var json=JsonSerializer.Serialize(new{tag_name="v1.2.0",assets=new[]{new{name="vodka-continued-win64.zip",browser_download_url=url,size=56}}});
+  check(BuildRelease(source,json).assets.Length==1,"verified Windows build");
+  check(BuildRelease(source,json.Replace("git.gtahub.st","git.gtahub.st.fake")).assets.Length==0,"reject unrelated launcher host");
+  var zip=Path.Combine(root,"fixture.zip");
+  using(var z=ZipFile.Open(zip,ZipArchiveMode.Create)){
+   z.CreateEntryFromFile(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"release/vodka-continued-launcher.exe");
+   z.CreateEntry("release/data/saves/test");z.CreateEntry("release/mods/file.asi");z.CreateEntry("release/options.ini");
+  }
+  var stage=Path.Combine(root,"stage");
+  var files=StageBuild(zip,stage,source);
+  check(files.Count==2&&files.ContainsKey("options.ini"),"nested Windows launcher ZIP excludes saves and mods");
+  var install=Directory.CreateDirectory(Path.Combine(root,"install")).FullName;
+  File.WriteAllText(Path.Combine(install,"options.ini"),"keep");
+  var exe=Path.Combine(install,"vodka-continued-launcher.exe");
+  File.WriteAllText(exe,"previous");
+  var changes=Changes(install,files,null);
+  check(changes.Count==1,"preserve existing launcher settings");
+  try{CommitBuild(install,changes,Path.Combine(root,"backup"),()=>throw new IOException("simulated"));}catch(IOException){}
+  check(File.ReadAllText(exe)=="previous","launcher update rolls back on persistence failure");
+  CommitBuild(install,changes,Path.Combine(root,"backup2"),()=>{});
+  check(Digest(exe)==Digest(files[Path.GetFileName(exe)]),"verified update replaces launcher");
+  foreach(var f in Directory.EnumerateFiles(root,"*.exe",SearchOption.AllDirectories))File.Delete(f);
+  string Make(string key)=>Directory.CreateDirectory(Path.Combine(root,key,"7952987A","saves")).FullName;
+  var src=Make("original");
+  var key=@"0009000000000001\00000000-0000-0000-0000-00007952987a\SARC0000~1234\v23";
+  var slot=Directory.CreateDirectory(Path.Combine(src,key)).FullName;
+  var save=Path.Combine(slot,"manifest");File.WriteAllText(save,"old");
+  check(SourceRoot(Path.Combine(root,"original"))==src&&SlotCount(Snapshot(src))==1,"detect backup and title save layout");
+  File.WriteAllText(save,"new");
+  var dest=SaveDestination(profile,"larpcity/larp",root,root);
+  check(!Directory.Exists(dest)&&Seed(src,dest).StartsWith("Copied")&&File.ReadAllText(Path.Combine(dest,key,"manifest"))=="new","create first-run data tree and copy latest saves");
+  File.WriteAllText(save,"changed");
+  check(Seed(src,dest).StartsWith("Existing")&&File.ReadAllText(Path.Combine(dest,key,"manifest"))=="new","independent copies preserve progress");
+  check(Seed(src,src).StartsWith("Already"),"same saves path no-op");
+  check(SaveDestination(profile,Sources[2].Repo,root,root)==SaveRoot(Path.Combine(root,"larp","data")),"LMB uses local data");
+  var conf=Directory.CreateDirectory(Path.Combine(root,"app.skuza.vodka")).FullName;
+  var config=Path.Combine(conf,"launcher-config.json");
+  var original=JsonSerializer.Serialize(new{paths=new{dataDir=Path.Combine(root,"custom")}});
+  File.WriteAllText(config,original);
+  check(SaveDestination(profile with{Family="Vodka Continued"},"",root,root)==SaveRoot(Path.Combine(root,"custom"))&&File.ReadAllText(config)==original,"read Vodka data override without edits");
+  File.WriteAllText(Path.Combine(slot,"unexpected.exe"),"fixture");
+  try{Snapshot(src);throw new Exception("unsafe data accepted");}catch(IOException){check(true,"reject executable in save folder");}
+  File.Delete(Path.Combine(slot,"unexpected.exe"));
+ }
+
  sealed class TestServer:HttpMessageHandler{
   public bool offline;
   public byte[] bundle=[];
@@ -40,6 +94,77 @@ partial class Manager{
    new Application(); SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
    var window=new Manager{promptVT=false};
    Assert(window.VersionLabel.Text=="v"+typeof(Manager).Assembly.GetName().Version!.ToString(3),"header shows running version");
+   {
+    Assert(window.Title=="Vice Forge Launcher"&&window.LogGrip.ResizeDirection==GridResizeDirection.Rows,"launcher title and resizable log");
+    Assert(!window.LogoTap(100)&&!window.LogoTap(800)&&!window.LogoTap(900)&&window.LogoTap(1000)&&!window.LogoTap(1100),"triple click timer and reset");
+    Assert(Round.Score([0,13,8])==21&&Round.Score([0,13,9])==12,"flexible ace totals");
+    var natural=new Round([0,2,9,5]);natural.Hit();Assert(natural.Done&&natural.Player.Count==2,"natural ends play");
+    var bust=new Round([9,4,6,3,8]);bust.Hit();Assert(bust.Result.Contains("bust"),"player bust");
+    var draw=new Round([9,10,6,19]);draw.Stand();Assert(draw.Result.StartsWith("Push"),"dealer stands on 17");
+    new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();var table=window.BlackjackWindow();table.Measure(new Size(800,510));table.Arrange(new Rect(0,0,800,510));
+    var scene=(Grid)table.Content;
+    scene.Measure(new Size(786,470));scene.Arrange(new Rect(0,0,786,470));scene.UpdateLayout();
+    var dealer=(Image)((Grid)scene.Children[1]).Children[0];
+    Assert(dealer.Source.Width>0&&dealer.ActualWidth>=290,"embedded dealer portrait loads");
+    Assert(scene.Children[0].DesiredSize.Height<=470&&scene.Children[0].DesiredSize.Width<=480,"blackjack fits with caption");
+    var preview=new RenderTargetBitmap((int)scene.ActualWidth,(int)scene.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+    preview.Render(scene);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(preview));
+    using(var imageFile=File.Create("obj/blackjack120.png"))encoder.Save(imageFile);
+    table.Close();
+    var mock=Directory.CreateDirectory(Path.Combine(dir.FullName,"launch-test"));
+    File.WriteAllText(Path.Combine(mock.FullName,"vodka-continued.exe"),"fixture");
+    var selectedProfile=Profile.At(mock.FullName).Single();
+    Assert(LaunchInfo(selectedProfile).FileName.EndsWith("vodka-continued.exe"),"runner only fallback");
+    var frontend=Path.Combine(mock.FullName,"vodka-continued-launcher.exe");
+    File.WriteAllText(frontend,"fixture");
+    var start=LaunchInfo(selectedProfile);
+    Assert(start.WorkingDirectory==mock.FullName&&start.FileName==frontend&&!start.UseShellExecute,"Vodka Continued opens the launcher UI");
+    Assert(Profile.At(mock.FullName).Single()==selectedProfile,"frontend preserves runner profile identity");
+    File.Delete(Path.Combine(mock.FullName,"vodka-continued.exe"));
+    try{LaunchInfo(selectedProfile);throw new Exception("stale profile accepted");}catch(IOException){Assert(true,"missing runner rejected");}
+    Assert(LaunchInfo(Profile.FrontOnly(mock.FullName).Single()).FileName==frontend,"standalone launcher");
+    File.Delete(frontend);
+    foreach(var name in new[]{"vodka.exe","ScarlettLauncher.exe"}){
+     File.WriteAllText(Path.Combine(mock.FullName,name),"fixture");
+     var expected=Path.Combine(mock.FullName,name=="vodka.exe"?"vodka-launcher.exe":name);
+     File.WriteAllText(expected,"fixture");
+     Assert(LaunchInfo(Profile.At(mock.FullName).Single(p=>p.Exe==name)).FileName==expected,"launch target for "+name);
+     File.Delete(Path.Combine(mock.FullName,name));
+     if(name=="vodka.exe")File.Delete(expected);
+    }
+    TestBuilds(mock.FullName,Assert);
+    var testProfile=new Profile("Mock",mock.FullName,"Vodka Continued","vodka-continued.exe");
+    var beforeCfg=window.cfg;var beforeProfiles=window.detectedProfiles;
+    window.cfg=new Config{Builds=[new(Sources[0].Repo,mock.FullName,"vodka-continued-1.1.3","fixture.zip","",new())]};
+    window.detectedProfiles=[testProfile];
+    window.releasesByBuild[Sources[0]]=new ReleaseData("v1.1.4","",[new Asset("fixture.zip","",1,null)]);
+    window.BuildMode(true);
+    Assert(window.BuildTab.Content.ToString()=="Launchers (1)"&&window.BuildCards.Children.Count==Sources.Length&&window.ModPage.Visibility==Visibility.Collapsed,"startup update badge and launcher cards");
+    window.cfg.Builds[0]=window.cfg.Builds[0] with{Version="v1.1.4"};window.RenderBuilds();
+    Assert(window.BuildTab.Content.ToString()=="Launchers","updated launcher clears badge");
+    window.cfg=beforeCfg;window.detectedProfiles=beforeProfiles;window.releasesByBuild.Clear();window.BuildMode(false);window.View(false);
+   }
+   {
+    var prior=window.cfg;
+    var priorDetected=window.detectedProfiles;
+    var hiddenProfile=new Profile("Vodka Continued",dir.FullName,"Vodka Continued","vodka-continued.exe");
+    var otherProfile=hiddenProfile with{Dir=dir.FullName+"-different"};
+    window.cfg=new Config{Preferred=Identity(hiddenProfile)};
+    window.detectedProfiles=[hiddenProfile,otherProfile];
+    window.SetHidden(hiddenProfile,true,()=>{});
+    window.cfg=JsonSerializer.Deserialize<Config>(JsonSerializer.Serialize(window.cfg))!;
+    window.ApplyProfileFilter(null,true);
+    Assert(window.cfg.Preferred==""&&window.IsHidden(hiddenProfile)&&!window.IsHidden(otherProfile)&&window.Profiles.Items.Count==1&&window.profile==null,"hidden profiles persist without selecting the wrong launcher");
+    window.SetHidden(otherProfile,true,()=>{});
+    window.ApplyProfileFilter(null,true);
+    Assert(window.Profiles.Items.Count==0&&window.HiddenButton.Visibility==Visibility.Visible,"all hidden profiles remain recoverable");
+    window.SetHidden(hiddenProfile,false,()=>{});
+    window.ApplyProfileFilter(null,true);
+    Assert(window.Profiles.Items.Count==1&&window.Profiles.Items.Contains(hiddenProfile),"restore one launcher without unhiding others");
+    try{window.SetHidden(hiddenProfile,true,()=>throw new IOException());}catch(IOException){}
+    Assert(!window.IsHidden(hiddenProfile),"hide rolls back if preferences cannot be saved");
+    window.cfg=prior;window.detectedProfiles=priorDetected;
+   }
    var seen=Path.Combine(dir.FullName,"notes");
    int opens=0;
    Assert(History().First()==AppVersion&&History().Contains("1.0")&&History().All(v=>NotesText(v).Length>0),"offline release history");
@@ -340,6 +465,24 @@ partial class Manager{
    var toolCheck=CompareArchive(fixture,probe,[probe],toolsZip,"demo/tools","1","tools.zip",Digest(toolsZip));
    Assert(toolCheck?.Files.Count==3&&toolCheck.Files.Any(x=>x.Key.EndsWith("data.txt")),"ignore installer tools while retaining in-script tools data");
    File.Delete(sampleScript);
+   Assert(Importable("Pack.7Z")&&LabName("Pack.7z")&&SourceZip("Pack-source.7z")&&Allowed(new Asset("Pack.7z","https://github.com/demo/racer/releases/download/v1/Pack.7z",45,null),"demo/racer"),"7z import and release selection");
+   var largeZip=MakeZip("large",["Large.asi",..Enumerable.Range(0,2050).Select(i=>"data/"+i+".png")]);
+   using(var large=ZipFile.OpenRead(largeZip)){
+    var files=IndexZip(large);
+    Assert(ArchiveLayout(files,fixture,folder,Path.Combine(dir.FullName,"large-map"),null,true).Count==2051,"large ZIP with 2051 components");
+   }
+   if(File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"7-Zip","7z.exe"))){
+    var sevenWork=Directory.CreateDirectory(Path.Combine(dir.FullName,"seven")).FullName;
+    Directory.CreateDirectory(Path.Combine(sevenWork,"assets"));
+    File.WriteAllText(Path.Combine(sevenWork,"Mod.asi"),"test fixture");
+    File.WriteAllText(Path.Combine(sevenWork,"assets","map.ini"),"settings");
+    File.WriteAllText(Path.Combine(sevenWork,"assets","empty.txt"),"");
+    var info=new ProcessStartInfo(SevenTool()){WorkingDirectory=sevenWork,UseShellExecute=false,CreateNoWindow=true,ArgumentList={"a","-t7z","-bso0","sample.7z","Mod.asi","assets"}};
+    using var pack=Process.Start(info)!;pack.WaitForExit();
+    var output=ConvertSeven(Path.Combine(sevenWork,"sample.7z"));
+    var extracted=Unpack(output,fixture,folder);
+    Assert(extracted.Count==3&&extracted.All(x=>Digest(x.Source)==Digest(Path.Combine(sevenWork,Path.GetRelativePath(Path.Combine(sevenWork,"extracted"),x.Source)))),"solid 7z conversion and extraction preserve exact contents");
+   }
    var nested=MakeZip("nested","Release/Mod.asi","Release/Mod.ini");
    using(var outer=ZipFile.Open(nested,ZipArchiveMode.Update)){
     using var stream=outer.CreateEntry("bundles/source.zip").Open();
@@ -716,6 +859,7 @@ partial class Manager{
   finally{dir.Delete(true);}
  }
 }
+
 
 
 

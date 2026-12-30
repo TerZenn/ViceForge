@@ -1,6 +1,6 @@
 partial class Manager{
  CancellationTokenSource? cancel;
- static readonly string[] Markers=Profile.Runners.Keys.ToArray();
+ static readonly string[] Markers=Profile.Runners.Keys.Concat(Profile.Frontends.Keys).ToArray();
  static List<string> SearchDrives(string[] roots,CancellationToken token,IProgress<string> progress){
   HashSet<string> hits=new(StringComparer.OrdinalIgnoreCase);
   int count=0;
@@ -62,7 +62,7 @@ partial class Manager{
      hits.AddRange(Profile.KnownRunners().Select(x=>x.Dir));
     cfg.Extra=cfg.Extra.Concat(hits).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     if(cfg.Root==""&&hits.Count>0)cfg.Root=hits[0];
-    Reload();Save();Say("Search complete. Select the launcher you actually use. Check the folder path for duplicates.");
+    Reload();Save();_ = CheckBuilds(false);Say("Search complete. Select the launcher you actually use. Check the folder path for duplicates.");
    }catch(OperationCanceledException){Say("Scan canceled. Previous profiles retained.");}
    finally{cancel.Dispose();cancel=null;Detect.Content="Find launchers";}
   });

@@ -53,7 +53,7 @@ partial class Manager{
  }
  void UpgradeWorking(Profile p){
   // Older builds only stored paths. Avoid guessing when profiles share a folder.
-  if(!cfg.Working.Any(k=>!k.Contains('|'))||Profiles.Items.OfType<Profile>().Any(other=>
+  if(!cfg.Working.Any(k=>!k.Contains('|'))||Profiles.Items.OfType<Profile>().Concat(detectedProfiles).Any(other=>
    !Paths.Equals(Identity(other),Identity(p))&&(Paths.Equals(other.Dir,p.Dir)||Paths.Equals(other.Runner,p.Runner))))return;
   bool changed=false;
   foreach(var item in installed.Where(i=>!i.Core&&cfg.Working.Contains(i.Key,Paths))){

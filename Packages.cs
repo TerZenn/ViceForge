@@ -15,8 +15,9 @@ partial class Manager{
   public bool Keep;
   public string PackageId="";
  }
+ const int ArchiveEntryLimit=65536;
  static Dictionary<string,ZipArchiveEntry> IndexZip(ZipArchive zip,bool staging=false){
-  if(zip.Entries.Count>1024)throw new InvalidDataException("ZIP exceeds 1,024 entries.");
+  if(zip.Entries.Count>ArchiveEntryLimit)throw new InvalidDataException("ZIP exceeds 65,536 entries.");
   var files=new Dictionary<string,ZipArchiveEntry>(Paths);
   long total=0;
   foreach(var z in zip.Entries){
@@ -130,6 +131,7 @@ partial class Manager{
  }
  void Plan(List<Part> parts,string repo,Item? target){
   if(target!=null&&!parts.Any(x=>x.Plugin&&Paths.Equals(x.Key,target.Key)))throw new IOException("Update does not contain the selected plugin.");
+  var resources=cfg.Resources.ToDictionary(x=>x.Path,Paths);
   foreach(var part in parts){
    var key=part.Key;Guard(key);
    if(SharedSetup(key)&&part.Plugin)throw new IOException("Shared setup file: "+key);
@@ -150,7 +152,7 @@ partial class Manager{
     part.Dest=key;
     if(File.Exists(key)){
      part.Previous=Digest(key);
-     var record=cfg.Resources.FirstOrDefault(r=>Paths.Equals(r.Path,key));
+     var record=resources.GetValueOrDefault(key);
      var ours=record!=null&&record.Created&&record.Owners.All(o=>parts.Any(x=>x.Plugin&&Paths.Equals(x.Key,o))&&cfg.Data.TryGetValue(o,out var info)&&Paths.Equals(info.Repo,repo))&&record.Hash==part.Previous;
      part.Keep=ConfigFile(key)||part.Hash==part.Previous;
      if(!part.Keep&&(!ours||SharedSetup(key)))throw new IOException("Existing shared or modified file differs: "+key);
@@ -174,6 +176,7 @@ partial class Manager{
  }
  void Commit(List<Part> parts,string repo,string tag,Action save){
   var snapshot=JsonSerializer.Serialize(cfg);
+  var resources=cfg.Resources.ToDictionary(x=>x.Path,Paths);
   var done=new List<(string dest,string? backup)>();var dirs=new List<string>();
   var batch=Guid.NewGuid().ToString("N");
   var owners=parts.Where(x=>x.Plugin).Select(x=>x.Key).ToList();
@@ -194,10 +197,10 @@ partial class Manager{
      }finally{File.Delete(pending);}
     }
     if(part.Plugin){cfg.Data[part.Key]=new(repo,tag,part.Hash,false,batch);continue;}
-    var old=cfg.Resources.FirstOrDefault(x=>Paths.Equals(x.Path,dest));
-    if(old!=null)cfg.Resources.Remove(old);
-    cfg.Resources.Add(new(dest,part.Keep?part.Previous:part.Hash,!part.Keep||old?.Created==true,(old?.Owners??[]).Union(OwnersFor(dest,owners),Paths).ToList()));
+    var old=resources.GetValueOrDefault(dest);
+    resources[dest]=new(dest,part.Keep?part.Previous:part.Hash,!part.Keep||old?.Created==true,(old?.Owners??[]).Union(OwnersFor(dest,owners),Paths).ToList());
    }
+   cfg.Resources=resources.Values.ToList();
    cfg.Comparisons.RemoveAll(m=>owners.Contains(m.Key,Paths));
    cfg.CreatedFolders=cfg.CreatedFolders.Union(dirs,Paths).ToList();
    save();
@@ -230,6 +233,12 @@ partial class Manager{
  async Task InstallParts(string path,string hash,Profile p,string folder,string repo,string tag,Item? target,bool automatic=false){
   using var locked=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
   if(!Paths.Equals(hash,await FileHashAsync(path)))throw new IOException("File changed after review.");
+  var original=path;
+  if(Seven(path)){
+   Say("Reading 7z / "+Path.GetFileName(path));
+   path=await Task.Run(()=>ConvertSeven(original));
+  }
+  using var converted=original==path?null:File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
   if(!Binary(path)&&!await ReviewArchive(path,p,repo,tag,target,automatic))return;
   var parts=await Task.Run(()=>Unpack(path,p,folder,target?.Key,true));
   async Task<bool> CheckFile(string file,string digest){
@@ -238,7 +247,7 @@ partial class Manager{
    if(!reviewed)automatic=false;
    return true;
   }
-  if(!Binary(path)&&vtKey==""&&(automatic||parts.Any(x=>x.Plugin&&ScriptEntry(x.Key)))&&!await CheckFile(path,hash))return;
+  if(!Binary(path)&&vtKey==""&&(automatic||parts.Any(x=>x.Plugin&&ScriptEntry(x.Key)))&&!await CheckFile(original,hash))return;
   var index=0;
   foreach(var part in parts){
    index++;

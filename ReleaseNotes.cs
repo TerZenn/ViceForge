@@ -21,7 +21,7 @@ partial class Manager {
  }
  void FirstLaunch(object? sender,EventArgs args){
   ContentRendered-=FirstLaunch;
-  autoReady=true;QueueLinks();
+  autoReady=true;StartWatching();QueueLinks();_ = CheckBuilds(false);
   try{ShowOnce(NotesFolder,AppVersion,()=>ShowNotes(false));}
   catch(Exception ex){Say("Release notes / "+ex.Message);}
   if(IsVisible&&cfg.Root=="")Folder(this,new());
@@ -29,14 +29,14 @@ partial class Manager {
  void OpenNotes(object sender,RoutedEventArgs e)=>ShowNotes(true);
  void ShowNotes(bool history){
   var dialog=new Window{
-   Owner=this,Title="ViceForge "+AppVersion+" — Release notes",ShowInTaskbar=false,
+   Owner=this,Title="Vice Forge Launcher "+AppVersion+" — Release notes",ShowInTaskbar=false,
    WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=536,SizeToContent=SizeToContent.Height,
    Background=Background,Foreground=Foreground,ResizeMode=ResizeMode.NoResize,FontFamily=FontFamily
   };
   WindowChrome.SetWindowChrome(dialog,new WindowChrome{CaptionHeight=78,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(0),CornerRadius=new CornerRadius(0),UseAeroCaptionButtons=false});
   var panel=new StackPanel{Margin=new Thickness(28,24,28,22)};
   dialog.Content=new Border{BorderBrush=Brushes.SlateGray,BorderThickness=new Thickness(1),Child=panel};
-  panel.Children.Add(new TextBlock{Text="VICEFORGE    /    v"+AppVersion,Foreground=Brushes.Turquoise,FontWeight=FontWeights.Bold,FontSize=13});
+  panel.Children.Add(new TextBlock{Text="VICE FORGE LAUNCHER    /    v"+AppVersion,Foreground=Brushes.Turquoise,FontWeight=FontWeights.Bold,FontSize=13});
   panel.Children.Add(new TextBlock{Text=history?"Release history":"What’s new",FontWeight=FontWeights.Bold,FontSize=29,Margin=new Thickness(0,4,0,4)});
   var body=new StackPanel();
   panel.Children.Add(new ScrollViewer{Content=body,MaxHeight=Math.Min(350,SystemParameters.WorkArea.Height*0.5),VerticalScrollBarVisibility=ScrollBarVisibility.Auto});

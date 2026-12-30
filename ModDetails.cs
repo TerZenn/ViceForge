@@ -44,7 +44,7 @@ partial class Manager {
   DetailsSource.Text=item.AvId==""?"PORTWATCH":item.ListingId==""?"aVIary":"PORTWATCH   +   aVIary";
   DetailsTitle.Text=item.Name;
   DetailsStats.Text=item.Stats.Label+(order=="Most downloaded"&&item.Stats.Downloads==null?"  Downloads unavailable":"")+(order=="Newest"&&item.Stats.Added.HasValue?$"  Added {item.Stats.Added:MMM d, yyyy}":"");
-  DetailsText.Text=item.Description==""?"No description supplied. Select Mod page below to read the listing inside ViceForge.":item.Description;
+  DetailsText.Text=item.Description==""?"No description supplied. Select Mod page below to read the listing inside Vice Forge Launcher.":item.Description;
   DetailsWarning.Text=item.Warning;
   DetailsScroll.ScrollToTop();
  }

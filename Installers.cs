@@ -64,7 +64,7 @@ partial class Manager {
  string? ChooseInstaller(string[] choices,Profile p,bool managed){
   var dlg=new Window{Title="Choose installation method",Owner=this,Background=Background,Foreground=Foreground,Width=740,Height=430,MinWidth=530,MinHeight=340,WindowStartupLocation=WindowStartupLocation.CenterOwner};
   var panel=new DockPanel{Margin=new Thickness(20)};dlg.Content=panel;
-  var title=new TextBlock{Text=p.Label+"   /   "+p.Runner+"\nSelect one file to review before running it. PS1 uses Windows PowerShell under your execution policy. CMD and BAT run in Command Prompt and can call PowerShell. SH requires Git Bash. External installers control their own destinations and prompts.\n"+(managed?"Skip installers to merge supported mod files with ViceForge.":"This bundle requires external setup. Choose the Windows installer for your launcher."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)};
+  var title=new TextBlock{Text=p.Label+"   /   "+p.Runner+"\nSelect one file to review before running it. PS1 uses Windows PowerShell under your execution policy. CMD and BAT run in Command Prompt and can call PowerShell. SH requires Git Bash. External installers control their own destinations and prompts.\n"+(managed?"Skip installers to merge supported mod files with Vice Forge Launcher.":"This bundle requires external setup. Choose the Windows installer for your launcher."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)};
   DockPanel.SetDock(title,Dock.Top);panel.Children.Add(title);
   var bar=new WrapPanel{Margin=new Thickness(0,14,0,0)};DockPanel.SetDock(bar,Dock.Bottom);panel.Children.Add(bar);
   Button Add(string label){var b=new Button{Content=label,Style=(Style)FindResource(typeof(Button))};bar.Children.Add(b);return b;}
@@ -112,7 +112,7 @@ partial class Manager {
    if(vtKey!="")Say(await Reputation(hash));
    else if(!ReportDialog(Path.GetFileName(exe),hash,true))return false;
    var origin=repo==""?"Local import":repo;
-   if(!Preview("External installer",$"{origin} / {Path.GetFileName(path)}\n{p.Label} / {p.Runner}\nThe complete archive will be staged, including any nested ZIPs. The installer can run other files and change your PC. Select the runner shown above. ViceForge records changes in its mod folders. Setup can modify other paths and shared files outside ViceForge's control.",
+   if(!Preview("External installer",$"{origin} / {Path.GetFileName(path)}\n{p.Label} / {p.Runner}\nThe complete archive will be staged, including any nested ZIPs. The installer can run other files and change your PC. Select the runner shown above. Vice Forge Launcher records changes in its mod folders. Setup can modify other paths and shared files outside ViceForge's control.",
     new[]{choice,"SHA-256 "+hash,vtKey==""?"No automatic VirusTotal verdict.":"No detections reported for the selected file.","Companion files are not individually verified. Only proceed if you trust the entire bundle.","", "Bundle contents"}.Concat(files.Keys).ToArray(),"Run installer",false,out _))return false;
    await Task.Run(()=>StageSupport(files,choice,temp));
    if(Ready()!=p||await FileHashAsync(exe)!=hash)throw new IOException("Installer or profile changed.");
@@ -121,7 +121,7 @@ partial class Manager {
    var before=await Task.Run(()=>Snapshot(p));
    if(Ready()!=p||await FileHashAsync(exe)!=hash)throw new IOException("Installer or profile changed.");
    using var process=Process.Start(start)??throw new IOException("Installer could not start.");
-   Say("Complete setup in the installer window. ViceForge will wait.");
+   Say("Complete setup in the installer window. Vice Forge Launcher will wait.");
    await process.WaitForExitAsync();
    MessageBox.Show(this,"Wait for all setup windows to finish, then click OK to record changes in "+p.Runner+".","Finish tracking setup",MessageBoxButton.OK,MessageBoxImage.Information);
    var changes=await Task.Run(()=>Difference(before,Snapshot(p),payload));

@@ -119,8 +119,8 @@ partial class Manager {
  }
  async Task<bool> ScanPackage(Item item,bool enable){
   var dir=Path.GetDirectoryName(item.PathName)!;
-  var files=PackageFiles(dir).Take(1025).ToArray();
-  if(files.Length>1024)throw new IOException("Package exceeds scan limit.");
+  var files=PackageFiles(dir).Take(ArchiveEntryLimit+1).ToArray();
+  if(files.Length>ArchiveEntryLimit)throw new IOException("Package exceeds scan limit.");
   JsonElement manifest;
   using(var stream=File.OpenRead(item.PathName))manifest=ReadManifest(stream);
   if(!Paths.Equals(TextField(manifest,"id"),item.PackageId))throw new IOException("Package ID changed.");

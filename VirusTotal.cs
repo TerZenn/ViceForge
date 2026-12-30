@@ -57,7 +57,7 @@ partial class Manager{
  bool ReportDialog(string? name,string? hash,bool gate)=>ReportDialog(name,hash,gate,out _);
  bool ReportDialog(string? name,string? hash,bool gate,out bool reviewed){
   bool accepted=false;
-  var win=new Window{Title="ViceForge   /   VirusTotal",Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,Width=660,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize};
+  var win=new Window{Title="Vice Forge Launcher   /   VirusTotal",Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,Width=660,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize};
   var panel=new StackPanel{Margin=new Thickness(24)};win.Content=panel;
   void Label(string s,int size=14)=>panel.Children.Add(new TextBlock{Text=s,FontSize=size,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
   StackPanel Bar(){var row=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,14)};panel.Children.Add(row);return row;}
@@ -91,7 +91,7 @@ partial class Manager{
    ButtonFor(actions,"Cancel",()=>win.DialogResult=false);
   }else{
    Label("Automatic checks   /   optional personal API key",17);
-   Label("With a key, ViceForge sends hashes during scans, installation and enabling. Flagged, missing or failed results block those changes. Free personal accounts allow 4 requests per minute. The key stays in memory until you close ViceForge.");
+   Label("With a key, Vice Forge Launcher sends hashes during scans, installation and enabling. Flagged, missing or failed results block those changes. Free personal accounts allow 4 requests per minute. The key stays in memory until you close Vice Forge Launcher.");
    var input=new PasswordBox{Password=vtKey,Padding=new Thickness(8),MaxLength=64};panel.Children.Add(input);
    var ask=new CheckBox{Content="Offer manual review before installation and enabling when no key is set",Foreground=Foreground,IsChecked=promptVT,Margin=new Thickness(0,14,0,14)};panel.Children.Add(ask);
    var actions=Bar();

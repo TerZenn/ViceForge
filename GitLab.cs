@@ -3,7 +3,7 @@ using System.Net.Http;
 partial class Manager {
  static bool LabPath(string path)=>path.Length<=255 && path.Contains('/') &&
   path.Split('/').All(s=>Regex.IsMatch(s,@"\A[A-Za-z0-9_][A-Za-z0-9_.-]*\z"));
- static bool LabName(string name)=>Regex.IsMatch(name,@"\A[a-z0-9_-][a-z0-9_ .()-]{0,135}\.(zip|dll|asi)\z",RegexOptions.IgnoreCase);
+ static bool LabName(string name)=>Regex.IsMatch(name,@"\A[a-z0-9_-][a-z0-9_ .()-]{0,135}\.(zip|7z|dll|asi)\z",RegexOptions.IgnoreCase);
  record LabAsset(string Project,long Id,Uri Link,Uri? Checksum)
   :Asset(Uri.UnescapeDataString(Link.Segments.Last()),Link.AbsoluteUri,0,null);
 
