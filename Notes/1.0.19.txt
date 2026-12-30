@@ -1,0 +1,12 @@
+Vice Forge Launcher
+Select a launcher profile and click Launch to open it directly. The button shows the selected launcher and its tooltip shows the executable path.
+
+Vodka and Vodka Continued open their launcher windows. If the launcher is missing, the app reports the expected path and leaves the game closed.
+
+The action log starts taller. Drag its handle up or down, or focus it and use the arrow keys. Double-click the handle to restore the default split.
+
+The portable file is now Vice Forge Launcher.exe. Your saved profiles carry over.
+
+Use the minus button beside a launcher to hide it. Open Hidden launchers to restore it. Hiding the default asks before clearing it. Your files and mods stay in place.
+
+ZIP and 7z archives support up to 65,536 entries within the existing size limits. For .7z files, install 7-Zip in Program Files. The launcher checks before downloading and can open the official 7-Zip website.
