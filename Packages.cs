@@ -227,12 +227,18 @@ partial class Manager{
   }
   var yes=w.ShowDialog()==true;include=check.IsChecked==true;return yes;
  }
- async Task InstallParts(string path,string hash,Profile p,string folder,string repo,string tag,Item? target){
+ async Task InstallParts(string path,string hash,Profile p,string folder,string repo,string tag,Item? target,bool automatic=false){
   using var locked=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
   if(!Paths.Equals(hash,await FileHashAsync(path)))throw new IOException("File changed after review.");
-  if(!Binary(path)&&!await ReviewArchive(path,p,repo,tag,target))return;
+  if(!Binary(path)&&!await ReviewArchive(path,p,repo,tag,target,automatic))return;
   var parts=await Task.Run(()=>Unpack(path,p,folder,target?.Key,true));
-  if(parts.Any(x=>x.Plugin&&ScriptEntry(x.Key))&&vtKey==""&&!await Gate(path,hash))return;
+  async Task<bool> CheckFile(string file,string digest){
+   if(!automatic||vtKey!="")return await Gate(file,digest);
+   if(!ReportDialog(Path.GetFileName(file),digest,true,out var reviewed))return false;
+   if(!reviewed)automatic=false;
+   return true;
+  }
+  if(!Binary(path)&&vtKey==""&&(automatic||parts.Any(x=>x.Plugin&&ScriptEntry(x.Key)))&&!await CheckFile(path,hash))return;
   var index=0;
   foreach(var part in parts){
    index++;
@@ -244,7 +250,7 @@ partial class Manager{
      var wait=calls.Peek().AddSeconds(61)-DateTime.UtcNow;
      if(wait>TimeSpan.Zero){Say("Waiting for VirusTotal quota.");await Task.Delay(wait);}
     }
-    if(!await Gate(part.Source,part.Hash))return;
+    if(!await CheckFile(part.Source,part.Hash))return;
    }
   }
   if(parts[0].PackageId!=""){
@@ -258,7 +264,8 @@ partial class Manager{
   if(target?.PackageId.Length>0)throw new IOException("Expected a VISE package.");
   await Task.Run(()=>Plan(parts,repo,target));
   var lines=parts.Select(x=>(x.Source==path?Path.GetFileName(path):Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source))+"  ->  "+(x.Keep?"Keep existing":x.Previous!=""?"Update with backup":x.Plugin?"New entry":"Add")+"   •   "+(x.Plugin&&x.Previous==""?x.Key:x.Dest)).ToArray();
-  if(!Preview("Review installation",$"{(repo==""?"Local import":repo)}   {tag}\nCheck each destination. Disabled installs add .disabled to new entries. Existing entries keep their state. Scripts can execute in game. Existing settings are preserved.",lines,target==null?"Install disabled":"Update • new entries off",false,out var enableNew,parts.Any(x=>x.Plugin&&x.Previous=="")))return;
+  bool enableNew=false;
+  if(!(automatic&&target!=null&&SameEntries(p,target,parts))&&!Preview("Review installation",$"{(repo==""?"Local import":repo)}   {tag}\nCheck each destination. Disabled installs add .disabled to new entries. Existing entries keep their state. Scripts can execute in game. Existing settings are preserved.",lines,target==null?"Install disabled":"Update • new entries off",false,out enableNew,parts.Any(x=>x.Plugin&&x.Previous=="")))return;
   if(Ready()!=p)throw new IOException("Profile changed.");
   ActivateNew(parts,enableNew);
   await Task.Run(()=>Commit(parts,repo,tag,Save));

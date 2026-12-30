@@ -81,14 +81,22 @@ partial class Manager {
   return !runtime.Any(x=>Binary(x)&&Protected(Path.GetFileName(x)))&&
    runtime.Any(x=>Binary(x)||Script(x)||Rhai(x)||Lua(x)||Paths.Equals(Path.GetFileName(x),Manifest));
  }
- async Task<bool> ReviewArchive(string path,Profile p,string repo,string tag,Item? target){
+ async Task<bool> ReviewArchive(string path,Profile p,string repo,string tag,Item? target,bool automatic=false){
   using var zip=ZipFile.OpenRead(path);
   var files=IndexZip(zip,true);
   var choices=SetupOptions(files.Keys);
-  var choice=choices.Length==0?"":ChooseInstaller(choices,p,CanManage(files.Keys));
+  var managed=CanManage(files.Keys);
+  var skipSetup=automatic&&managed&&target!=null;
+  if(skipSetup&&choices.Length>0){
+   try{
+    var layout=ArchiveLayout(new(files,Paths),p,Path.GetDirectoryName(target!.Key)!,Path.Combine(Path.GetDirectoryName(path)!,"extracted"),target.Key,true);
+    skipSetup=layout.Any(part=>part.Plugin&&Paths.Equals(part.Key,target.Key));
+   }catch(InvalidDataException){skipSetup=false;}
+  }
+  var choice=choices.Length==0||skipSetup?"":ChooseInstaller(choices,p,managed);
   if(choice==null)return false;
   if(choice==""){
-   foreach(var pair in files.Where(x=>Nested(x.Key)))if(!ReviewInner(pair.Value))return false;
+   foreach(var pair in files.Where(x=>Nested(x.Key)))if(!automatic&&!ReviewInner(pair.Value))return false;
    var utilities=BundledUtilities(files.Keys);
    var skipped=files.Keys.Count(x=>utilities.Contains(x)||SkipTool(x));
    if(skipped>0)Say($"Skipping {skipped} setup, utility and source files. No installer will run.");

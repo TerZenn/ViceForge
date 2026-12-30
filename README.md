@@ -1,6 +1,6 @@
-# ViceForge 1.0.17
+# ViceForge 1.0.18
 
-Use **Update selected** for a single release review or **Update all** to check the current launcher and review confirmed updates one package at a time, even if search hides some results. Normal compatibility, installer and VirusTotal prompts remain in place.
+Use **Update selected** for a single release review or **Update all** to check the current launcher and include all available updates, even those hidden by search. After one batch confirmation, locally confirmed mods with a single matching stable build and unchanged entry set install automatically. Required installers, ambiguous builds and VISE package replacements retain review. Optional setup tools and nested ZIPs are ignored for automatic updates. A session VirusTotal API key enables unattended checks. Flagged, missing or failed API results block the update. Without a key, manual VirusTotal prompts remain and skipping a report restores installation review.
 
 **Mod options** includes file details, scanning, linking, local compatibility notes and removal. **Library tools** includes update checks, ZIP comparisons, profile scanning, component view, setup history and Trash. Marking a mod as working only updates a local preference for its installed path. Launcher icons come from detected executables when available.
 
@@ -66,7 +66,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.17/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.18/ViceForge.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

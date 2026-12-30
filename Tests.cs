@@ -199,7 +199,15 @@ partial class Manager{
     Assert(!window.ConfirmedHere(fixture with{Exe="other.exe"},qa)&&!window.ConfirmedHere(fixture with{Dir="other"},qa),"local confirmation isolated by launcher and installation");
     Assert(!window.ConfirmedReview(fixture,qc.Repo,qc,false,"")&&!window.ConfirmedReview(fixture,qa.Repo,qa,true,""),"other mods and imports retain prompts");
     Assert(window.ConfirmedReview(fixture,qa.Repo,null,false,"")&&!window.ConfirmedReview(fixture,qa.Repo,null,false,"other"),"discover review checks selected destination");
+    var pairParts=new List<Part>{new("a","a",true){Previous="old"},new("b","b",true){Previous="old"}};
+    Assert(window.SameEntries(fixture,qa,pairParts)&&!window.BatchEligible(fixture,qc),"only confirmed batch groups qualify");
+    Assert(!window.SameEntries(fixture,qa,[pairParts[0]])&&!window.SameEntries(fixture,qa,[..pairParts,new("c","c",true)]),"changed entry sets require review");
+    Assert(!window.BatchEligible(fixture with{Exe="other.exe"},qa),"automatic updates isolated by profile");
+    var stableAsset=new Asset("mod.zip","",1,null);
+    Assert(SingleBuild(fixture,[stableAsset])&&!SingleBuild(fixture,[stableAsset,stableAsset])&&!SingleBuild(fixture,[stableAsset with{name="VISE-Runner-Bundle-1-windows-x64.zip"}]),"ambiguous builds and runner setup retain review");
+    Assert(!SingleBuild(fixture with{Family="Vodka"},[stableAsset with{name="mod-scarlett.zip"}]),"other launcher build requires review");
     window.SetWorking(fixture,qb,false);
+    Assert(!window.BatchEligible(fixture,qa),"revoking confirmation disables automatic updates");
     Assert(!window.ConfirmedHere(fixture,qa)&&!window.ConfirmedHere(fixture,qb),"remove confirmation for entire group");
     qa.Version="1.0";
     var qList=window.UpdateQueue();
@@ -698,7 +706,7 @@ partial class Manager{
     },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
    }
    foreach(var button in new[]{"Skip review and continue","Reviewed • Continue"}){
-    ClickDialog(button);Assert(window.ReportDialog("mock.asi",sha,true),"manual VirusTotal / "+button);
+    ClickDialog(button);Assert(window.ReportDialog("mock.asi",sha,true,out var accepted)&&accepted==button.StartsWith("Reviewed"),"manual VirusTotal / "+button);
    }
    foreach(var button in new[]{"Install and enable","Install disabled"}){
     ClickDialog(button);Assert(window.Preview("Review","Test",["demo"],"Install disabled",false,out var enabled,true)&&enabled==(button=="Install and enable"),"activation decision / "+button);

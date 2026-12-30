@@ -22,11 +22,16 @@ partial class Manager{
   var date=DateTimeOffset.FromUnixTimeSeconds(attr.GetProperty("last_analysis_date").GetInt64());
   return $"VT 0/{other} flagged • {date:yyyy-MM-dd}";
  }
- async Task<string> Reputation(string hash,bool record=true){
+ async Task<string> Reputation(string hash,bool record=true,bool waitForQuota=false){
   _=Report(hash);
   var now=DateTime.UtcNow;
   while(calls.TryPeek(out var t)&&now-t>TimeSpan.FromMinutes(1))calls.Dequeue();
-  if(calls.Count>=4)throw new Exception("VirusTotal rate limit. Retry in a minute.");
+  if(calls.Count>=4){
+   if(!waitForQuota)throw new Exception("VirusTotal rate limit. Retry in a minute.");
+   Say("Waiting for VirusTotal quota.");
+   await Task.Delay(calls.Peek().AddSeconds(61)-now);
+   return await Reputation(hash,record,true);
+  }
   calls.Enqueue(now);
   using var req=new HttpRequestMessage(HttpMethod.Get,"https://www.virustotal.com/api/v3/files/"+hash.ToLowerInvariant());
   req.Headers.Add("x-apikey",vtKey);
@@ -49,7 +54,9 @@ partial class Manager{
    if(ReportDialog(it?.Name,hash,false)&&it!=null&&vtKey!="")await Inspect(it);
   });
  }
- bool ReportDialog(string? name,string? hash,bool gate){
+ bool ReportDialog(string? name,string? hash,bool gate)=>ReportDialog(name,hash,gate,out _);
+ bool ReportDialog(string? name,string? hash,bool gate,out bool reviewed){
+  bool accepted=false;
   var win=new Window{Title="ViceForge   /   VirusTotal",Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,Width=660,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize};
   var panel=new StackPanel{Margin=new Thickness(24)};win.Content=panel;
   void Label(string s,int size=14)=>panel.Children.Add(new TextBlock{Text=s,FontSize=size,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
@@ -68,7 +75,7 @@ partial class Manager{
     if(!gate){ShowReport(win,hash);return;}
     bool? answer=null;
     ShowPage(win,Report(hash),"VirusTotal","ReportBrowser",ReportSite,b=>answer=b);
-    if(answer.HasValue){Say((answer.Value?"Manual review accepted / ":"VirusTotal review skipped / ")+name);win.DialogResult=true;}
+    if(answer.HasValue){accepted=answer.Value;Say((answer.Value?"Manual review accepted / ":"VirusTotal review skipped / ")+name);win.DialogResult=true;}
    });ButtonFor(tools,"Copy SHA-256",()=>Clipboard.SetText(hash));
   }else {
    Label("Select an installed file or paste its SHA-256 below to view a report without a key.");
@@ -79,7 +86,7 @@ partial class Manager{
   if(gate){
    Label("VirusTotal has not been verified automatically. Cancel if the report is missing, suspicious or unclear.");
    Label("Continue to the next step to confirm installation or activation. Skipping does not verify the file.");
-   var actions=Bar();ButtonFor(actions,"Reviewed • Continue",()=>{Say("Manual review accepted / "+name);win.DialogResult=true;});
+   var actions=Bar();ButtonFor(actions,"Reviewed • Continue",()=>{accepted=true;Say("Manual review accepted / "+name);win.DialogResult=true;});
    ButtonFor(actions,"Skip review and continue",()=>{Say("VirusTotal review skipped / "+name);win.DialogResult=true;});
    ButtonFor(actions,"Cancel",()=>win.DialogResult=false);
   }else{
@@ -98,7 +105,7 @@ partial class Manager{
     win.DialogResult=true;
    });
   }
-  return win.ShowDialog()==true;
+  var ok=win.ShowDialog()==true;reviewed=accepted;return ok;
  }
  async Task<bool> Gate(string path,string hash){
   if(vtKey!=""){Say(Path.GetFileName(path)+" • "+await Reputation(hash));return true;}

@@ -1,4 +1,20 @@
 partial class Manager {
+ bool BatchEligible(Profile p,Item item){
+  if(item.PackageId!=""||!ConfirmedReview(p,item.Repo,item,false,null))return false;
+  return Members(item).All(m=>ConfirmedHere(p,m)&&Paths.Equals(m.Repo,item.Repo)&&
+   cfg.Data.TryGetValue(m.Key,out var record)&&!record.Inferred&&Paths.Equals(record.Repo,item.Repo));
+ }
+ static bool SingleBuild(Profile p,Asset[] assets){
+  if(assets.Length!=1||AssetPriority(p,assets[0].name) is not (1 or 2))return false;
+  var family=p.Family=="Vodka"?"Vodka|vise":Regex.Escape(p.Family);
+  var name=assets[0].name;
+  return !Regex.IsMatch(name,"vodka|vise|victory|larp|scarlett|americas|pengvin|darner|tequila",RegexOptions.IgnoreCase)||Regex.IsMatch(name,family,RegexOptions.IgnoreCase);
+ }
+ bool SameEntries(Profile p,Item item,List<Part> parts){
+  if(!BatchEligible(p,item))return false;
+  var entries=parts.Where(part=>part.Plugin).ToArray();
+  return entries.All(part=>part.Previous!="")&&Members(item).Select(m=>m.Key).ToHashSet(Paths).SetEquals(entries.Select(part=>part.Key));
+ }
  static bool Updatable(Item item)=>Supported(item.Repo)&&(!item.Core||Paths.Equals(Path.GetFileName(item.Key),"vise_core.dll"));
  static bool Newer(Item item)=>item.Update.StartsWith("Update ",StringComparison.Ordinal);
  List<Item> UpdateQueue(){
@@ -39,13 +55,13 @@ partial class Manager {
    var item=now[0];
    var oldVersion=item.Version;
    attempted++;
-   Say($"Reviewing {attempted} of {queue.Count} / {item.DisplayName}");
+   Say($"Updating {attempted} of {queue.Count} / {item.DisplayName}");
    try{
     await review(item);
     var after=installed.FirstOrDefault(i=>Paths.Equals(i.Key,item.Key)&&Paths.Equals(i.Repo,item.Repo));
     if(after!=null&&Compare(oldVersion,after.Version).StartsWith("Update ")){complete++;continue;}
     Say("No version change confirmed / "+item.Name);
-   }catch(Exception ex){Say(item.Name+" / "+ex.Message);}
+   }catch(Exception ex){Say(item.Name+" / "+ex.Message);MessageBox.Show(this,ex.Message,"Update blocked / "+item.DisplayName,MessageBoxButton.OK,MessageBoxImage.Warning);}
    if(attempted<queue.Count&&!keepGoing())break;
   }
   Say($"Update review finished. {complete} of {queue.Count} version changes confirmed.");
@@ -57,8 +73,8 @@ partial class Manager {
   await Check();
   var queue=UpdateQueue();
   if(queue.Count==0){Say("No available updates confirmed. Check the log for unavailable sources.");return;}
-  var lines=queue.Select(i=>$"{i.DisplayName}   /   {i.Version} → {i.Update[7..]}   /   {i.Repo}").ToArray();
-  if(!Preview("Update all",runner.Label+"\n"+runner.Runner+"\nReview each update in turn, including mods hidden by search. You can stop after any skipped or failed update.",lines,"Start review",false,out _))return;
+  var lines=queue.Select(i=>$"{(BatchEligible(runner,i)?"Auto if matched":"Review")}   /   {i.DisplayName}   /   {i.Version} → {i.Update[7..]}   /   {i.Repo}").ToArray();
+  if(!Preview("Update all",runner.Label+"\n"+runner.Runner+"\nIncludes hidden results. Confirmed mods update automatically when the build and components match. Other updates and required installers need review.\n"+(vtKey==""?"No API key. Review VirusTotal manually before automatic installation.":"Flagged or unavailable VirusTotal results block installation."),lines,"Start updates",false,out _))return;
   await ProcessQueue(runner,queue,i=>ReviewOne(i,true),()=>Confirm("This update was skipped or could not be confirmed. Continue with the remaining updates?"));
   UpdateControls();
  });

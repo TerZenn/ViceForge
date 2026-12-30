@@ -268,20 +268,22 @@ partial class Manager{
   if(Paths.Equals(repo,"letilav0/VISE")&&assets.Any(a=>AssetPriority(p,a.name)==10))
    assets=assets.Where(a=>AssetPriority(p,a.name)==10).ToArray();
   if(assets.Length==0)throw new Exception(GitLab(repo)?"No project-hosted ZIP, ASI or DLL in this GitLab release. Source archives, EXE installers and external links are excluded.":"No supported ZIP, ASI or DLL release assets.");
-  var chosen=Choose(p,repo,r.tag_name,notes,assets,target);
+  var automatic=upgradingFrom!=null&&target!=null&&!r.prerelease&&SingleBuild(p,assets)&&BatchEligible(p,target);
+  (Asset,string)? chosen=automatic?(assets[0],Path.GetDirectoryName(target!.Key)!):Choose(p,repo,r.tag_name,notes,assets,target);
+  if(automatic)Say("Updating locally confirmed mod / "+repo+" / "+r.tag_name);
   if(chosen==null)return;
   var (asset,folder)=chosen.Value;
   if(!p.Roots.Contains(folder,Paths))folder=p.Roots.FirstOrDefault(x=>target?.Key.StartsWith(x+"\\",StringComparison.OrdinalIgnoreCase)==true)??p.Plugins;
-  await WithDownload(asset,async (path,hash)=>await InstallParts(path,hash,p,folder,repo,r.tag_name,target));
+  await WithDownload(asset,async (path,hash)=>await InstallParts(path,hash,p,folder,repo,r.tag_name,target,automatic),automatic);
  }
- async Task WithDownload(Asset asset,Func<string,string,Task> process){
+ async Task WithDownload(Asset asset,Func<string,string,Task> process,bool automatic=false){
   var dir=Directory.CreateTempSubdirectory("ViceForgeScan-");
   try{
    if(SafeRelative(asset.name)!=Path.GetFileName(asset.name)||Regex.IsMatch(asset.name,@"^(con|aux|nul|prn|com\d|lpt\d)\.",RegexOptions.IgnoreCase))throw new Exception("Invalid asset name.");var path=Path.Combine(dir.FullName,asset.name);
    Say("Downloading to temporary storage • "+asset.name);
    await Download(asset,path);
    var hash=await FileHashAsync(path);Say(asset.name+" • SHA-256 • "+hash);
-   if(!Binary(path)&&vtKey!="")Say(asset.name+" • "+await Reputation(hash));
+   if(!Binary(path)&&vtKey!="")Say(asset.name+" • "+await Reputation(hash,waitForQuota:automatic));
    await process(path,hash);
   }finally{
    for(int attempt=0;attempt<4;attempt++){
