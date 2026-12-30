@@ -59,11 +59,42 @@ partial class Manager{
   File.Delete(Path.Combine(slot,"unexpected.exe"));
  }
 
+ const string HubFixture="https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/vodka-continued-1.1.4/";
+ const string MirrorFixture="https://lucia.st/git/ClemEsBot1/vodka-continued/vodka-continued-1.1.4/";
+ const string WinZip="vodka-continued-win64.zip";
+ static void TestMirrors(Manager manager,string folder,byte[] zip,Action<bool,string> check){
+  var metadata=new{tag_name="vodka-continued-1.1.4",author=new{avatar_url="https://git.gtahub.st/avatars/"+new string('a',32)},assets=new[]{
+   new{id=26749,name="SHA256SUMS.txt",size=TestServer.Sums(zip).Length,browser_download_url=HubFixture+"SHA256SUMS.txt"},
+   new{id=26753,name=WinZip,size=zip.Length,browser_download_url=HubFixture+WinZip}}};
+  var rel=BuildRelease(Sources[0],JsonSerializer.Serialize(metadata));
+  var fetch=ResolveChecksum(rel.assets.Single(),folder);Pump(fetch);
+  var download=fetch.Result;
+  check(download.digest=="sha256:"+Convert.ToHexString(SHA256.HashData(zip)),"Vodka Continued checksum from mirrored list");
+  var path=Path.Combine(folder,"hub-test.zip");
+  Pump(Download(download,path));
+  check(File.ReadAllBytes(path).SequenceEqual(zip),"Vodka Continued mirrored ZIP and integrity check");
+  var target=MirrorFixture+"26753/"+WinZip;
+  foreach(var bad in new[]{target.Replace("https:","http:"),target.Replace("lucia.st","lucia.st.example"),target.Replace("lucia.st","bad@lucia.st"),target.Replace("lucia.st","lucia.st:99"),target.Replace("26753","26749"),target.Replace("1.1.4","1.1.3"),target.Replace("ClemEsBot1","other"),target+"x"})
+   check(!TrustedRedirect(download,new Uri(bad)),"reject changed mirror host or asset "+bad);
+  var darner=BuildRelease(Sources[5],JsonSerializer.Serialize(new{tag_name="v2026.12.28.01",body="SHA256 of darner.exe: "+new string('a',64),assets=new[]{new{id=25643,name="darner.exe",size=100,browser_download_url=Sources[5].Site+"/releases/download/v2026.12.28.01/darner.exe"}}})).assets.Single();
+  check(darner.digest=="sha256:"+new string('a',64)&&TrustedRedirect(darner,new Uri("https://lucia.st/git/TrustNo1/Darner/v2026.12.28.01/25643/darner.exe")),"Darner notes checksum and matching mirror");
+  foreach(var source in Builtins.Where(x=>!x.Hub)){
+   var file=new Asset("test.zip",source.Site+"/releases/download/v1/test.zip",1,null);
+   check(TrustedRedirect(file,new Uri("https://release-assets.githubusercontent.com/asset?signature=abc"))&&!TrustedRedirect(file,new Uri(target)),source.Name+" GitHub CDN only");
+  }
+  check(rel.PublisherImage!=null&&BuildRelease(Sources[0],JsonSerializer.Serialize(metadata).Replace("/avatars/","/untrusted/")).PublisherImage==null,"publisher image restricted to avatar paths");
+  check(manager.BuildIcon(null,"Darner",null).Child is TextBlock{Text:"D"},"missing artwork fallback");
+  check(manager.BuildIcon(CustomProfile(Path.Combine(Environment.SystemDirectory,"notepad.exe")),"Example",null).Child is Image,"installed executable artwork");
+ }
  sealed class TestServer:HttpMessageHandler{
+  public static string Sums(byte[] bytes)=>Convert.ToHexString(SHA256.HashData(bytes))+"  "+WinZip+"\n"+new string('a',64)+"  linux.zip\n";
   public bool offline;
   public byte[] bundle=[];
   protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct){
    var url=request.RequestUri!.AbsoluteUri;
+   if(url.StartsWith(HubFixture))return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Found){Headers={Location=new Uri(MirrorFixture+(url.EndsWith(".txt")?"26749/SHA256SUMS.txt":"26753/"+WinZip))}});
+   if(url==MirrorFixture+"26749/SHA256SUMS.txt")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(Sums(bundle))});
+   if(url==MirrorFixture+"26753/"+WinZip)return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new ByteArrayContent(bundle)});
    if(url=="https://github.com/demo/racer/releases/download/v1/multi.zip")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Found){Headers={Location=new Uri("https://release-assets.githubusercontent.com/test")}}); 
    if(url=="https://release-assets.githubusercontent.com/test")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new ByteArrayContent(bundle)});
    const string registry="https://gitlab.com/api/v4/projects/42/packages/generic/demo/1/multi.zip";
@@ -773,6 +804,7 @@ partial class Manager{
    Assert(ZipMatches(package,"Racer.asi",example.Length,Digest(example.FullName))&&!ZipMatches(package,"Racer.asi",example.Length,new string('0',64)),"exact ZIP plugin hash required");
    handler.bundle=File.ReadAllBytes(package);
    var asset=new Asset("multi.zip","https://github.com/demo/racer/releases/download/v1/multi.zip",handler.bundle.Length,"sha256:"+Digest(package));
+   TestMirrors(window,dir.FullName,handler.bundle,Assert);
    Assert(Allowed(asset,"demo/racer"),"ZIP offered as an installable asset");
    const string labRepo="gitlab.com/team/demo";
    window.catalog.Add(new Item{Repo=labRepo});

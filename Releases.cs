@@ -124,6 +124,7 @@ partial class Manager{
  });
  record Asset(string name,string browser_download_url,long size,string? digest);
  record ReleaseData(string tag_name,string? body,Asset[] assets){
+  [System.Text.Json.Serialization.JsonIgnore] public Uri? PublisherImage{get;init;}
   public bool prerelease{get;init;}
   public bool draft{get;init;}
   public DateTimeOffset? published_at{get;init;}
@@ -224,9 +225,9 @@ partial class Manager{
    using var timeout=new CancellationTokenSource(TimeSpan.FromMinutes(5));
    using var res=await Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
    if((int)res.StatusCode is >=300 and <400&&res.Headers.Location!=null){
-    if(url.Host=="git.gtahub.st")throw new InvalidDataException("Unexpected registry redirect.");
-    url=new Uri(url,res.Headers.Location);
-    if(url.Scheme!="https"||!url.IsDefaultPort||url.UserInfo!=""||url.Host is not ("release-assets.githubusercontent.com" or "objects.githubusercontent.com" or "github-releases.githubusercontent.com"))throw new Exception("Unapproved download redirect.");
+    var next=new Uri(url,res.Headers.Location);
+    if(!TrustedRedirect(asset,next))throw new InvalidDataException($"Blocked {asset.name} redirect from {url.Host} to {next.Host} (HTTP {(int)res.StatusCode}). Download host or release identity did not match.");
+    url=next;
     continue;
    }
    res.EnsureSuccessStatusCode();

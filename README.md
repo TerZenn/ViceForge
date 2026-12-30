@@ -1,8 +1,10 @@
-# Vice Forge Launcher 1.0.20
+# Vice Forge Launcher 1.0.21
 
 ## Launcher catalog
 
 Startup and **Check updates** refresh the [signed list](https://github.com/TerZenn/ViceForge-Catalog/blob/main/launchers.json). The four existing publisher feeds use their own stable releases. New fork entries are limited to a specific reviewed GitHub release, package SHA-256 and set of executable hashes. Downloads of added forks pause if the signed catalog cannot be refreshed. A signed review records what the reviewer checked. It cannot guarantee the absence of malware.
+
+GTAHub launcher downloads accept the Lucia HTTPS mirror only for the same repository, release, numeric attachment ID and filename. Vice Forge checks the package length and available publisher SHA-256 from the release metadata, release notes or SHA256SUMS file before review. Matching publisher hashes establish file integrity only. Installed and retired cards read icons from local executables. Release publisher avatars and initials are fallbacks. The signed catalog remains independent of third-party manager lists.
 
 Launcher filters use local Windows build, x64, AVX2, installed RAM and DXGI hardware adapters including dedicated memory. Specs stay local. My PC requires a matching vendor rule or a playable Windows and GPU pair in Race. Platform filters include community results even when the download is Windows only. Community reports cannot guarantee performance or approve downloads. Unknown results remain visible by default. Signed fork reviews may include Requirements with OS, Vendors, MinBuild, RamGB, VideoGB, NeedsAvx2 and RTX. SandBar checks follow its [requirements](https://github.com/SandBar-developer/VIctory-SandBar). Drivers, SSD and Resizable BAR need manual verification.
 
@@ -96,7 +98,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.20/Vice Forge Launcher.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.21/Vice Forge Launcher.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

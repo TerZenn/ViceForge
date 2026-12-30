@@ -25,6 +25,7 @@ partial class Manager{
   var r=doc.RootElement;var tag=FieldOf(r,"tag_name");
   if(!Regex.IsMatch(tag,@"\A[\w.+-]{1,100}\z")||FieldOf(r,"draft")=="True"||FieldOf(r,"prerelease")=="True")throw new IOException("No stable release");
   if(s.Review!=null&&s.Review.Tag!=tag)throw new IOException("Unexpected launcher version.");
+  var sums=FindSums(s,r,tag);
   var assets=new List<Asset>();
   foreach(var a in r.GetProperty("assets").EnumerateArray()){
    var n=FieldOf(a,"name");var link=FieldOf(a,"browser_download_url");
@@ -39,9 +40,13 @@ partial class Manager{
     if(n!=review.Package||digest!=""&&!Paths.Equals(digest,"sha256:"+review.Sha256))continue;
     digest="sha256:"+review.Sha256;
    }
-   assets.Add(new(n,link,size,digest==""?null:digest));
+   string? hash=digest==""?null:digest;
+   if(s.Hub){
+    hash??=BodyHash(FieldOf(r,"body"),n);
+    assets.Add(new HubFile(n,link,size,hash,HubId(a),sums));
+   }else assets.Add(new(n,link,size,hash));
   }
-  return new(tag,null,assets.ToArray());
+  return new(tag,null,assets.ToArray()){PublisherImage=PublisherImage(s,r)};
  }
  static string Hint(Profile p,string name){
   try{var f=Path.Combine(p.Dir,name);Guard(f);if(File.Exists(f)&&new FileInfo(f).Length<100000)return File.ReadAllText(f).Trim();}catch{}
@@ -148,7 +153,11 @@ partial class Manager{
    if(BuildPage.Visibility!=Visibility.Visible)return;
    var panel=new StackPanel();
    void Line(string text,Brush brush,int size=13)=>panel.Children.Add(new TextBlock{Text=text,Foreground=brush,FontSize=size,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,1,0,4)});
-   Line((s?.Name??p!.Label)+(p!=null&&IsHidden(p)?" · Hidden":""),Brushes.WhiteSmoke,17);
+   var title=s?.Name??p!.Label;
+   var heading=new DockPanel{Margin=new Thickness(0,0,0,5)};
+   heading.Children.Add(BuildIcon(p,title,latest?.PublisherImage));
+   heading.Children.Add(new TextBlock{Text=title+(p!=null&&IsHidden(p)?" · Hidden":""),FontSize=17,VerticalAlignment=VerticalAlignment.Center,Foreground=Brushes.WhiteSmoke,TextWrapping=TextWrapping.Wrap});
+   panel.Children.Add(heading);
    Line(state+"    /    "+(s==null?"No verified release source":!CanFetch(s)?"Awaiting signed catalog confirmation":latest==null?(buildErrors.ContainsKey(s)?"Check failed · see log":"Checking releases…"):"Latest "+tag+(newer?" · Update available":comparison=="Current"?" · Current":"")),newer?Brushes.HotPink:Brushes.Turquoise);
    if(s!=null&&RaceFor(s) is {Testers:>0} lab)
     Line($"Portwatch Race  /  {lab.Score:0.#}%  /  {lab.Testers} testers  /  {(lab.Playable?"Playable":"In testing")}"+(s.Hub?"  /  Download via GTAHub":""),Brushes.LightSteelBlue);

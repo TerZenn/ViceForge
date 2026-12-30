@@ -1,0 +1,3 @@
+Launcher downloads and icons
+Vodka Continued and Darner can follow matching GTAHub release links to Lucia. Vice Forge verifies available publisher checksums before review and explains blocked redirects in the log.
+Launcher cards show the installed executable icon when available, with a publisher picture or initial as a fallback. Retired entries keep their local icons.

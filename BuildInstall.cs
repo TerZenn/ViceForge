@@ -94,7 +94,10 @@ partial class Manager{
   var temp=Directory.CreateTempSubdirectory("ViceForgeBuild-");
   try{
    var path=Path.Combine(temp.FullName,SafeRelative(asset.name));
+   if(asset is HubFile {Sums:not null,digest:null})Say("Checking publisher SHA-256 list for "+asset.name);
+   asset=await ResolveChecksum(asset,temp.FullName);
    Say("Downloading "+asset.name);await Download(asset,path);
+   if(asset.digest!=null)Say("Publisher SHA-256 matched for "+asset.name);
    var hash=await FileHashAsync(path);
    if(s.Review!=null&&!Paths.Equals(hash,s.Review.Sha256))throw new IOException("Package does not match the reviewed build.");
    if(!await BuildReview(path,hash))return;

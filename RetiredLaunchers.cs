@@ -13,6 +13,7 @@ partial class Manager{
    var row=new DockPanel{Margin=new Thickness(8)};
    var action=BuildButton("Clean up",()=>_ = Run(()=>CleanRetired(p)));
    DockPanel.SetDock(action,Dock.Right);row.Children.Add(action);
+   row.Children.Add(BuildIcon(p,name,null));
    row.Children.Add(new TextBlock{Text=name+"  "+version+"\n"+p.Dir,TextWrapping=TextWrapping.Wrap,FontSize=14});
    list.Children.Add(row);
   }
