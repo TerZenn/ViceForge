@@ -1,3 +1,6 @@
+Launcher catalog
+Vice Forge checks a signed list at startup and when you check for updates. New forks require a tested release and matching package and executable hashes. Retired launchers remain installed. Expand Retired launchers to review optional, reversible cleanup.
+
 Launchers and save imports
 Open Launchers to see Windows builds, choose an install folder and review available updates. Startup checks detected launchers. Use Choose EXE for custom layouts.
 

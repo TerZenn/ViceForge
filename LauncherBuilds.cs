@@ -3,9 +3,9 @@ using System.Windows.Media;
 using System.Reflection.PortableExecutable;
 record BuildReceipt(string Source,string Root,string Version,string Asset,string Hash,Dictionary<string,string> Files);
 partial class Manager{
- record Source(string Name,string Repo,string Family,string Pattern,bool Hub=false){
+ record Source(string Name,string Repo,string Family,string Pattern,bool Hub=false,ForkReview? Review=null){
   public string Site=>"https://"+(Hub?"git.gtahub.st":"github.com")+"/"+Repo;
-  public string Api=>(Hub?"https://git.gtahub.st/api/v1/repos/":"https://api.github.com/repos/")+Repo+"/releases/latest";
+  public string Api=>(Hub?"https://git.gtahub.st/api/v1/repos/":"https://api.github.com/repos/")+Repo+"/releases/"+(Review==null?"latest":"tags/"+Review.Tag);
  }
  static readonly Source[] Sources=[
   new("Vodka Continued","ClemEsBot1/vodka-continued","Vodka Continued",@"vodka-continued.*(?:win|x64).*\.zip",true),
@@ -24,6 +24,7 @@ partial class Manager{
   using var doc=JsonDocument.Parse(json);
   var r=doc.RootElement;var tag=FieldOf(r,"tag_name");
   if(!Regex.IsMatch(tag,@"\A[\w.+-]{1,100}\z")||FieldOf(r,"draft")=="True"||FieldOf(r,"prerelease")=="True")throw new IOException("No stable release");
+  if(s.Review!=null&&s.Review.Tag!=tag)throw new IOException("Unexpected launcher version.");
   var assets=new List<Asset>();
   foreach(var a in r.GetProperty("assets").EnumerateArray()){
    var n=FieldOf(a,"name");var link=FieldOf(a,"browser_download_url");
@@ -34,6 +35,10 @@ partial class Manager{
    if(!long.TryParse(FieldOf(a,"size"),out var size)||size is <=0 or >2147483648L)continue;
    var digest=FieldOf(a,"digest");
    if(digest!=""&&!Regex.IsMatch(digest,@"^sha256:[A-Fa-f0-9]{64}$"))continue;
+   if(s.Review is {} review){
+    if(n!=review.Package||digest!=""&&!Paths.Equals(digest,"sha256:"+review.Sha256))continue;
+    digest="sha256:"+review.Sha256;
+   }
    assets.Add(new(n,link,size,digest==""?null:digest));
   }
   return new(tag,null,assets.ToArray());
@@ -48,13 +53,16 @@ partial class Manager{
   var meta=Hint(p,".al-release.txt");
   string Read(string key)=>Regex.Match(meta,"(?m)^"+key+"=(.*)$").Groups[1].Value.Trim();
   var build=Hint(p,"BUILD.txt");
-  var match=Sources.FirstOrDefault(s=>s.Family==p.Family&&(receipt!=null?s.Repo==receipt.Source:Paths.Equals(Read("url").TrimEnd('/'),s.Site)));
+  var match=Sources.Concat(activeSources).FirstOrDefault(s=>s.Family==p.Family&&(receipt!=null?s.Repo==receipt.Source:Paths.Equals(Read("url").TrimEnd('/'),s.Site)));
+  if(match==null&&receipt==null&&p.Family=="Vodka"&&Paths.Equals(Read("url").TrimEnd('/'),"https://git.gtahub.st/github/git.vodka.build--skuza--vodka"))match=Sources[1];
+  if(match==null&&receipt==null&&p.Family=="VIctory"&&Paths.Equals(Read("url").TrimEnd('/'),"https://victorybogdy.xyz/git/victory-bogdy/victory-bogdy"))match=Sources.Single(s=>s.Repo=="ByBogdy/victory-bogdy");
+  if(match==null&&receipt!=null)return(new Source(receipt.Source,receipt.Source,p.Family,""),NumberOf(receipt.Version));
   if(match==null&&p.Family=="Larp"){
    if(Hint(p,"README.txt").StartsWith("LMB LAUNCHER")||Hint(p,"release-manifest.json").Contains("moonshot-v1"))match=Sources[2];
    else if(build.StartsWith("LarpCity",StringComparison.OrdinalIgnoreCase))match=Sources[3];
    else if(Path.GetFileName(p.Exe).Equals("larp-amd.exe",StringComparison.OrdinalIgnoreCase))match=Sources[4];
   }
-  if(match==null&&Sources.Count(s=>s.Family==p.Family)==1)match=Sources.First(s=>s.Family==p.Family);
+  if(match==null&&Read("url")==""&&Sources.Count(s=>s.Family==p.Family)==1)match=Sources.First(s=>s.Family==p.Family);
   if(match==null)return(null,"");
   string tag=receipt?.Version??Read("tag");
   if(match==Sources[2]&&Hint(p,"installed-version.txt") is {Length:>0} lmb)tag=lmb;
@@ -69,15 +77,17 @@ partial class Manager{
   if(checkingBuilds){queuedFullCheck|=all;return;}
   checkingBuilds=true;
   try{
-   var set=all?Sources:detectedProfiles.Select(p=>Identify(p).source).OfType<Source>().Distinct().ToArray();
+   await RefreshCatalog();
+   var set=all||BuildPage.Visibility==Visibility.Visible?activeSources:detectedProfiles.Select(p=>Identify(p).source).OfType<Source>().Distinct().ToArray();
    RenderBuilds();
    using var slots=new SemaphoreSlim(3);
-   await Task.WhenAll(set.Select(async s=>{
+   await Task.WhenAll(set.Where(s=>Available(s)&&(catalogOnline||s.Review==null)).Select(async s=>{
     await slots.WaitAsync();
     try{
      var release=BuildRelease(s,await Http.GetStringAsync(s.Api));
      releasesByBuild[s]=release;buildErrors.Remove(s);
-    }catch(Exception ex){releasesByBuild.Remove(s);buildErrors[s]=ex.Message;Say(s.Name+" / "+ex.Message);}
+    }catch(Exception ex){releasesByBuild.Remove(s);
+     if(Blocked(ex)){blockedSources.Add(s);buildErrors.Remove(s);}else buildErrors[s]=ex.Message;Say(s.Name+" / "+ex.Message);}
     finally{slots.Release();}
    }));
   }catch(Exception ex){Say(ex.Message);}
@@ -92,7 +102,7 @@ partial class Manager{
   BuildTab.Background=show?Brushes.DarkMagenta:new SolidColorBrush(Color.FromRgb(36,44,69));
   if(show){Local.Background=Online.Background=new SolidColorBrush(Color.FromRgb(36,44,69));RenderBuilds();}
  }
- void ShowBuilds(object sender,RoutedEventArgs e){BuildMode(true);if(!checkingBuilds&&Sources.Any(s=>!releasesByBuild.ContainsKey(s)))_ = CheckBuilds(true);}
+ void ShowBuilds(object sender,RoutedEventArgs e){BuildMode(true);if(!checkingBuilds&&activeSources.Any(s=>Available(s)&&!releasesByBuild.ContainsKey(s)))_ = CheckBuilds(true);}
  void RefreshBuilds(object sender,RoutedEventArgs e){
   try{Reload();_ = CheckBuilds(true);}catch(Exception ex){Say(ex.Message);}
  }
@@ -118,17 +128,20 @@ partial class Manager{
   BuildCards.Children.Clear();int updates=0;
   var local=detectedProfiles.Select(p=>(p,id:Identify(p))).ToArray();
   void Card(Source? s,Profile? p,string current){
+   if(s!=null&&!Available(s))return;
    var latest=s==null?null:releasesByBuild.GetValueOrDefault(s);
    var tag=latest?.tag_name??"";
    string state=p==null?"Not installed":current==""?"Installed · version unknown":"Installed "+current;
    var comparison=NumberOf(tag)==""?"":Compare(current,NumberOf(tag));
-   bool newer=p!=null&&comparison.StartsWith("Update ");
+   bool newer=p!=null&&latest?.assets.Length>0&&comparison.StartsWith("Update ");
    if(newer)updates++;
    if(BuildPage.Visibility!=Visibility.Visible)return;
    var panel=new StackPanel();
    void Line(string text,Brush brush,int size=13)=>panel.Children.Add(new TextBlock{Text=text,Foreground=brush,FontSize=size,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,1,0,4)});
    Line((s?.Name??p!.Label)+(p!=null&&IsHidden(p)?" · Hidden":""),Brushes.WhiteSmoke,17);
    Line(state+"    /    "+(s==null?"No verified release source":latest==null?(buildErrors.ContainsKey(s)?"Check failed · see log":"Checking releases…"):"Latest "+tag+(newer?" · Update available":comparison=="Current"?" · Current":"")),newer?Brushes.HotPink:Brushes.Turquoise);
+   if(s?.Review!=null&&!catalogOnline)Line("Fork downloads paused until the signed list is available.",Brushes.Wheat);
+   if(s?.Review is {} review)Line($"Reviewed {review.Reviewed:yyyy-MM-dd}  /  {review.Test}  /  {review.Tag}",Brushes.LightSteelBlue);
    if(p!=null)Line(LaunchTarget(p),Brushes.LightSteelBlue);
    if(p!=null){
     var actions=new WrapPanel{Margin=new Thickness(0,4,0,2)};panel.Children.Add(actions);
@@ -149,7 +162,7 @@ partial class Manager{
      })));
     }
    }
-   if(s==null){AddCard();return;}
+   if(s==null||s.Review!=null&&!catalogOnline){AddCard();return;}
    var row=new WrapPanel{Margin=new Thickness(0,5,0,0)};panel.Children.Add(row);
    row.Children.Add(BuildButton("Release page",()=>{try{Process.Start(new ProcessStartInfo(s.Site+"/releases"){UseShellExecute=true});}catch(Exception ex){Say(ex.Message);}}));
    if(latest!=null&&latest.assets.Length==0)Line("No supported Windows ZIP or direct executable in this release.",Brushes.Wheat);
@@ -158,6 +171,7 @@ partial class Manager{
     row.Children.Add(pick);
     if(latest.assets.Length>1)Line("Choose a Windows build from the list before continuing.",Brushes.Wheat);
     void Start(Profile? target){
+     if(checkingBuilds){Say("Wait for launcher checks to finish.");return;}
      if(pick.SelectedIndex<0){Say("Choose a Windows package first.");return;}
      var asset=latest.assets[pick.SelectedIndex];_=Run(()=>InstallBuild(s,latest.tag_name,asset,target));
     }
@@ -168,8 +182,9 @@ partial class Manager{
    AddCard();
   }
   foreach(var row in local.OrderBy(x=>x.p.Family))Card(row.id.source,row.p,row.id.version);
-  foreach(var s in Sources.Where(s=>!local.Any(x=>x.id.source==s)))Card(s,null,"");
+  foreach(var s in activeSources.Where(s=>!local.Any(x=>x.id.source==s)))Card(s,null,"");
+  if(BuildPage.Visibility==Visibility.Visible)RenderRetired(local.Where(x=>x.id.source!=null&&!Available(x.id.source)).Select(x=>(x.p,x.id.source!.Name,x.id.version)).ToArray());
   BuildTab.Content=updates==0?"Launchers":"Launchers ("+updates+")";
-  BuildStatus.Text=checkingBuilds?"Checking publisher releases…":$"{local.Length} detected   /   {updates} updates   /   {buildErrors.Count} checks unavailable. Choose a package for your hardware.";
+  BuildStatus.Text=checkingBuilds?"Checking publisher releases…":$"{local.Length} detected   /   {updates} update{(updates==1?"":"s")}   /   {buildErrors.Count} checks unavailable   /   {(catalogOnline?"Signed catalog "+catalogRevision:"Offline list · forks paused")}";
  }
 }

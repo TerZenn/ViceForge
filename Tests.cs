@@ -158,9 +158,51 @@ partial class Manager{
     window.detectedProfiles=[testProfile];
     window.releasesByBuild[Sources[0]]=new ReleaseData("v1.1.4","",[new Asset("fixture.zip","",1,null)]);
     window.BuildMode(true);
-    Assert(window.BuildTab.Content.ToString()=="Launchers (1)"&&window.BuildCards.Children.Count==Sources.Length&&window.ModPage.Visibility==Visibility.Collapsed,"startup update badge and launcher cards");
+    Assert(window.BuildTab.Content.ToString()=="Launchers (1)"&&window.BuildCards.Children.Count==Builtins.Length&&window.ModPage.Visibility==Visibility.Collapsed,"startup update badge and launcher cards");
     window.cfg.Builds[0]=window.cfg.Builds[0] with{Version="v1.1.4"};window.RenderBuilds();
     Assert(window.BuildTab.Content.ToString()=="Launchers","updated launcher clears badge");
+    Assert(VerifyList("""{"payload":{"Revision":1,"Enabled":["ClemEsBot1/vodka-continued","larp-more-better/larp-more-better","TrustNo1/Darner","SandBar-developer/VIctory-SandBar"],"Forks":[]},"signature":"6xY+rlnkI8dJvIbTJPtF3WKeKIJquEdprryb9Y/sifyJFHgZxCzKCS8Ppkm50T9FkvecWa0n3z8j4VGI4raB9w=="}""",1,out var rev).Length==4&&rev==1,"public catalog signature and active sources");
+    using(var signer=ECDsa.Create()){
+     signer.KeySize=256;
+     var key=Convert.ToBase64String(signer.ExportSubjectPublicKeyInfo());
+     var hash=new string('a',64);
+     var fork=new ForkReview("Example Fork","example/reviewed","Larp","v1.2.0","launcher.zip",hash,[hash],new DateOnly(2026,1,1),"Windows startup",true,true);
+     string Signed(ForkReview review){
+      var body=JsonSerializer.Serialize(new LauncherList(2,[],[review]));
+      var signature=Convert.ToBase64String(signer.SignData(System.Text.Encoding.UTF8.GetBytes(body),HashAlgorithmName.SHA256));
+      return "{\"payload\":"+body+",\"signature\":\""+signature+"\"}";
+     }
+     var signed=Signed(fork);
+     var item=VerifyList(signed,1,out _,key).Single();
+     Assert(item.Api.EndsWith("/tags/v1.2.0"),"approved fork uses reviewed version only");
+     bool Reject(string message,int minimum=1){try{VerifyList(message,minimum,out _,key);return false;}catch(IOException){return true;}}
+     Assert(Reject(signed.Replace("Example Fork","Other"))&&Reject(signed,3)&&Reject(Signed(fork with{StartupPassed=false}))&&Reject(Signed(fork with{ReportsClear=false})),"reject tampering, rollback, untested and flagged forks");
+     var candidate=JsonSerializer.Serialize(new{tag_name=fork.Tag,assets=new[]{new{name=fork.Package,size=100,browser_download_url=item.Site+"/releases/download/"+fork.Tag+"/"+fork.Package}}});
+     Assert(BuildRelease(item,candidate).assets.Single().digest=="sha256:"+hash,"pin approved package hash");
+     bool mismatch=false;try{CheckExecutables(item,[hash,hash]);}catch(IOException){mismatch=true;}
+     Assert(mismatch,"block unreviewed bundled executable");
+    }
+    var retired=Directory.CreateDirectory(Path.Combine(mock.FullName,"retired")).FullName;
+    var legacy=new Profile("Vodka",retired,"Vodka","vodka.exe");
+    var runner=Path.Combine(retired,legacy.Exe);
+    var front=Path.Combine(retired,"vodka-launcher.exe");
+    var progress=Path.Combine(retired,"save.dat");
+    foreach(var file in new[]{runner,front,progress})File.WriteAllText(file,"fixture");
+    File.WriteAllText(Path.Combine(retired,".al-release.txt"),"url=https://victorybogdy.xyz/git/victory-bogdy/victory-bogdy");
+    Assert(window.Identify(new Profile("Bogdy",retired,"VIctory","victory.exe")).source?.Repo=="ByBogdy/victory-bogdy","recognize Americas Bogdy metadata without matching SandBar");
+    File.WriteAllText(Path.Combine(retired,".al-release.txt"),"url=https://git.gtahub.st/github/git.vodka.build--skuza--vodka");
+    Assert(window.Identify(legacy).source==Sources[1]&&!window.Available(Sources[1])&&window.Available(Sources[0]),"retire original Vodka mirror independently of Continued");
+    Assert(Blocked(new HttpRequestException("blocked",null,System.Net.HttpStatusCode.UnavailableForLegalReasons))&&!Blocked(new HttpRequestException("timeout")),"distinguish legal block from temporary failure");
+    window.detectedProfiles=[testProfile,legacy];window.RenderBuilds();
+    var expander=window.BuildCards.Children.OfType<Expander>().Single();
+    Assert(!expander.IsExpanded&&File.Exists(runner)&&File.Exists(front)&&window.BuildCards.Children.Count==Builtins.Length+1,"installed retired launcher remains intact in collapsed list");
+    Assert(window.CleanupPlan(legacy).Length==2&&File.Exists(runner),"preview leaves files untouched");
+    window.detectedProfiles.Add(CustomProfile(front));
+    bool sharedBlocked=false;try{window.CleanupPlan(legacy);}catch(IOException){sharedBlocked=true;}
+    Assert(sharedBlocked,"shared launcher executable protected");
+    window.detectedProfiles.RemoveAt(2);
+    RetireFiles(window.CleanupPlan(legacy));
+    Assert(File.Exists(runner+".retired")&&File.Exists(front+".retired")&&File.ReadAllText(progress)=="fixture","explicit cleanup backs up only launcher executables");
     window.cfg=beforeCfg;window.detectedProfiles=beforeProfiles;window.releasesByBuild.Clear();window.BuildMode(false);window.View(false);
    }
    {

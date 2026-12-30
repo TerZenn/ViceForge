@@ -1,5 +1,19 @@
 # Vice Forge Launcher 1.0.20
 
+## Launcher catalog
+
+Startup and **Check updates** refresh the [signed list](https://github.com/TerZenn/ViceForge-Catalog/blob/main/launchers.json). The four existing publisher feeds use their own stable releases. New fork entries are limited to a specific reviewed GitHub release, package SHA-256 and set of executable hashes. Downloads of added forks pause if the signed catalog cannot be refreshed. A signed review records what the reviewer checked. It cannot guarantee the absence of malware.
+
+Removed sources stop offering downloads. An HTTP 451 disables the feed for the session. Network timeouts do not retire launchers. **Retired launchers** lists installed copies only. Their sidebar profiles and files stay unchanged until you choose **Clean up** and confirm. Cleanup appends `.retired` to the listed executable names in place. Remove that suffix and refresh to restore. No game directory, saves, mods or settings are deleted.
+
+### Maintaining the catalog
+
+Use PowerShell 7 on the signing PC under the original Windows account. Keep the DPAPI-protected LauncherCatalog.key private and outside version control. Do not rotate it without also updating the public key in the application. Increment payload.Revision on each change. Enabled lists built-in repository IDs. Remove a repository from Enabled or a review from Forks to retire it. Never substitute another publisher under an existing ID.
+
+For a new or updated fork, verify publisher identity and provenance, examine the package and all bundled code, review exact VirusTotal reports and test installation, startup and save compatibility in isolation. Record Name, Repo, Family, Tag, Package, Sha256, ExeHashes (all staged EXEs), Reviewed (YYYY-MM-DD), Test (brief result), StartupPassed and ReportsClear. Both flags must be true. Retain the review evidence privately. Never include private paths, tokens or user data.
+
+Save only the payload object locally under obj and run `./Sign-LauncherCatalog.ps1 -InputFile obj/list.json`. Validate the signature and test the new list before publishing only obj/launchers.json to the catalog repository as launchers.json on main. Restore a prior list by signing it with a higher revision.
+
 Open **Launchers** to check publisher releases, choose a Windows asset and select the parent folder for a new installation. Startup checks detected builds. Update appears when a newer comparable stable version and a supported asset are available. Unknown builds can be opened via **Choose EXE**. Source-only releases, scripts and unrecognized archives require manual setup. Updates retain saves and mods and back up replaced files under %LOCALAPPDATA%\\G6Manager\\BuildBackups.
 
 Use **VirusTotal report** for the detected executable or **Package report** for the original managed download. These are SHA-256 lookups. No launcher files are automatically submitted. A missing report is inconclusive. **Verify files** compares managed files with the recorded installation hashes.

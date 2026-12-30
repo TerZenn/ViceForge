@@ -72,6 +72,7 @@ partial class Manager{
   }
  }
  async Task InstallBuild(Source s,string version,Asset asset,Profile? target){
+  if(!Available(s)||s.Review!=null&&!catalogOnline)throw new IOException("Launcher source unavailable.");
   string root;
   if(target==null){
    var parent=PickFolder(this,"Choose the parent folder for "+s.Name);
@@ -93,10 +94,12 @@ partial class Manager{
    var path=Path.Combine(temp.FullName,SafeRelative(asset.name));
    Say("Downloading "+asset.name);await Download(asset,path);
    var hash=await FileHashAsync(path);
+   if(s.Review!=null&&!Paths.Equals(hash,s.Review.Sha256))throw new IOException("Package does not match the reviewed build.");
    if(!await BuildReview(path,hash))return;
    var stage=Path.Combine(temp.FullName,"stage");
    var files=await Task.Run(()=>StageBuild(path,stage,s));
    var digests=await Task.Run(()=>files.ToDictionary(f=>f.Key,f=>Digest(f.Value),Paths));
+   CheckExecutables(s,digests.Where(x=>Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>x.Value));
    foreach(var (key,file) in files.Where(f=>Paths.Equals(Path.GetExtension(f.Key),".exe")))
     if(hash!=digests[key]&&!await BuildReview(file,digests[key]))return;
    var prior=cfg.Builds.FirstOrDefault(b=>Paths.Equals(b.Root,root));
@@ -106,6 +109,7 @@ partial class Manager{
    var backup=Path.Combine(Path.GetDirectoryName(Settings)!,"BuildBackups",Guid.NewGuid().ToString("N"));
    var details=conflicts.Length==0?"":$"\nBackup folder\n{backup}\nReplacing {conflicts.Length} files\n"+string.Join("\n",conflicts.Take(8));
    if(!Confirm($"Install {s.Name} {version} to\n{root}\n\n{changes.Count} files to write. Close the game and launchers first.\n"+(asset.digest==null?"No publisher checksum provided.":"Publisher SHA-256 matched.")+details+"\n\nNo setup scripts will run. Continue?"))return;
+   if(!Available(s)||s.Review!=null&&!catalogOnline)throw new IOException("Launcher source changed. Check updates again.");
    EnsureClosed();
    var roots=cfg.LauncherRoots;var records=cfg.Builds;
    try{
