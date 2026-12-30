@@ -17,10 +17,10 @@ partial class Manager{
   var match=Regex.Match(body,@"(?im)^\s*[*]*sha-?256 of [\x60*]*"+Regex.Escape(name)+@"[\x60*]*\s*:\s*[\x60*]*([0-9a-f]{64})(?![0-9a-f])");
   return match.Success?"sha256:"+match.Groups[1].Value:null;
  }
- static async Task<Asset> ResolveChecksum(Asset file,string temp){
+ static async Task<Asset> ResolveChecksum(Asset file,string temp,CancellationToken token=default){
   if(file is not HubFile {Sums:{} sums}||file.digest!=null)return file;
   var path=Path.Combine(temp,"publisher-checksums.txt");
-  await Download(sums,path);
+  await Download(sums,path,token:token);
   var matches=File.ReadLines(path).Select(line=>Regex.Match(line,@"^\s*([0-9a-fA-F]{64})\s+\*?(?:\./)?"+Regex.Escape(file.name)+@"\s*$"))
    .Where(m=>m.Success).ToArray();
   if(matches.Length!=1)throw new InvalidDataException("Expected one publisher checksum for "+file.name+". Download stopped.");

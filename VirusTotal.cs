@@ -50,7 +50,7 @@ partial class Manager{
   if(!vtCache.TryGetValue(hash,out var entry)||now<entry.At||now-entry.At>=TimeSpan.FromHours(1))return null;
   return entry.Result with{Text=$"Cached {entry.At.ToLocalTime():HH:mm} / "+entry.Result.Text};
  }
- async Task<VtResult> Lookup(string hash,bool record=true,bool waitForQuota=false,bool refresh=false){
+ async Task<VtResult> Lookup(string hash,bool record=true,bool waitForQuota=false,bool refresh=false,CancellationToken? scanToken=null,Action<string>? status=null){
   _=Report(hash);
   if(!refresh&&RecentReport(hash,DateTime.UtcNow) is {} cached)return cached;
   bool agent=vtKey=="";
@@ -61,8 +61,8 @@ partial class Manager{
    client=testVt;
   }
 #endif
-  var credential=agent?await AgentCredential():vtKey;
-  var token=cancel?.Token??default;
+  var token=scanToken??cancel?.Token??default;
+  var credential=agent?await AgentCredential(token):vtKey;
   for(int retry=0;;){
    token.ThrowIfCancellationRequested();
    var now=DateTime.UtcNow;
@@ -75,6 +75,7 @@ partial class Manager{
    }
    if(!agent&&calls.Count>=4){
     if(!waitForQuota)throw new Exception("VirusTotal rate limit. Retry in a minute.");
+    status?.Invoke("Waiting for VirusTotal quota until "+calls.Peek().AddSeconds(61).ToLocalTime().ToString("T"));
     Say("Waiting for VirusTotal quota.");
     await Task.Delay(calls.Peek().AddSeconds(61)-now,token);
     continue;
@@ -92,6 +93,7 @@ partial class Manager{
     vtResume=now+delay;
     if(!waitForQuota||retry++>=2||delay>TimeSpan.FromSeconds(120))
      throw new Exception($"Rate limited / HTTP 429. Retry after {vtResume.ToLocalTime():g}");
+    status?.Invoke($"VirusTotal rate limited. Retrying in {Math.Ceiling(delay.TotalSeconds)} seconds.");
     Say($"VirusTotal rate limited / HTTP 429. Retry {retry}/2 in {Math.Ceiling(delay.TotalSeconds)} seconds.");
     await Task.Delay(delay+TimeSpan.FromMilliseconds(100),token);
     continue;

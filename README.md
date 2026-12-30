@@ -1,4 +1,4 @@
-# Vice Forge Launcher 1.0.27
+# Vice Forge Launcher 1.0.28
 
 ## VirusTotal checks and submissions
 
@@ -43,6 +43,8 @@ For a new or updated fork, verify publisher identity and provenance, examine the
 Save only the payload object locally under obj and run `./Sign-LauncherCatalog.ps1 -InputFile obj/list.json`. Validate the signature and test the new list before publishing only obj/launchers.json to the catalog repository as launchers.json on main. Restore a prior list by signing it with a higher revision.
 
 The Runners tab supplements signed discovery and Portwatch hardware reports with additional unreviewed runner publishers. These include Suspect Classic and Native, Coroq, Gimzzy, LarpCity, Larp AMD, Bogdy, Vodka RDNA, Tequila, WingVIn, Original CNF and FoxHound. The launcher checks those publishers for updates and tracks each Suspect engine independently. Only matching stable Windows packages are offered. Source-only and unsupported packages may be listed without a download. These are separate from signed reviews. Review the warning and VirusTotal results before installing or updating. Missing results remain unknown. HTTP 451 blocks a source. No catalog commands or build scripts are executed.
+
+Each VirusTotal review shows one result per unique SHA-256 across all selected files. All original files still participate in installation and tracking. Runner reviews show download progress, package inspection and report lookup status. Cancel stops the review before installation.
 
 Use **Check VirusTotal** on a runner card to review a package without selecting an installation folder. If the publisher supplies a SHA-256, **View package report** opens the existing report without downloading. **Download & check VirusTotal** checks the temporary package and staged binaries. The final install prompt lets you reopen the results.
 

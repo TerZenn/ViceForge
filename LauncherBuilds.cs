@@ -235,7 +235,7 @@ partial class Manager{
     void Start(Profile? target,bool inspectOnly=false){
      if(checkingBuilds){Say("Wait for launcher checks to finish.");return;}
      if(pick.SelectedIndex<0){Say("Choose a Windows package first.");return;}
-     var asset=latest.assets[pick.SelectedIndex];_=Run(()=>InstallBuild(s,latest.tag_name,asset,target,inspectOnly));
+     var asset=latest.assets[pick.SelectedIndex];_=Run(()=>ReviewRunner(s,latest.tag_name,asset,target,inspectOnly));
     }
     row.Children.Add(BuildButton("Check VirusTotal",()=>Start(null,true)));
     if(newer&&s.Family=="Suspect Native"&&p!=null&&(!Paths.Equals(p.Exe,"suspect-native.exe")||!cfg.Builds.Any(b=>Paths.Equals(b.Root,p.Dir)&&b.Source==s.Repo)))Line("Use New copy to keep the externally managed engine and its metadata intact.",Brushes.Wheat);

@@ -12,34 +12,53 @@ partial class Manager{
  }
  record ScanRow(string Name,string Hash,VtResult Result,string? FilePath=null);
  List<ScanRow> lastBatch=[];
+ static (string Name,string Hash)[] UniqueChecks(IEnumerable<(string Name,string Hash)> input){
+  return input.GroupBy(x=>x.Hash,Paths).Select(group=>{
+   var first=group.First();
+   _=Report(first.Hash);
+   if(group.Count()==1)return first;
+   foreach(var item in group)
+    if(Path.IsPathFullyQualified(item.Name)&&File.Exists(item.Name))return item;
+   return first;
+  }).ToArray();
+ }
  async Task<bool> CheckBatch(IEnumerable<(string Name,string Hash)> input,bool inspect=false,bool requireReview=false){
-  var files=input.ToArray();
+  var files=UniqueChecks(input);
+  if(files.Length==0){lastBatch=[];return true;}
   bool refresh=false;
   while(true){
-   string? failure=null;
-   var rows=new List<ScanRow>();
-   var lookup=new Dictionary<string,VtResult>(Paths);
-   if(refresh)foreach(var previous in lastBatch.Where(x=>x.Result.Flags!=null))lookup[previous.Hash]=previous.Result;
-   foreach(var (source,hash) in files){
-    var path=Path.IsPathFullyQualified(source)?source:null;
-    var name=path==null?source:Path.GetFileName(path);
-    cancel?.Token.ThrowIfCancellationRequested();
-    _=Report(hash);
-    if(!lookup.TryGetValue(hash,out var result)){
-     if(failure!=null)result=new(null,"Not checked / "+failure);
-     else try{result=await Lookup(hash,true,true,refresh);}
-     catch(OperationCanceledException)when(cancel?.IsCancellationRequested==true){throw;}
-     catch(InvalidDataException){throw;}
-     catch(Exception e){
-      var problem=e is OperationCanceledException?"VirusTotal timeout":e.Message;
-      if((vtKey==""&&agentCredential==null)||vtResume>DateTime.UtcNow||problem.Contains("access denied"))failure=problem;
-      result=new(null,"Unverified / "+problem);
+   async Task<List<ScanRow>> Collect(CancellationToken token,IProgress<(string label,double? fraction)>? progress){
+    string? failure=null;
+    var rows=new List<ScanRow>();
+    var lookup=new Dictionary<string,VtResult>(Paths);
+    if(refresh)foreach(var previous in lastBatch.Where(x=>x.Result.Flags!=null))lookup[previous.Hash]=previous.Result;
+    foreach(var (source,hash) in files){
+     var path=Path.IsPathFullyQualified(source)?source:null;
+     var name=path==null?source:Path.GetFileName(path);
+     token.ThrowIfCancellationRequested();
+     var index=rows.Count+1;
+     void Status(string label)=>progress?.Report(($"{index}/{files.Length}  {label}",(index-1.0)/files.Length));
+     Status("Checking "+name);
+     if(!lookup.TryGetValue(hash,out var result)){
+      if(failure!=null)result=new(null,"Not checked / "+failure);
+      else try{result=await Lookup(hash,true,true,refresh,token,Status);}
+      catch(OperationCanceledException)when(token.IsCancellationRequested){throw;}
+      catch(InvalidDataException){throw;}
+      catch(Exception e){
+       var problem=e is OperationCanceledException?"VirusTotal timeout":e.Message;
+       if((vtKey==""&&agentCredential==null)||vtResume>DateTime.UtcNow||problem.Contains("access denied"))failure=problem;
+       result=new(null,"Unverified / "+problem);
+      }
+      lookup.Add(hash,result);
      }
-     lookup.Add(hash,result);
+     token.ThrowIfCancellationRequested();
+     rows.Add(new(name,hash,result,path));
+     Say(name+" / "+result.Text.Split('\n')[0]);
     }
-    rows.Add(new(name,hash,result,path));
-    Say(name+" / "+result.Text.Split('\n')[0]);
+    return rows;
    }
+   var rows=requireReview?WithWorker<List<ScanRow>>("Checking VirusTotal reports",Collect,onUI:true)
+    :await Collect(cancel?.Token??default,null);
    if(rows.Count==0)return true;
    lastBatch=rows.OrderByDescending(r=>r.Result.Review).ThenByDescending(r=>r.Result.Flags??-1).ToList();
    if(refresh||inspect||requireReview||lastBatch.Any(x=>x.Result.Review||x.Result.Flags==null&&(vtKey!=""||promptVT))){
@@ -58,7 +77,7 @@ partial class Manager{
    WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground};
   var root=new DockPanel{Margin=new Thickness(20)};w.Content=root;
   int high=rows.Count(r=>r.Result.Review),unknown=rows.Count(r=>r.Result.Flags==null);
-  var summary=new TextBlock{Text=$"{rows.Count} files   /   {high} with 3+ flags   /   {unknown} unverified\n"+
+  var summary=new TextBlock{Text=$"{rows.Count} unique {(rows.Count==1?"file":"files")}   /   {high} with 3+ flags   /   {unknown} unverified\n"+
    (unknown>0?"Unverified files may be unsafe. Files without reports can be submitted if available and within the upload limit.":"The threshold applies to each file separately. Low detection counts do not guarantee safety."),
    FontSize=15,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)};
   DockPanel.SetDock(summary,Dock.Top);root.Children.Add(summary);

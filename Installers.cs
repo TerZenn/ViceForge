@@ -117,7 +117,7 @@ partial class Manager {
    if(!await CheckBatch(checks))return false;
    var origin=repo==""?"Local import":repo;
    if(!Preview("External installer",$"{origin} / {Path.GetFileName(path)}\n{p.Label} / {p.Runner}\nThe complete archive will be staged, including any nested ZIPs. The installer can run other files and change your PC. Select the runner shown above. Vice Forge Launcher records changes in its mod folders. Setup can modify other paths and shared files outside ViceForge's control.",
-    new[]{choice,"SHA-256 "+hash,lastBatch.Last(x=>x.Hash==hash).Result.Text,"Companion files are not individually verified. Only proceed if you trust the entire bundle.","", "Bundle contents"}.Concat(files.Keys).ToArray(),"Run installer",false,out _))return false;
+    new[]{choice,"SHA-256 "+hash,lastBatch.Single(x=>Paths.Equals(x.Hash,hash)).Result.Text,"Companion files are not individually verified. Only proceed if you trust the entire bundle.","", "Bundle contents"}.Concat(files.Keys).ToArray(),"Run installer",false,out _))return false;
    await Task.Run(()=>StageSupport(files,choice,temp));
    if(Ready()!=p||await FileHashAsync(exe)!=hash)throw new IOException("Installer or profile changed.");
    Say("Setup / "+choice+" / "+p.Label+" / "+p.Runner);

@@ -1,0 +1,5 @@
+VirusTotal results
+Mods and runners now show one result per SHA-256, even when the same file has different names. Files with different contents still have separate results.
+
+Runner checks
+Download & check VirusTotal now shows download progress, package inspection and report checks. You can cancel during review. Failed checks show the reason in a popup and in the action log.

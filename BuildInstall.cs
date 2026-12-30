@@ -2,7 +2,7 @@ using System.IO.Compression;
 using System.Reflection.PortableExecutable;
 partial class Manager{
  static bool UserContent(string key)=>key.Split('\\').Any(x=>Regex.IsMatch(x,@"^(data|saves?|profiles|mods?|scripts|plugins|packages|cache|logs?|bindings|settings|shader-cache|userdata)$",RegexOptions.IgnoreCase));
- static Dictionary<string,string> StageBuild(string package,string stage,Source s){
+ static Dictionary<string,string> StageBuild(string package,string stage,Source s,CancellationToken token=default){
   Directory.CreateDirectory(stage);
   if(package.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)){
    var name=Path.GetFileName(package);
@@ -15,6 +15,7 @@ partial class Manager{
   else{
    using var zip=ZipFile.OpenRead(package);
    foreach(var (key,entry) in IndexZip(zip)){
+    token.ThrowIfCancellationRequested();
     if(UserContent(key))continue;
     var dest=Path.Combine(stage,key);
     Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
@@ -75,6 +76,15 @@ partial class Manager{
    "Runner / VirusTotal review",MessageBoxButton.YesNo,yes:"Download & check VirusTotal",no:"Cancel",
    reviewLabel:"View package report",review:hash==null?null:w=>ShowReport(w,hash))==MessageBoxResult.Yes;
  }
+ async Task ReviewRunner(Source s,string version,Asset asset,Profile? target,bool inspectOnly){
+  try{await InstallBuild(s,version,asset,target,inspectOnly);}
+  catch(ProgressCanceled){Say("Canceled review / "+asset.name);}
+  catch(Exception ex){
+   var reason=ex is OperationCanceledException?"Request timed out. Check your connection and retry.":Failure(ex);
+   Say("Stopped / "+asset.name+" / "+reason);
+   Notice(this,s.Name+" / "+asset.name+"\n\n"+reason,inspectOnly?"VirusTotal check failed":"Runner operation stopped");
+  }
+ }
  async Task InstallBuild(Source s,string version,Asset asset,Profile? target,bool inspectOnly=false){
   if(!CanFetch(s)||checkingBuilds)throw new IOException("Launcher source unavailable.");
   var fit=Assess(ThisPC.Value,RuleFor(s),RaceFor(s),asset.name);
@@ -102,20 +112,43 @@ partial class Manager{
   var temp=Directory.CreateTempSubdirectory("ViceForgeBuild-");
   try{
    var path=Path.Combine(temp.FullName,SafeRelative(asset.name));
-   if(asset is HubFile {Sums:not null,digest:null})Say("Checking publisher SHA-256 list for "+asset.name);
-   asset=await ResolveChecksum(asset,temp.FullName);
-   Say("Downloading "+asset.name);await Download(asset,path);
-   if(asset.digest!=null)Say("Publisher SHA-256 matched for "+asset.name);
-   var hash=await FileHashAsync(path);
-   if(s.Review!=null&&!Paths.Equals(hash,s.Review.Sha256))throw new IOException("Package does not match the reviewed build.");
-
-   var stage=Path.Combine(temp.FullName,"stage");
-   var files=await Task.Run(()=>StageBuild(path,stage,s));
-   var digests=await Task.Run(()=>files.ToDictionary(f=>f.Key,f=>Digest(f.Value),Paths));
-   CheckExecutables(s,digests.Where(x=>Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>x.Value));
-   var checks=new List<(string Name,string Hash)>{(path,hash)};
-   checks.AddRange(digests.Where(x=>Binary(x.Key)||Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>(files[x.Key],x.Value)));
-   if(!await CheckBatch(checks.Distinct(),inspect:inspectOnly,requireReview:true)||inspectOnly)return;
+   var prepared=WithWorker("VirusTotal review / "+s.Name,async (token,progress)=>{
+    progress.Report(("Checking publisher information for "+asset.name,null));
+    var download=await ResolveChecksum(asset,temp.FullName,token);
+    token.ThrowIfCancellationRequested();
+    Say("Downloading "+download.name);
+    int last=-1;
+    void Bytes(long count){
+     int percent=(int)(100.0*count/Math.Max(1,download.size));
+     if(percent==last)return;
+     last=percent;
+     progress.Report(($"Downloading {percent}%  /  {count/1048576.0:F1} of {download.size/1048576.0:F1} MB  /  {download.name}",percent/100.0));
+    }
+    Bytes(0);
+    await Download(download,path,token:token,transferred:Bytes);
+    token.ThrowIfCancellationRequested();
+    progress.Report(("Verifying SHA-256 / "+download.name,null));
+    if(download.digest!=null)Say("Publisher SHA-256 matched for "+download.name);
+    var hash=await FileHashAsync(path);
+    if(s.Review!=null&&!Paths.Equals(hash,s.Review.Sha256))throw new IOException("Package does not match the reviewed build.");
+    token.ThrowIfCancellationRequested();
+    progress.Report(("Inspecting package / "+download.name,null));
+    var files=StageBuild(path,Path.Combine(temp.FullName,"stage"),s,token);
+    var digests=new Dictionary<string,string>(Paths);
+    var checks=new List<(string Name,string Hash)>{(path,hash)};
+    foreach(var (key,file) in files){
+     token.ThrowIfCancellationRequested();
+     if(digests.Count%32==0)progress.Report(($"Hashing file {digests.Count+1} of {files.Count} / {key}",(double)digests.Count/files.Count));
+     var digest=Digest(file);
+     digests.Add(key,digest);
+     if(Binary(key)||Paths.Equals(Path.GetExtension(key),".exe"))checks.Add((file,digest));
+    }
+    CheckExecutables(s,digests.Where(x=>Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>x.Value));
+    return (download,hash,files,digests,checks);
+   });
+   var (resolved,hash,files,digests,checks)=prepared;
+   asset=resolved;
+   if(!await CheckBatch(checks,inspect:inspectOnly,requireReview:true)||inspectOnly)return;
    var reviewed=lastBatch.ToList();
    var prior=cfg.Builds.FirstOrDefault(b=>Paths.Equals(b.Root,root));
    var changes=await Task.Run(()=>Changes(root,files,prior));

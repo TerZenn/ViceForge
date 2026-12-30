@@ -244,14 +244,14 @@ partial class Manager{
    pack.Status($"Retrying pack {pack.Number} / {attempt+1} of {retries}");
   }
  }
- static async Task Download(Asset asset,string path,PackTransfer? pack=null){
+ static async Task Download(Asset asset,string path,PackTransfer? pack=null,CancellationToken token=default,Action<long>? transferred=null){
   if(asset is LabAsset lab){
    await DownloadLab(lab,path,pack:pack);
    return;
   }
   var url=new Uri(asset.browser_download_url);
   for(int k=0;k<4;k++){
-   using var timeout=CancellationTokenSource.CreateLinkedTokenSource(pack?.Token??default);
+   using var timeout=CancellationTokenSource.CreateLinkedTokenSource(pack?.Token??default,token);
    using var res=await AssetResponse(url,timeout,pack);
    if((int)res.StatusCode is >=300 and <400&&res.Headers.Location!=null){
     var next=new Uri(url,res.Headers.Location);
@@ -262,7 +262,7 @@ partial class Manager{
    RequireSuccess(res);
    using(var file=File.Open(path,FileMode.CreateNew,FileAccess.Write)){
     using var stream=await res.Content.ReadAsStreamAsync(timeout.Token);byte[] buf=new byte[81920];int n;
-    while((n=await stream.ReadAsync(buf,timeout.Token))>0){if(file.Length+n>asset.size)throw new Exception("Unexpected download size.");await file.WriteAsync(buf.AsMemory(0,n),timeout.Token);}
+    while((n=await stream.ReadAsync(buf,timeout.Token))>0){if(file.Length+n>asset.size)throw new Exception("Unexpected download size.");await file.WriteAsync(buf.AsMemory(0,n),timeout.Token);transferred?.Invoke(file.Length);}
     if(file.Length!=asset.size)throw new Exception("Incomplete download.");
    }
    if(asset.digest!=null&&!asset.digest.Equals("sha256:"+await Task.Run(()=>Digest(path)),StringComparison.OrdinalIgnoreCase))throw new Exception("Release checksum mismatch.");

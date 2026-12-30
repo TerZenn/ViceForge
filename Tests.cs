@@ -1294,9 +1294,53 @@ partial class Manager{
    ClickDialog("Continue with unverified files");
    var unverified=window.CheckBatch([("release.zip",sha),("a.dll",sha),("b.asi",new string('B',64))]);
    Pump(unverified);
-   Assert(unverified.Result&&window.lastBatch.Count==3&&window.lastBatch.All(r=>r.Result.Flags==null),"single review for unknown archive and two files");
+   Assert(unverified.Result&&window.lastBatch.Count==2&&window.lastBatch.All(r=>r.Result.Flags==null),"mod review groups identical hashes and retains different files");
    ClickDialog("Accept risk and continue");
    Assert(!window.BatchWindow(window,[new("low",sha,new(2,"two")),new("high",sha,new(3,"three"))],true),"3 flags require explicit acknowledgment");
+   {
+    string fixturePath28=Path.Combine(Environment.SystemDirectory,"notepad.exe");
+    var fixtureHash=Digest(fixturePath28);
+    var unique=UniqueChecks([("alias",fixtureHash.ToLowerInvariant()),(fixturePath28,fixtureHash),("alias",sha)]);
+    Assert(unique.Length==2&&unique[0].Name==fixturePath28&&unique[1].Hash==sha,"hash grouping preserves a usable path, ignores case and keeps same-name distinct files");
+    var native28=Sources.Single(s=>s.Name=="Suspect Native");
+    var bytes28=File.ReadAllBytes(fixturePath28);
+    var file28=new Asset("Suspect-Native-3.2.2.exe",native28.Site+"/releases/download/v3.2.2/Suspect-Native-3.2.2.exe",bytes28.Length,"sha256:"+fixtureHash);
+    void RunnerTest(string outcome){
+     var dialogs=new HashSet<string>();int downloads=0;int requests28=0;
+     handler.simulate=_=>{downloads++;Thread.Sleep(outcome=="cancel"?350:80);return new HttpResponseMessage(outcome=="failure"?System.Net.HttpStatusCode.NotFound:System.Net.HttpStatusCode.OK){Content=new ByteArrayContent(bytes28)};};
+     using var fake28=new HttpClient(new TestServer{simulate=_=>{requests28++;return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);}});
+     window.agentCredential="vtai_fixture";window.testVt=fake28;
+     var poll=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(10)};
+     var seen=new HashSet<Window>();
+     poll.Tick+=(_,_)=>{
+      var dialog=window.OwnedWindows.Cast<Window>().FirstOrDefault(w=>w.IsVisible);
+      if(dialog==null||!seen.Add(dialog))return;
+      dialogs.Add(dialog.Title);
+      string? caption=dialog.Title switch{
+       "Runner / VirusTotal review"=>"Download & check VirusTotal",
+       "VirusTotal results"=>"Close",
+       "VirusTotal check failed"=>"OK",
+       "VirusTotal review / Suspect Native" when outcome=="cancel"=>"Cancel",
+       _=>null
+      };
+      if(caption==null)return;
+      var body28=(Panel)((DockPanel)dialog.Content).Children[1];
+      var action=body28.Children.OfType<Button>().Concat(body28.Children.OfType<Panel>().SelectMany(p=>p.Children.OfType<Button>())).FirstOrDefault(b=>(string)b.Content==caption);
+      if(action==null){dialog.Close();return;}
+      action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     };
+     poll.Start();
+     try{Pump(window.ReviewRunner(native28,"v3.2.2",file28,null,true));}
+     finally{poll.Stop();handler.simulate=null;window.testVt=null;window.agentCredential=null;}
+     Assert(dialogs.Contains("VirusTotal review / Suspect Native")&&!dialogs.Contains("Confirm runner installation"),"review-only progress without installation / "+outcome);
+     if(outcome=="success"){
+      Assert(downloads==1&&requests28==1&&window.lastBatch.Count==1&&window.lastBatch.Single().Hash==fixtureHash&&dialogs.Contains("VirusTotal results"),"runner download and staged copy produce one request and one result");
+      Assert(!File.Exists(window.lastBatch.Single().FilePath),"runner temporary file cleaned after results close");
+     }else if(outcome=="failure")Assert(requests28==0&&dialogs.Contains("VirusTotal check failed")&&window.Log.Text.Contains("HTTP 404"),"runner download failure produces popup and log");
+     else Assert(!dialogs.Contains("VirusTotal results")&&!dialogs.Contains("VirusTotal check failed")&&requests28==0,"canceling download stops before reports");
+    }
+    RunnerTest("success");RunnerTest("failure");RunnerTest("cancel");
+   }
    var demoPacks=new[]{asset with{name="Demo-Pack01-Core-Audio.zip"},asset with{name="Demo-Pack02-Cars.zip"}};
    ClickDialog("Download selected");
    Assert(window.ChoosePacks(demoPacks,demoPacks[1]).Length==2,"optional car pack includes the core");

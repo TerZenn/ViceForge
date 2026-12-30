@@ -1,10 +1,11 @@
 using System.Windows.Media;
 partial class Manager{
+ sealed class ProgressCanceled(CancellationToken token):OperationCanceledException("Canceled by user.",token);
  // Keep the modal dispatcher responsive. Closing during work requests cancellation
  // and waits for the worker to release any files before the caller cleans up.
  T WithProgress<T>(string title,Func<CancellationToken,IProgress<(string label,double? fraction)>,T> work)
   =>WithWorker<T>(title,(token,progress)=>Task.FromResult(work(token,progress)));
- T WithWorker<T>(string title,Func<CancellationToken,IProgress<(string label,double? fraction)>,Task<T>> work){
+ T WithWorker<T>(string title,Func<CancellationToken,IProgress<(string label,double? fraction)>,Task<T>> work,bool onUI=false){
   using var cancelWork=new CancellationTokenSource();
   var w=new Window{Title=title,Owner=this,Width=560,Height=232,MinWidth=420,MinHeight=210,
    Background=Background,Foreground=Foreground,WindowStartupLocation=WindowStartupLocation.CenterOwner};
@@ -23,13 +24,19 @@ partial class Manager{
    status.Text=update.label;bar.IsIndeterminate=!update.fraction.HasValue;
    if(update.fraction is double value)bar.Value=value;
   });
+  bool started=false;
   w.ContentRendered+=async(_,_)=>{
-   try{result=await Task.Run(()=>work(cancelWork.Token,progress));}
+   if(started)return;
+   started=true;
+   try{
+    cancelWork.Token.ThrowIfCancellationRequested();
+    result=onUI?await work(cancelWork.Token,progress):await Task.Run(()=>work(cancelWork.Token,progress));
+   }
    catch(Exception ex){failure=ex;}
    finally{done=true;w.Close();}
   };
   ShowPopup(w);
-  cancelWork.Token.ThrowIfCancellationRequested();
+  if(cancelWork.IsCancellationRequested)throw new ProgressCanceled(cancelWork.Token);
   if(failure!=null)System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
   return result;
  }
