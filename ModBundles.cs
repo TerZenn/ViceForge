@@ -22,6 +22,20 @@ partial class Manager {
   }
   return parts;
  }
+ static bool PrivateCarbonFile(Part part,IEnumerable<Part> parts){
+  if(part.Plugin||part.PackageId!="")return false;
+  var rel=Path.GetFileName(part.Key).ToLowerInvariant() switch{
+   "vise_core.dll"=>@"CarbonVI\VISE\vise_core.dll",
+   "vise-luau.asi"=>@"CarbonVI\VISE\plugins\vise-luau.asi",
+   _=>""
+  };
+  return rel!=""&&parts.Any(x=>x.Plugin&&x.PackageId==""&&Paths.Equals(Path.GetFileName(x.Key),"CarbonVI.asi")
+   &&Paths.Equals(part.Key,Path.Combine(Path.GetDirectoryName(x.Key)!,rel)));
+ }
+ static void ValidatePart(Part part,List<Part> parts){
+  if(PrivateCarbonFile(part,parts))ValidateX64Dll(part.Source);
+  else Validate(part.Source);
+ }
  static void ValidateHost(string path){
   using var stream=File.OpenRead(path);
   using var pe=new System.Reflection.PortableExecutable.PEReader(stream);

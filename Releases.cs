@@ -107,7 +107,7 @@ partial class Manager{
   foreach(var e in verified)registry.Add(e.Row.Repo,e.Release);
   catalog=Merge(catalog,entries);cached=!catalog.Any(x=>x.Live);
   freshUntil=DateTime.UtcNow.AddHours(2);
-  Say($"Discover Mods / {catalog.Count} rows, {entries.Count} aVIary listings");
+  Say($"Discover Mods / {catalog.Count(Discoverable)} rows, {entries.Count} aVIary listings");
   if(autoReady&&linking==null)await AutoLink(false);
   Describe();Suggestions();RefreshCatalogRows();
  }
@@ -272,6 +272,9 @@ partial class Manager{
  }
  static void Validate(string file){
   if(Protected(Path.GetFileName(file))||Regex.IsMatch(Path.GetFileName(file),@"^(con|aux|nul|prn|com\d|lpt\d)\.",RegexOptions.IgnoreCase))throw new Exception("Reserved component name.");
+  ValidateX64Dll(file);
+ }
+ static void ValidateX64Dll(string file){
   using var pe=new PEReader(File.OpenRead(file));
   if(!pe.PEHeaders.IsDll||pe.PEHeaders.CoffHeader.Machine!=Machine.Amd64)throw new Exception("Expected a Windows x64 plugin.");
  }

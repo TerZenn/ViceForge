@@ -22,8 +22,16 @@ record Ranking(long? Stars=null,long? Downloads=null,DateTimeOffset? Added=null,
 }
 partial class Manager {
  string order="Name A-Z",siteFilter="All sites",categoryFilter="All categories";
+ // Presentation only. Preserve the underlying feeds for launcher detection and installed updates.
+ static bool Discoverable(Item row){
+  if(row.Repo.ToLowerInvariant() is "signup098ezxs/palm" or "crumblecode/aviary" or "blackpaw21/mangrove-release"
+    or "triksterismm/vise-mod-studio" or "black-crow-dev/modstore6" or "wildhalfling22/gta6-mod-manager")return false;
+  const string manager=@"(?<![a-z])mods?[\s_-]*(?:manager|installer\s*(?:&|and)\s*manager)\b";
+  if(Regex.IsMatch(row.Name,manager,RegexOptions.IgnoreCase)&&!Regex.IsMatch(row.Name,@"\b(?:patch|fix|theme|skin|addon|extension|compatibility|plugin|launcher)\b",RegexOptions.IgnoreCase))return false;
+  return !Regex.IsMatch(row.Description??"",@"^\s*(?:(?:a|an|the|free|small|lightweight|simple|portable|open-source|desktop|windows|standalone)[, ]+)*"+manager+@"\s+(?:for|to)\b",RegexOptions.IgnoreCase);
+ }
  static IEnumerable<Item> Ranked(IEnumerable<Item> items,string order,string source,string category){
-  var filtered=items.Where(x=>(source=="All sites"||source=="Portwatch"&&x.ListingId!=""||source=="aVIary"&&x.AvId!="")&&
+  var filtered=items.Where(Discoverable).Where(x=>(source=="All sites"||source=="Portwatch"&&x.ListingId!=""||source=="aVIary"&&x.AvId!="")&&
    (category=="All categories"||x.Stats.Tags.Contains(category,Paths)));
   var byName=filtered.OrderBy(x=>x.Name,StringComparer.OrdinalIgnoreCase);
   return order switch{
@@ -38,7 +46,7 @@ partial class Manager {
   var button=(Button)sender;
   string[] choices=button==OrderButton?["Name A-Z","Newest","Popular","Most downloaded","Recently updated"]:
    button==SiteButton?["All sites","Portwatch","aVIary"]:
-   ["All categories",..catalog.SelectMany(x=>x.Stats.Tags).Distinct(Paths).OrderBy(x=>x)];
+   ["All categories",..catalog.Where(Discoverable).SelectMany(x=>x.Stats.Tags).Distinct(Paths).OrderBy(x=>x)];
   var menu=new ContextMenu{PlacementTarget=button,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
   foreach(var option in choices){
    var entry=new MenuItem{Header=option,IsChecked=option==(button==OrderButton?order:button==SiteButton?siteFilter:categoryFilter)};

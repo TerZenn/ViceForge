@@ -88,10 +88,10 @@ partial class Manager{
    var dest=From(root);Guard(dest);
    if(!seen.Add(dest)||Paths.Equals(dest,origin))throw new IOException("Shared or duplicate location / "+dest);
    if(f.Entry&&Protected(Path.GetFileName(dest)))throw new IOException("Protected loader / "+rel);
-   if(Binary(dest))Validate(f.Source);
    if(Executable(dest))ValidateHost(f.Source);
    parts.Add(new(f.Source,dest,f.Entry){Hash=f.Hash,PackageId=mod.Package});
   }
+  foreach(var part in parts.Where(x=>Binary(x.Key)))ValidatePart(part,parts);
   if(mod.Package!=""){
    var manifest=parts.Single(x=>Paths.Equals(x.Key,Path.Combine(PackageDir(target,mod.Package,true),Manifest)));
    using var stream=File.OpenRead(manifest.Source);var json=ReadManifest(stream);

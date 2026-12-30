@@ -65,11 +65,8 @@ partial class Manager{
   public void Dispose(){foreach(var zip in opened)zip.Dispose();}
  }
  async Task InstallPacks(Asset[] chosen,Profile p,string folder,string repo,string tag,Item? target){
-  var available=chosen.Count(a=>cfg.SavedPacks.TryGetValue(PackIdentity(repo,tag,a),out var item)&&File.Exists(item.Path));
-  var resume=available>0&&Confirm($"Reuse {available} saved pack(s) for {repo} {tag}? Vice Forge will verify their hashes and download missing or changed files. Choose No to download everything again.");
   var temp=Directory.CreateTempSubdirectory("ViceForgePacks-");
   List<(string Name,string Hash)> checks=[];
-  string[] Completed()=>checks.Select(x=>Path.Combine(temp.FullName,x.Name)).ToArray();
   try{
    using var packs=new PackSet();
    WithWorker("Downloading selected packs",async (token,progress)=>{
@@ -80,12 +77,8 @@ partial class Manager{
     void Status(string message)=>progress.Report((message,(double)checks.Count/chosen.Length));
     Status($"Pack {number} / {a.name}");
     CheckSpace(temp.FullName,Math.Max(1,a.size));
-    var prior=cfg.SavedPacks.GetValueOrDefault(PackIdentity(repo,tag,a));
-    if(resume&&await RestorePack(prior,a,path,token))Say($"Reused verified pack {number} / {a.name}");
-    else{
-     Say($"Downloading pack {number} / {a.name}");
-     await Download(a,path,new PackTransfer(number,token,Status,Say));
-    }
+    Say($"Downloading pack {number} / {a.name}");
+    await Download(a,path,new PackTransfer(number,token,Status,Say));
     token.ThrowIfCancellationRequested();
     checks.Add((a.name,await FileHashAsync(path)));
     packs.Add(path);
@@ -94,28 +87,8 @@ partial class Manager{
    });
    Say($"Selected {checks.Count} packs / {packs.Files.Count:N0} files / {packs.Expanded/1048576:N0} MiB expanded.");
    var first=Path.Combine(temp.FullName,chosen[0].name);
-   if(!await ReviewContents(first,p,repo,tag,target,false,checks,packs.Files))return;
-   List<Part> parts;
-   try{parts=WithProgress("Extracting selected packs",(token,progress)=>packs.Extract(temp.FullName,p,folder,target?.Key,token,progress));}
-   catch(InvalidDataException ex)when(!Directory.Exists(Path.Combine(temp.FullName,"extracted"))){
-    var stage=Path.Combine(temp.FullName,"extracted");
-    var layout=RecoverLayout(packs.Files,p,folder,stage,target,ex,Completed());
-    if(layout==null)return;
-    CheckSpace(temp.FullName,layout.Sum(x=>packs.Files[Path.GetRelativePath(stage,x.Source)].Length));
-    parts=WithProgress("Extracting selected files",(token,progress)=>ExtractParts(packs.Files,stage,layout,token,progress));
-   }
-   await FinishParts(first,checks[0].Hash,p,repo,tag,target,false,checks,parts);
+   await GuidedInstall(first,p,folder,repo,tag,target,false,checks,packs.Files,true);
   }catch(OperationCanceledException){Say("Pack installation canceled.");}
-  catch(Exception ex){
-   KeepArchives(Completed(),ex,folderPath=>{
-    foreach(var (name,hash) in checks){
-     var asset=chosen.Single(a=>a.name==name);
-     cfg.SavedPacks[PackIdentity(repo,tag,asset)]=new(Path.Combine(folderPath,name),hash);
-    }
-    Save();Say("Choose the same release packs again to reuse these downloads.");
-   });
-   throw;
-  }
   finally{CleanupImport(temp);}
  }
 }

@@ -354,6 +354,11 @@ partial class Manager{
    var seen=Path.Combine(dir.FullName,"notes");
    int opens=0;
    Assert(History().First()==AppVersion&&History().Contains("1.0")&&History().All(v=>NotesText(v).Length>0),"offline release history");
+   {
+    Item[] candidates=[new(){Name="Palm",Repo="signup098ezxs/Palm"},new(){Name="Aviary Mod Manager",AvId="manager"},new(){Name="Mangrove",Description="A small mod manager for GTA VI"},new(){Name="VISE Mod Studio | Smart Mod Installer & Manager for VISE"},new(){Name="Vice Launcher",Description="Launcher and mod manager"},new(){Name="Outfit & Body Manager"},new(){Name="Mod Manager Compatibility Patch"},new(){Name="PhoneKit",Description="Install with a mod manager"}];
+    var visible=Ranked(candidates,"Name A-Z","All sites","All categories").ToArray();
+    Assert(visible.Length==4&&candidates.Skip(4).All(visible.Contains)&&candidates.Length==8,"Discover hides mod managers only and leaves launcher data intact");
+   }
    if(File.Exists("obj/index.json")&&File.Exists("obj/portwatch-fixture.json")){
     var bytes=File.ReadAllBytes("obj/index.json");
     var signature=File.ReadAllText("obj/index.json.sig");
@@ -756,6 +761,16 @@ partial class Manager{
     var carbon=MakeZip("carbon","CarbonVI.asi","CarbonVI/player.enabled","CarbonVI/VISE/plugins/vise-menu.asi","CarbonVI/VISE/scripts/phone.luau","CarbonVI/check-port.ps1");
     var carbonParts=Unpack(carbon,fixture,folder,null,true);
     Assert(carbonParts.Count==4&&carbonParts.Single(x=>x.Plugin).Key==Path.Combine(folder,"CarbonVI.asi")&&carbonParts.Any(x=>x.Key==Path.Combine(folder,@"CarbonVI\player.enabled"))&&carbonParts.Any(x=>x.Key==Path.Combine(folder,@"CarbonVI\VISE\plugins\vise-menu.asi")),"Carbon VI marker and private VISE runtime stay under mods");
+    var carbonCore=new Part("test",Path.Combine(folder,@"CarbonVI\VISE\vise_core.dll"),false);
+    Assert(PrivateCarbonFile(carbonCore,carbonParts)&&!PrivateCarbonFile(carbonCore,[])&&!PrivateCarbonFile(new Part("test",Path.Combine(folder,"vise_core.dll"),false),carbonParts),"Only paired private Carbon runtime files qualify");
+    if(Environment.GetEnvironmentVariable("VF_CARBON_FIXTURE") is string duo){
+     var duoCopy=Path.Combine(Directory.CreateDirectory(Path.Combine(dir.FullName,"carbon-duo")).FullName,"duo.zip");
+     File.Copy(duo,duoCopy);
+     var real=Unpack(duoCopy,fixture,folder,null,true);
+     foreach(var part in real){part.Hash=Digest(part.Source);if(Binary(part.Key))ValidatePart(part,real);}
+     window.Plan(real,"Kertadz/Carbon-VI",null);
+     Assert(real.Count(x=>Binary(x.Key))==4&&real.Count(x=>PrivateCarbonFile(x,real))==2&&real.Count(x=>x.Plugin)==1&&real.Any(x=>x.Key.EndsWith("player.enabled")),"Carbon Duo real archive validates and plans all four binaries");
+    }
     var phoneZip=MakeZip("phone","dazacode.phone-kit/plugins/phone-kit.asi","dazacode.phone-kit/plugins/PhoneKit/phone-kit-host.exe","dazacode.phone-kit/scripts/phone_kit/index.js","dazacode.phone-kit/scripts/phone_kit/main.luau");
     var phoneRunner=new Profile("test",Path.Combine(dir.FullName,"phone-runner"),"Larp",@"bin\larp.exe");
     var phoneParts=Unpack(phoneZip,phoneRunner,phoneRunner.Plugins,null,true);
@@ -763,16 +778,33 @@ partial class Manager{
     Assert(!PhoneBundle([@"plugins\PhoneKit\phone-kit-host.exe","elsewhere.asi"]),"unrelated EXE is not a companion");
     using var reviewZip=ZipFile.OpenRead(MakeZip("recovery","one/mod.asi","two/mod.asi","unknown.xyz"));
     var entries=IndexZip(reviewZip);
-    var resumeArchive=Path.Combine(dir.FullName,"Demo-Pack01-test.zip");
-    File.WriteAllText(resumeArchive,"archive fixture");
-    var archiveAsset=new Asset(Path.GetFileName(resumeArchive),"https://gitlab.com/demo/test",0,null);
-    var savedPack=new SavedPack(resumeArchive,Digest(resumeArchive));
-    var destPack=Path.Combine(dir.FullName,"copy.zip");
-    var reuse=RestorePack(savedPack,archiveAsset,destPack,default);Pump(reuse);
-    Assert(reuse.Result&&Digest(destPack)==savedPack.Hash,"resume uses matching pack bytes");
-    var changed=RestorePack(savedPack with{Hash=new string('0',64)},archiveAsset,destPack+".changed",default);Pump(changed);
-    Assert(!changed.Result&&!File.Exists(destPack+".changed")&&File.Exists(resumeArchive),"resume rejects modified pack without deleting original");
-    Assert(PackIdentity("test","1",archiveAsset)!=PackIdentity("test","2",archiveAsset),"resume isolated by release");
+    using(var repair=ZipFile.OpenRead(MakeZip("repair-dialog","demo.asi","demo.cfg","setup.exe","install.cmd"))){
+     var repairFiles=IndexZip(repair);
+     var map=new Dictionary<string,Part>(Paths);
+     var skip=new HashSet<string>(Paths);
+     foreach(var button in new[]{"Review destinations","Choose installer…"}){
+      window.Dispatcher.InvokeAsync(()=>{
+       var dialog=window.OwnedWindows.Cast<Window>().First(w=>w.Title=="Resolve installation");
+       var scroll=((DockPanel)dialog.Content).Children.OfType<ScrollViewer>().Single();
+       var panel=(StackPanel)scroll.Content;
+       var buttons=panel.Children.OfType<WrapPanel>().SelectMany(b=>b.Children.OfType<Button>()).ToArray();
+       void Press(string title)=>buttons.Single(b=>(string)b.Content==title).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+       panel.Children.OfType<ComboBox>().Single().SelectedItem=fixture.Plugins;
+       Press("Assign folder");
+       Press(button);
+       if(dialog.IsVisible)dialog.Close();
+      },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+      var repairPlan=window.RecoverLayout(repairFiles,fixture,folder,"stage",null,new IOException("Conflict / demo.asi"),map,skip);
+      Assert(repairPlan!=null&&(button.StartsWith("Review")?repairPlan.Count==2&&repairPlan.Any(x=>x.Key==Path.Combine(fixture.Plugins,"demo.asi")):repairPlan.Count==0&&EligibleInstallers(repairFiles).Length==2),"recovery window / "+button);
+     }
+    }
+    var redirected=RedirectPart(fixture,"stage",@"one\mod.asi",fixture.Plugins,"");
+    var routes=new Dictionary<string,Part>(Paths){[@"one\mod.asi"]=redirected};
+    Assert(SelectedLayout(entries, routes.Keys,fixture,folder,"stage",null,routes).Single().Key==Path.Combine(fixture.Plugins,"mod.asi"),"guided per-file destination overrides automatic layout");
+    Assert(RedirectPart(fixture,"stage","player.enabled",folder,"CarbonVI").Key==Path.Combine(folder,@"CarbonVI\player.enabled"),"guided subfolder retains marker");
+    foreach(var (n,r,s) in new[]{("vise_core.dll",folder,""),("setup.exe",folder,""),("tool.cmd",folder,""),("asset.png",folder,@"..\test"),("asset.png",fixture.Dir,"")}){
+     try{RedirectPart(fixture,"stage",n,r,s);throw new Exception("bad mapping");}catch(InvalidDataException){Assert(true,"rejected unsafe destination / "+n);}
+    }
     var selectedParts=SelectedLayout(entries,[@"one\mod.asi"],fixture,folder,"stage",null);
     Assert(selectedParts.Single().Key==mod.Replace("Sample.asi","mod.asi"),"ZIP recovery picks one variant");
     try{SelectedLayout(entries,[@"..\outside.asi"],fixture,folder,"stage",null);throw new Exception("unsafe choice accepted");}catch(InvalidDataException){Assert(true,"ZIP recovery still rejects traversal");}

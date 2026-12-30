@@ -10,7 +10,7 @@ The copy includes enabled and disabled entries, VISE packages, tracked resources
 
 Open **VirusTotal & keys** for optional GitHub and GitLab read-only tokens and a VirusTotal key. Keys are session-only unless you choose Windows user encryption. Clear all and Apply to forget them. Provider keys are scoped to their own API endpoints. They do not change anonymous limits on ordinary web downloads or grant unlimited scans.
 
-When Vice Forge cannot map a ZIP, select a build and its required resources, choose a destination, and review the proposed paths. Archive checks still apply. Keep completed ZIPs after a failure by choosing a local folder. Select the same numbered release again to reuse verified saved packs. Saved copies remain in your chosen folder. Deliberately canceling normal downloads clears temporary files.
+When Vice Forge cannot map a ZIP, select a build and its required resources, choose a destination, and review the proposed paths. Archive checks still apply. Assign selected files to supported launcher folders, exclude unwanted variants, or choose a bundled installer. Retries reuse the temporary download. Completion or cancellation clears it. External installers can leave changes behind.
 
 PhoneKit's companion host is checked and installed alongside its plugin without launching setup. Carbon VI Portable keeps its marker and nested runtime in the CarbonVI folder. Only enable mods you trust.
 

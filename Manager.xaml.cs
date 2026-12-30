@@ -28,7 +28,6 @@ partial record Profile(string Label,string Dir,string Family,string Exe){
 }
 record Info(string Repo="",string Version="",string Hash="",bool Inferred=false,string Batch="");
 class Config{
- public Dictionary<string,SavedPack> SavedPacks{get;set;}=new();
  public List<ModList> Lists{get;set;}=[];
  public List<string> LauncherRoots{get;set;}=[];
  public List<string> CustomExecutables{get;set;}=[];
@@ -236,7 +235,7 @@ partial class Manager:Window{
   Local.Background=new SolidColorBrush(web?Color.FromRgb(36,44,69):Color.FromRgb(159,33,100));
   Online.Background=web?new SolidColorBrush(Color.FromRgb(159,33,100)):new SolidColorBrush(Color.FromRgb(36,44,69));
   Actions.Visibility=web?Visibility.Collapsed:Visibility.Visible;CatalogActions.Visibility=web?Visibility.Visible:Visibility.Collapsed;
-  Summary.Text=web?(linking==null?$"Discover Mods {(cached?"(offline)":"")}   /   {catalog.Count} mods":"Choose repository for "+linking.Name):LibrarySummary();
+  Summary.Text=web?(linking==null?$"Discover Mods {(cached?"(offline)":"")}   /   {catalog.Count(Discoverable)} mods":"Choose repository for "+linking.Name):LibrarySummary();
   Display();
  }
  void Display(){IEnumerable<Item> source=online?Ranked(catalog,order,siteFilter,categoryFilter):VisibleMods();
@@ -251,7 +250,7 @@ partial class Manager:Window{
   var list=source.ToList();
   if(online)foreach(var row in list)row.Warning=Compatibility(row);
   Rows.ItemsSource=list.Where(i=>Matches(i,Filter.Text)||!online&&!expanded&&Members(i).Any(x=>Matches(x,Filter.Text))).ToList();
-  if(online&&linking==null)Summary.Text=$"Discover Mods   /   {Rows.Items.Count} of {catalog.Count} mods"+(cached?" (offline)":"");
+  if(online&&linking==null)Summary.Text=$"Discover Mods   /   {Rows.Items.Count} of {catalog.Count(Discoverable)} mods"+(cached?" (offline)":"");
   Rows.SelectedItem=Rows.Items.Cast<Item>().FirstOrDefault();if(Rows.SelectedItem!=null)Rows.ScrollIntoView(Rows.SelectedItem);Hero(Rows.SelectedItem as Item);UpdateDetails();UpdateControls();}
  void Search(object s,TextChangedEventArgs e)=>Display();
  void Selected(object s,SelectionChangedEventArgs e){Hero(Rows.SelectedItem as Item);UpdateDetails();UpdateControls();}

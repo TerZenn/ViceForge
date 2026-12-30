@@ -81,15 +81,15 @@ partial class Manager {
   return !runtime.Any(x=>Binary(x)&&Protected(Path.GetFileName(x)))&&
    runtime.Any(x=>Binary(x)||Script(x)||Rhai(x)||Lua(x)||Paths.Equals(Path.GetFileName(x),Manifest));
  }
- async Task<bool> ReviewArchive(string path,Profile p,string repo,string tag,Item? target,bool automatic,List<(string Name,string Hash)> checks){
-  using var zip=ZipFile.OpenRead(path);
-  return await ReviewContents(path,p,repo,tag,target,automatic,checks,IndexZip(zip,true));
+ static string[] EligibleInstallers(Dictionary<string,ZipArchiveEntry> files){
+  var managed=CanManage(files.Keys);
+  var carbon=CarbonBundle(files.Keys);
+  return SetupOptions(files.Keys.Where(x=>!PhoneHost(x)&&!(carbon&&CarbonTree(x))).Where(x=>!managed||!x.Split('\\').SkipLast(1).Any(d=>d.EndsWith("_Studio",StringComparison.OrdinalIgnoreCase))));
  }
- async Task<bool> ReviewContents(string path,Profile p,string repo,string tag,Item? target,bool automatic,List<(string Name,string Hash)> checks,Dictionary<string,ZipArchiveEntry> files){
+ async Task<bool> ReviewContents(string path,Profile p,string repo,string tag,Item? target,bool automatic,List<(string Name,string Hash)> checks,Dictionary<string,ZipArchiveEntry> files,bool retry=false){
   var managed=CanManage(files.Keys);
   var phone=PhoneBundle(files.Keys);
-  var carbon=CarbonBundle(files.Keys);
-  var choices=SetupOptions(files.Keys.Where(x=>!(phone&&PhoneHost(x)||carbon&&CarbonTree(x))).Where(x=>!managed||!x.Split('\\').SkipLast(1).Any(d=>d.EndsWith("_Studio",StringComparison.OrdinalIgnoreCase))));
+  var choices=EligibleInstallers(files);
   var skipSetup=automatic&&managed&&target!=null;
   if(skipSetup&&choices.Length>0){
    try{
@@ -97,7 +97,7 @@ partial class Manager {
     skipSetup=layout.Any(part=>part.Plugin&&Paths.Equals(part.Key,target.Key));
    }catch(InvalidDataException){skipSetup=false;}
   }
-  var choice=choices.Length==0||skipSetup?"":ChooseInstaller(choices,p,managed);
+  var choice=choices.Length==0||skipSetup?"":ChooseInstaller(choices,p,managed||retry);
   if(choice==null)return false;
   if(choice==""){
    foreach(var pair in files.Where(x=>Nested(x.Key)))if(!automatic&&!ReviewInner(pair.Value))return false;

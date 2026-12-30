@@ -254,31 +254,14 @@ partial class Manager{
   using var converted=original==path?null:File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
   var checks=new List<(string Name,string Hash)>();
   if(!Binary(path))checks.Add((Path.GetFileName(original),hash));
-  List<Part> parts;
-  try{
-   Say($"Review / {Path.GetFileName(original)} / {p.Label} / {p.Runner}");
-   if(!Binary(path)&&!await ReviewArchive(path,p,repo,tag,target,automatic,checks))return;
-   if(Binary(path))parts=Unpack(path,p,folder,target?.Key,true);
-   else{
-    using var zip=ZipFile.OpenRead(path);
-    var files=IndexZip(zip);
-    var stage=Path.Combine(Path.GetDirectoryName(path)!,"extracted");
-    List<Part>? layout;
-    try{layout=await Task.Run(()=>ArchiveLayout(new(files,Paths),p,folder,stage,target?.Key,true));}
-    catch(InvalidDataException ex){
-     automatic=false;
-     layout=RecoverLayout(files,p,folder,stage,target,ex,[original]);
-     if(layout==null)return;
-    }
-    parts=await Task.Run(()=>ExtractParts(files,stage,layout));
-   }
-   await FinishParts(path,hash,p,repo,tag,target,automatic,checks,parts);
-  }catch(Exception ex)when(ex is not OperationCanceledException){
-   if(Nested(original))KeepArchives([original],ex);
-   throw;
+  Say($"Review / {Path.GetFileName(original)} / {p.Label} / {p.Runner}");
+  if(Binary(path)){
+   await FinishParts(path,hash,p,repo,tag,target,automatic,checks,Unpack(path,p,folder,target?.Key,true));return;
   }
+  using var zip=ZipFile.OpenRead(path);
+  await GuidedInstall(path,p,folder,repo,tag,target,automatic,checks,IndexZip(zip,true),false);
  }
- async Task FinishParts(string path,string hash,Profile p,string repo,string tag,Item? target,bool automatic,List<(string Name,string Hash)> checks,List<Part> parts){
+ async Task FinishParts(string path,string hash,Profile p,string repo,string tag,Item? target,bool automatic,List<(string Name,string Hash)> checks,List<Part> parts,Action? committing=null){
   foreach(var part in parts){
    part.Hash=part.Source==path?hash:await FileHashAsync(part.Source);
    if(Executable(part.Source)){
@@ -286,7 +269,7 @@ partial class Manager{
     checks.Add((Path.GetFileName(part.Source),part.Hash));
    }
    if(Binary(part.Source)){
-    try{Validate(part.Source);}catch(Exception ex){throw new InvalidDataException("Binary validation failed / "+Path.GetFileName(part.Source),ex);}
+    try{ValidatePart(part,parts);}catch(Exception ex){throw new InvalidDataException("Binary validation failed / "+Path.GetFileName(part.Source),ex);}
     checks.Add((Path.GetFileName(part.Source),part.Hash));
    }
   }
@@ -302,6 +285,7 @@ partial class Manager{
    var preview=parts.Select(x=>Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source)+"  ->  "+x.Key).ToArray();
    if(!Preview("Review VISE package",$"{id} requires VISE. Luau scripts are included and can run in-game. VirusTotal plugin checks cover ASI and DLL files. Paths shown are for enabled installation. Disabled packages go under packages/.disabled."+(target==null?"":" The previous folder, including settings, moves to Trash."),preview,"Install disabled",false,out var activate,true))return;
    if(Ready()!=p)throw new IOException("Profile changed.");
+   committing?.Invoke();
    await Task.Run(()=>CommitPackage(p,parts,repo,tag,target,Save,activate));RefreshAfterInstall();Say("Installed VISE package "+(activate?"enabled":"disabled")+" / "+id);return;
   }
   if(target?.PackageId.Length>0)throw new IOException("Expected a VISE package.");
@@ -313,6 +297,7 @@ partial class Manager{
   if(Ready()!=p)throw new IOException("Profile changed.");
   ActivateNew(parts,enableNew);
   Say($"Installing {parts.Count(x=>!x.Keep):N0} files / {p.Label} / {repo} {tag}");
+  committing?.Invoke();
   await Task.Run(()=>Commit(parts,repo,tag,Save));
   RefreshAfterInstall();Say($"Installed {parts.Count(x=>!x.Keep)} files. Kept {parts.Count(x=>x.Keep)} existing files.");
  }
