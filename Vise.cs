@@ -117,7 +117,7 @@ partial class Manager {
    throw new IOException("Package moved or duplicate detected. Refresh before continuing.");
   return current;
  }
- async Task<bool> ScanPackage(Item item,bool enable){
+ async Task<bool> ScanPackage(Item item,bool enable,List<(string Name,string Hash)>? batch=null){
   var dir=Path.GetDirectoryName(item.PathName)!;
   var files=PackageFiles(dir).Take(ArchiveEntryLimit+1).ToArray();
   if(files.Length>ArchiveEntryLimit)throw new IOException("Package exceeds scan limit.");
@@ -132,9 +132,10 @@ partial class Manager {
    if(Paths.Equals(file,item.PathName)&&item.Hash!=""&&!Paths.Equals(hash,item.Hash))throw new IOException("VISE manifest changed.");
    if(!Binary(file))continue;
    Validate(file);
-   if(enable){if(!await Gate(file,hash))return false;}
-   else if(vtKey!="")Say(await Reputation(hash));
   }
+  var native=checkedFiles.Where(x=>Binary(x.Key)||Paths.Equals(x.Key,item.PathName)).Select(x=>(Path.GetFileName(x.Key),x.Value));
+  if(batch!=null)batch.AddRange(native);
+  else if(!await CheckBatch(native))return false;
   if(!checkedFiles.Keys.ToHashSet(Paths).SetEquals(PackageFiles(dir))||checkedFiles.Any(x=>Digest(x.Key)!=x.Value))throw new IOException("Package changed during scan.");
   return true;
  }

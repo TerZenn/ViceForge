@@ -60,17 +60,6 @@ partial class Manager{
    throw;
   }
  }
- async Task<bool> BuildReview(string file,string hash){
-  var name=Path.GetFileName(file);
-  Say(name+" / SHA-256 "+hash);
-  if(vtKey=="")return ReportDialog(name,hash,true);
-  try{Say(name+" / "+await Reputation(hash,true,true));return true;}
-  catch(Exception ex){
-   Say(ex.Message);
-   if(Confirm(name+"\n"+ex.Message+"\nInstallation blocked. Open the VirusTotal report?"))ShowReport(this,hash);
-   return false;
-  }
- }
  async Task InstallBuild(Source s,string version,Asset asset,Profile? target){
   if(!CanFetch(s)||checkingBuilds)throw new IOException("Launcher source unavailable.");
   var fit=Assess(ThisPC.Value,RuleFor(s),RaceFor(s),asset.name);
@@ -100,13 +89,14 @@ partial class Manager{
    if(asset.digest!=null)Say("Publisher SHA-256 matched for "+asset.name);
    var hash=await FileHashAsync(path);
    if(s.Review!=null&&!Paths.Equals(hash,s.Review.Sha256))throw new IOException("Package does not match the reviewed build.");
-   if(!await BuildReview(path,hash))return;
+
    var stage=Path.Combine(temp.FullName,"stage");
    var files=await Task.Run(()=>StageBuild(path,stage,s));
    var digests=await Task.Run(()=>files.ToDictionary(f=>f.Key,f=>Digest(f.Value),Paths));
    CheckExecutables(s,digests.Where(x=>Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>x.Value));
-   foreach(var (key,file) in files.Where(f=>Paths.Equals(Path.GetExtension(f.Key),".exe")))
-    if(hash!=digests[key]&&!await BuildReview(file,digests[key]))return;
+   var checks=new List<(string Name,string Hash)>{(asset.name,hash)};
+   checks.AddRange(digests.Where(x=>Binary(x.Key)||Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>(x.Key,x.Value)));
+   if(!await CheckBatch(checks.Distinct()))return;
    var prior=cfg.Builds.FirstOrDefault(b=>Paths.Equals(b.Root,root));
    var changes=await Task.Run(()=>Changes(root,files,prior));
    var conflicts=changes.Keys.Where(key=>File.Exists(Path.Combine(root,key))).ToArray();

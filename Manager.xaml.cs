@@ -272,46 +272,45 @@ partial class Manager:Window{
   using var handle=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.Read);
   return Convert.ToHexString(await SHA256.HashDataAsync(handle));
  }
- async Task Inspect(Item it){
-  Say("Checking integrity / "+it.Name);
-  try{
-   if(it.PackageId!=""){
-    await ScanPackage(it,false);it.Scan=vtKey==""?"VT unverified":"Package reviewed";it.Status();Say(it.Name+" / "+it.Scan);return;
+ Task Inspect(Item it)=>InspectMany(Members(it));
+ async Task InspectMany(IEnumerable<Item> items){
+  List<(string Name,string Hash)> batch=[];
+  var groups=new List<(Item item,int start,int count,string stamp)>();
+  foreach(var it in items.Distinct()){
+   cancel?.Token.ThrowIfCancellationRequested();
+   int start=batch.Count;
+   try{
+    var stamp=Stamp(it.PathName);
+    if(it.PackageId!="")await ScanPackage(it,false,batch);
+    else{
+     var hash=await FileHashAsync(it.PathName);
+     if(it.Hash!=""&&!Paths.Equals(hash,it.Hash))throw new IOException("Hash mismatch");
+     batch.Add((it.Name,hash));
+    }
+    groups.Add((it,start,batch.Count-start,stamp));
+   }catch(Exception ex){
+    batch.RemoveRange(start,batch.Count-start);
+    it.Scan="Blocked / "+ex.Message;it.Status();Say(it.Name+" / "+it.Scan);
    }
-   var hash=await FileHashAsync(it.PathName);
-   it.Scan="VT unverified";
-   if(it.Hash!=""&&!it.Hash.Equals(hash,StringComparison.OrdinalIgnoreCase))it.Scan="Hash mismatch";
-   else if(vtKey!=""){it.Scan=await Reputation(hash);}
-   Say(it.Name+" • "+it.Scan+" • SHA256 "+hash);
-  }catch(Exception ex){it.Scan="Blocked / error";Say(it.Name+" • "+ex.Message);}
-  if(File.Exists(it.PathName))scans[Stamp(it.PathName)]=it.Scan;it.Status();
+  }
+  if(batch.Count==0)return;
+  await CheckBatch(batch,true);
+  var results=lastBatch.ToLookup(r=>r.Hash,Paths);
+  foreach(var (it,start,count,stamp) in groups){
+   var worst=batch.GetRange(start,count).Select(x=>results[x.Hash].First().Result)
+    .OrderByDescending(x=>x.Review).ThenByDescending(x=>x.Flags??3).First();
+   if(!File.Exists(it.PathName)||Stamp(it.PathName)!=stamp)it.Scan="Changed during scan";
+   else scans[stamp]=it.Scan=worst.Text.Split('\n')[0];
+   it.Status();
+  }
  }
  async void ScanAll(object s,RoutedEventArgs e)=>await Run(async()=>{
   cancel=new();Detect.Content="Cancel scan";
-  try{
-   foreach(var it in installed){
-    cancel.Token.ThrowIfCancellationRequested();
-    if(vtKey!=""&&calls.Count>=4){
-     var wait=calls.Peek().AddSeconds(61)-DateTime.UtcNow;
-     if(wait>TimeSpan.Zero){
-      Say("Waiting for VirusTotal quota • "+Math.Ceiling(wait.TotalSeconds)+" seconds");
-      await Task.Delay(wait,cancel.Token);
-     }
-    }
-    await Inspect(it);
-   }
-   Say($"Scan complete • {installed.Count(i=>!i.Scan.StartsWith("VT 0/"))} need review."+(vtKey==""?" VirusTotal not checked automatically.":""));
-  }catch(OperationCanceledException){Say("Profile scan canceled.");}
+  try{await InspectMany(installed);Say("Profile scan complete.");}
+  catch(OperationCanceledException){Say("Profile scan canceled.");}
   finally{cancel.Dispose();cancel=null;Detect.Content="Find launchers";}
  });
- async void ScanOne(object s,RoutedEventArgs e)=>await Run(async()=>{var item=Pick();await Inspect(item);if(vtKey==""&&File.Exists(item.PathName)){
-   if(item.PackageId=="")ShowReport(this,await FileHashAsync(item.PathName));
-   else{
-    var binaries=PackageFiles(Path.GetDirectoryName(item.PathName)!).Where(Binary).ToArray();
-    if(binaries.Length==0)Say("No native plugins in this VISE package.");
-    foreach(var binary in binaries)if(!ReportDialog(Path.GetFileName(binary),await FileHashAsync(binary),true))break;
-   }
-  }});
+ async void ScanOne(object s,RoutedEventArgs e)=>await Run(()=>Inspect(Pick()));
  async void Toggle(object s,RoutedEventArgs e)=>await Run(async()=>{
   var it=(Item)((FrameworkElement)s).DataContext;
   try{

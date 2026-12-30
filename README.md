@@ -1,4 +1,4 @@
-# Vice Forge Launcher 1.0.21
+# Vice Forge Launcher 1.0.22
 
 ## Launcher catalog
 
@@ -10,7 +10,7 @@ Launcher filters use local Windows build, x64, AVX2, installed RAM and DXGI hard
 
 Vice Forge reads the [Portwatch Race](https://portwatch-vi.xyz/#race) community and tracker feeds alongside the signed list. Race is supplemental. Only the signed catalog can approve new forks. Matching Race and GTAHub records share a card and use the entry with the most testers. A missing Race entry or an outage does not block an approved source. Portwatch scores describe compatibility, not malware risk. The existing Darner and Vodka Continued entries use explicit community identities for scores only. Their download hosts remain unchanged. Americas Launcher is a manager and is excluded from game profiles. Scans still detect supported game launchers inside it.
 
-Removed sources stop offering downloads. An HTTP 451 disables the feed for the session. Network timeouts do not retire launchers. **Retired launchers** lists installed copies only. Their sidebar profiles and files stay unchanged until you choose **Clean up** and confirm. Cleanup appends `.retired` to the listed executable names in place. Remove that suffix and refresh to restore. No game directory, saves, mods or settings are deleted.
+Removed sources stop offering downloads. An HTTP 451 disables the feed for the session. Network timeouts do not retire launchers. **Retired launchers** lists installed copies only. Use **Remove build** on an installed card or expand **Retired launchers**. Review the file list and confirm to move the executables and unchanged, exclusively managed support files to `.G6-Trash\Builds` in that build's folder. Untracked support files, mods, settings and saves stay in place. Shared or modified executables block removal. To restore manually, return the files to their original relative paths, strip the .removed suffix and scan the folder again.
 
 ### Maintaining the catalog
 
@@ -22,7 +22,9 @@ Save only the payload object locally under obj and run `./Sign-LauncherCatalog.p
 
 Open **Launchers** to check publisher releases, choose a Windows asset and select the parent folder for a new installation. Startup checks detected builds. Update appears when a newer comparable stable version and a supported asset are available. Unknown builds can be opened via **Choose EXE**. Source-only releases, scripts and unrecognized archives require manual setup. Updates retain saves and mods and back up replaced files under %LOCALAPPDATA%\\G6Manager\\BuildBackups.
 
-Use **VirusTotal report** for the detected executable or **Package report** for the original managed download. These are SHA-256 lookups. No launcher files are automatically submitted. A missing report is inconclusive. **Verify files** compares managed files with the recorded installation hashes.
+Use **VirusTotal results** for an installed launcher's executables, managed libraries and original package. **Verify files** compares managed files with the recorded installation hashes. VirusTotal lookups send hashes only. Open **VirusTotal → Last scan results** to revisit the latest batch. With an API key, three or more malicious or suspicious results on a single file require explicit acknowledgment. Smaller counts still appear. Unavailable reports are unverified. Without a key, review the group together or turn off the optional prompt in VirusTotal settings.
+
+GitLab releases include same-project downloads linked in release notes and attachments. For numbered ZIP sets like Vice Custom Imports, choose a release pack, then select additional packs. The core pack is included when identified. The manager checks each download and merges selected files into one tracked installation. Optional Studio tools are excluded from managed installation. Streamed ZFT files follow the selected profile's mods folder. Check the author's hook requirements and launcher compatibility before use.
 
 Choose **Save source** and browse to a backup or game saves directory. While open, the app checks the folder every 12 seconds. It reads it again during each new installation and copies an independent snapshot into the empty data/7952987A/saves tree. Existing saves and launcher updates are skipped. The source stays untouched. No settings files or junctions are changed. The default is the launcher's own data directory with specific rules for Vodka, Larp More Better, Darner and VIctory. For unusual layouts, select a profile, choose its data folder under **Save source** and use **Apply and copy now**. Close launchers before copying. Keep a separate backup for incompatible game builds.
 
@@ -32,7 +34,7 @@ ZIP and 7z files allow up to 65,536 entries, 1 GiB per file and 2 GiB total extr
 
 Choose a profile and click **Launch** to open its detected executable. Drag the handle above the action log or focus it and use the arrow keys to resize it. Double-click the handle to reset it.
 
-Use **Update selected** for a single release review or **Update all** to check the current launcher and include all available updates, even those hidden by search. After one batch confirmation, locally confirmed mods with a single matching stable build and unchanged entry set install automatically. Required installers, ambiguous builds and VISE package replacements retain review. Optional setup tools and nested ZIPs are ignored for automatic updates. A session VirusTotal API key enables unattended checks. Flagged, missing or failed API results block the update. Without a key, manual VirusTotal prompts remain and skipping a report restores installation review.
+Use **Update selected** for a single release review or **Update all** to check the current launcher and include all available updates, even those hidden by search. After one batch confirmation, locally confirmed mods with a single matching stable build and unchanged entry set install automatically. Required installers, ambiguous builds and VISE package replacements retain review. Optional setup tools and nested ZIPs are ignored for automatic updates. A session VirusTotal API key enables unattended checks. Results above the threshold or unverified files return the update to interactive installation review.
 
 **Mod options** includes file details, scanning, linking, local compatibility notes and removal. **Library tools** includes update checks, ZIP comparisons, profile scanning, component view, setup history and Trash. Marking a mod as working only updates a local preference for its installed path. Launcher icons come from detected executables when available.
 
@@ -98,7 +100,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.21/Vice Forge Launcher.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.22/Vice Forge Launcher.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

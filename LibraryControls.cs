@@ -63,9 +63,10 @@ partial class Manager {
    if(File.Exists(dest)||Directory.Exists(dest))throw new IOException("Destination already exists / "+dest);
    var hash=await FileHashAsync(i.PathName);
    if(!Paths.Equals(hash,i.Hash))throw new IOException("Component changed / "+i.Name);
-   if(!i.Enabled&&!await Gate(i.PathName,hash))return;
+
    moves.Add((i.PathName,dest,hash));
   }
+  if(!await CheckBatch(moves.Where(x=>x.From.EndsWith(".disabled",StringComparison.OrdinalIgnoreCase)).Select(x=>(Path.GetFileName(x.To),x.Hash))))return;
   if(Ready()!=p)throw new IOException("Launcher changed.");
   var done=new Stack<(string From,string To)>();
   try{

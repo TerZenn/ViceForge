@@ -4,7 +4,7 @@ record PackageFile(string Path,string Hash,bool Created,List<string> Owners);
 partial class Manager{
  static readonly StringComparer Paths=StringComparer.OrdinalIgnoreCase;
  static bool ConfigFile(string name)=>Regex.IsMatch(name,@"\.(ini|cfg|conf|config|toml|json|jsonc|xml|yml|yaml|properties|txt|csv)$",RegexOptions.IgnoreCase);
- static bool ResourceFile(string name)=>ConfigFile(name)||Regex.IsMatch(name,@"\.(png|jpg|jpeg|gif|webp|dds|bmp|ttf|otf|wav|ogg|mp3|pack|dat|bin|meta|ytd|ydr|yft|ymap|ytyp|ybn|ycd|ypt|awc|rpf|gfx|pak|loc|gxt2|lang|db)$",RegexOptions.IgnoreCase);
+ static bool ResourceFile(string name)=>ConfigFile(name)||Regex.IsMatch(name,@"\.(png|jpg|jpeg|gif|webp|dds|bmp|ttf|otf|wav|ogg|mp3|pack|dat|bin|meta|ytd|ydr|zft|yft|ymap|ytyp|ybn|ycd|ypt|awc|rpf|gfx|pak|loc|gxt2|lang|db)$",RegexOptions.IgnoreCase);
  static string SafeRelative(string name,bool staging=false){
   var parts=name.Replace('/','\\').Split('\\');
   if(name.Length>210||parts.Length>14||parts.Any(s=>s.Length==0||s.Length>140||s.Trim()!=s||s.EndsWith('.')||(s.StartsWith('.')&&!(staging&&Paths.Equals(s,".disabled")))||s.IndexOfAny(Path.GetInvalidFileNameChars())>=0||s.Contains('~')||Regex.IsMatch(s,@"^(con|nul|aux|prn|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\.|$)",RegexOptions.IgnoreCase)))throw new InvalidDataException("Unsafe ZIP path: "+name);
@@ -230,7 +230,7 @@ partial class Manager{
   }
   var yes=ShowPopup(w)==true;include=check.IsChecked==true;return yes;
  }
- async Task InstallParts(string path,string hash,Profile p,string folder,string repo,string tag,Item? target,bool automatic=false){
+ async Task InstallParts(string path,string hash,Profile p,string folder,string repo,string tag,Item? target,bool automatic=false,List<(string Name,string Hash)>? archives=null){
   using var locked=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
   if(!Paths.Equals(hash,await FileHashAsync(path)))throw new IOException("File changed after review.");
   var original=path;
@@ -239,29 +239,19 @@ partial class Manager{
    path=await Task.Run(()=>ConvertSeven(original));
   }
   using var converted=original==path?null:File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
-  if(!Binary(path)&&!await ReviewArchive(path,p,repo,tag,target,automatic))return;
+  var checks=archives??new List<(string Name,string Hash)>();
+  if(!Binary(path)&&archives==null)checks.Add((Path.GetFileName(original),hash));
+  if(!Binary(path)&&!await ReviewArchive(path,p,repo,tag,target,automatic,checks))return;
   var parts=await Task.Run(()=>Unpack(path,p,folder,target?.Key,true));
-  async Task<bool> CheckFile(string file,string digest){
-   if(!automatic||vtKey!="")return await Gate(file,digest);
-   if(!ReportDialog(Path.GetFileName(file),digest,true,out var reviewed))return false;
-   if(!reviewed)automatic=false;
-   return true;
-  }
-  if(!Binary(path)&&vtKey==""&&(automatic||parts.Any(x=>x.Plugin&&ScriptEntry(x.Key)))&&!await CheckFile(original,hash))return;
-  var index=0;
   foreach(var part in parts){
-   index++;
-   if(part.Plugin||index%100==0||index==parts.Count)Say($"Checking {index}/{parts.Count} • {Path.GetFileName(part.Key)}");
    part.Hash=part.Source==path?hash:await FileHashAsync(part.Source);
-   if(part.Plugin&&Binary(part.Source)){
+   if(Binary(part.Source)){
     Validate(part.Source);
-    if(vtKey!=""&&calls.Count>=4){
-     var wait=calls.Peek().AddSeconds(61)-DateTime.UtcNow;
-     if(wait>TimeSpan.Zero){Say("Waiting for VirusTotal quota.");await Task.Delay(wait);}
-    }
-    if(!await CheckFile(part.Source,part.Hash))return;
+    checks.Add((Path.GetFileName(part.Source),part.Hash));
    }
   }
+  if(!await CheckBatch(checks))return;
+  if(lastBatch.Any(r=>r.Result.Flags==null||r.Result.Review))automatic=false;
   if(parts[0].PackageId!=""){
    var id=parts[0].PackageId;
    var root=PackageDir(p,id,true);

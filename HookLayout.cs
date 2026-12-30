@@ -12,6 +12,7 @@ partial class Manager {
   bool utility=false;
   foreach(var dir in dirs){
    if(dir.ToLowerInvariant() is "mods" or "plugins" or "scripts" or "packages" or "modstore" or ".disabled")return false;
+   if(dir.EndsWith("_Studio",StringComparison.OrdinalIgnoreCase))utility=true;
    if(dir.ToLowerInvariant() is "tools" or "utilities" or "utils" or "installer" or "installers" or "setup")utility=true;
   }
   return utility;

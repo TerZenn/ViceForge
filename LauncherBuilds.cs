@@ -170,13 +170,23 @@ partial class Manager{
    if(p!=null){
     var actions=new WrapPanel{Margin=new Thickness(0,4,0,2)};panel.Children.Add(actions);
     if(!IsHidden(p))actions.Children.Add(BuildButton("Select profile",()=>{Profiles.SelectedItem=p;Profiles.ScrollIntoView(p);}));
-    actions.Children.Add(BuildButton("VirusTotal report",()=>_ = Run(async()=>{
-    var path=LaunchTarget(p);var hash=await FileHashAsync(path);
-    Say(path+" / SHA-256 "+hash);ShowReport(this,hash);
-    })));
     var receipt=cfg.Builds.FirstOrDefault(x=>Paths.Equals(x.Root,p.Dir));
+    actions.Children.Add(BuildButton("VirusTotal results",()=>_ = Run(async()=>{
+     var files=new HashSet<string>(Paths){LaunchTarget(p),Path.Combine(p.Dir,p.Exe)};
+     List<(string Name,string Hash)> checks=[];
+     if(receipt!=null){
+      checks.Add((receipt.Asset,receipt.Hash));
+      foreach(var key in receipt.Files.Keys.Where(k=>Binary(k)||Paths.Equals(Path.GetExtension(k),".exe")))
+       files.Add(Path.Combine(p.Dir,SafeRelative(key)));
+     }
+     foreach(var file in files){
+      Guard(file);
+      if(File.Exists(file))checks.Add((Path.GetRelativePath(p.Dir,file),await FileHashAsync(file)));
+     }
+     await CheckBatch(checks,true);
+    })));
+    actions.Children.Add(BuildButton("Remove build",()=>_ = Run(()=>RemoveBuild(p))));
     if(receipt!=null){
-     actions.Children.Add(BuildButton("Package report",()=>_ = Run(()=>{ShowReport(this,receipt.Hash);return Task.CompletedTask;})));
      actions.Children.Add(BuildButton("Verify files",()=>_ = Run(async()=>{
       int changed=await Task.Run(()=>receipt.Files.Count(f=>{
        var file=Path.Combine(receipt.Root,SafeRelative(f.Key));Guard(file);

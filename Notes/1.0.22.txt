@@ -1,0 +1,5 @@
+VirusTotal results now appear together. Three or more malicious or suspicious votes on one file require review. Without an API key, files remain unverified. Check the last results from VirusTotal.
+
+Remove installed or retired builds from Launchers. Review the files first. Saves, settings and mods stay in place.
+
+GitLab downloads now include project uploads linked in release notes. Choose numbered ZIP packs together and install their contents as one mod. Added support for streamed ZFT vehicle files.

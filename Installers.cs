@@ -81,11 +81,11 @@ partial class Manager {
   return !runtime.Any(x=>Binary(x)&&Protected(Path.GetFileName(x)))&&
    runtime.Any(x=>Binary(x)||Script(x)||Rhai(x)||Lua(x)||Paths.Equals(Path.GetFileName(x),Manifest));
  }
- async Task<bool> ReviewArchive(string path,Profile p,string repo,string tag,Item? target,bool automatic=false){
+ async Task<bool> ReviewArchive(string path,Profile p,string repo,string tag,Item? target,bool automatic,List<(string Name,string Hash)> checks){
   using var zip=ZipFile.OpenRead(path);
   var files=IndexZip(zip,true);
-  var choices=SetupOptions(files.Keys);
   var managed=CanManage(files.Keys);
+  var choices=SetupOptions(files.Keys.Where(x=>!managed||!x.Split('\\').SkipLast(1).Any(d=>d.EndsWith("_Studio",StringComparison.OrdinalIgnoreCase))));
   var skipSetup=automatic&&managed&&target!=null;
   if(skipSetup&&choices.Length>0){
    try{
@@ -109,11 +109,11 @@ partial class Manager {
    using var handle=File.Open(exe,FileMode.Open,FileAccess.Read,FileShare.Read);
    var hash=await FileHashAsync(exe);
    var start=InstallerStart(exe,Paths.Equals(choice,LeonidaSetup)?p.Runner:null);
-   if(vtKey!="")Say(await Reputation(hash));
-   else if(!ReportDialog(Path.GetFileName(exe),hash,true))return false;
+   checks.Add((choice,hash));
+   if(!await CheckBatch(checks))return false;
    var origin=repo==""?"Local import":repo;
    if(!Preview("External installer",$"{origin} / {Path.GetFileName(path)}\n{p.Label} / {p.Runner}\nThe complete archive will be staged, including any nested ZIPs. The installer can run other files and change your PC. Select the runner shown above. Vice Forge Launcher records changes in its mod folders. Setup can modify other paths and shared files outside ViceForge's control.",
-    new[]{choice,"SHA-256 "+hash,vtKey==""?"No automatic VirusTotal verdict.":"No detections reported for the selected file.","Companion files are not individually verified. Only proceed if you trust the entire bundle.","", "Bundle contents"}.Concat(files.Keys).ToArray(),"Run installer",false,out _))return false;
+    new[]{choice,"SHA-256 "+hash,lastBatch.Last(x=>x.Hash==hash).Result.Text,"Companion files are not individually verified. Only proceed if you trust the entire bundle.","", "Bundle contents"}.Concat(files.Keys).ToArray(),"Run installer",false,out _))return false;
    await Task.Run(()=>StageSupport(files,choice,temp));
    if(Ready()!=p||await FileHashAsync(exe)!=hash)throw new IOException("Installer or profile changed.");
    Say("Recording existing mod files for "+p.Runner);

@@ -9,28 +9,36 @@ partial class Manager{
   if(!Regex.IsMatch(hash,@"\A[0-9a-fA-F]{64}\z"))throw new InvalidDataException("Invalid SHA-256.");
   return "https://www.virustotal.com/gui/file/"+hash.ToLowerInvariant()+"/detection";
  }
- static string Verdict(string json,string hash){
+ record VtResult(int? Flags,string Text){
+  public bool Review=>Flags>2;
+ }
+ static VtResult Verdict(string json,string hash){
   using var doc=JsonDocument.Parse(json);
   var data=doc.RootElement.GetProperty("data");
   if(!hash.Equals(data.GetProperty("id").GetString(),StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("VirusTotal returned a different hash.");
   var attr=data.GetProperty("attributes");
   var stats=attr.GetProperty("last_analysis_stats");
-  int Count(string name)=>stats.GetProperty(name).GetInt32();
+  int Count(string name)=>stats.GetProperty(name).GetInt32() is >=0 and <=10000 and var n?n:throw new InvalidDataException("Invalid vendor count.");
   int bad=Count("malicious"),sus=Count("suspicious"),other=Count("undetected")+Count("harmless");
-  if(bad!=0||sus!=0)throw new InvalidDataException(Evidence(attr,bad,sus,other));
-  if(other<=0)throw new InvalidDataException("VirusTotal has no completed engine results.");
+  int flags=bad+sus;
+  if(other+flags<=0)throw new InvalidDataException("VirusTotal has no completed engine results.");
   var date=DateTimeOffset.FromUnixTimeSeconds(attr.GetProperty("last_analysis_date").GetInt64());
-  return $"VT 0/{other} flagged • {date:yyyy-MM-dd}";
+  return new(flags,$"VT {flags}/{flags+other} flagged / {date:yyyy-MM-dd}"+(flags==0?"":"\n"+Evidence(attr,bad,sus,other)));
  }
  async Task<string> Reputation(string hash,bool record=true,bool waitForQuota=false){
+  var result=await Lookup(hash,record,waitForQuota);
+  if(result.Review)throw new InvalidDataException(result.Text);
+  return result.Text;
+ }
+ async Task<VtResult> Lookup(string hash,bool record=true,bool waitForQuota=false){
   _=Report(hash);
   var now=DateTime.UtcNow;
   while(calls.TryPeek(out var t)&&now-t>TimeSpan.FromMinutes(1))calls.Dequeue();
   if(calls.Count>=4){
    if(!waitForQuota)throw new Exception("VirusTotal rate limit. Retry in a minute.");
    Say("Waiting for VirusTotal quota.");
-   await Task.Delay(calls.Peek().AddSeconds(61)-now);
-   return await Reputation(hash,record,true);
+   await Task.Delay(calls.Peek().AddSeconds(61)-now,cancel?.Token??default);
+   return await Lookup(hash,record,true);
   }
   calls.Enqueue(now);
   using var req=new HttpRequestMessage(HttpMethod.Get,"https://www.virustotal.com/api/v3/files/"+hash.ToLowerInvariant());
@@ -39,8 +47,9 @@ partial class Manager{
   if(res.StatusCode==HttpStatusCode.NotFound)throw new Exception("VirusTotal has no report. Reputation unknown.");
   if((int)res.StatusCode==429)throw new Exception("VirusTotal quota reached. Retry later.");
   if(!res.IsSuccessStatusCode)throw new Exception("VirusTotal lookup failed • HTTP "+(int)res.StatusCode);
-  try{return Verdict(await res.Content.ReadAsStringAsync(),hash);}
-  catch(InvalidDataException e){if(record)RecordAlert(hash,e.Message);throw;}
+  var result=Verdict(await res.Content.ReadAsStringAsync(),hash);
+  if(record&&result.Flags>0)RecordAlert(hash,result.Text);
+  return result;
  }
  async void VirusTotal(object sender,RoutedEventArgs e){
   if(busy)return;
@@ -51,12 +60,10 @@ partial class Manager{
     Guard(it.PathName);
     hash=await Task.Run(()=>Digest(it.PathName));
    }
-   if(ReportDialog(it?.Name,hash,false)&&it!=null&&vtKey!="")await Inspect(it);
+   if(ReportDialog(it?.Name,hash)&&it!=null&&vtKey!="")await Inspect(it);
   });
  }
- bool ReportDialog(string? name,string? hash,bool gate)=>ReportDialog(name,hash,gate,out _);
- bool ReportDialog(string? name,string? hash,bool gate,out bool reviewed){
-  bool accepted=false;
+ bool ReportDialog(string? name,string? hash){
   var win=new Window{Title="Vice Forge Launcher   /   VirusTotal",Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,Width=660,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize};
   var panel=new StackPanel{Margin=new Thickness(24)};win.Content=panel;
   void Label(string s,int size=14)=>panel.Children.Add(new TextBlock{Text=s,FontSize=size,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
@@ -67,31 +74,21 @@ partial class Manager{
   }
   void Open(string url)=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
   Label("VirusTotal   /   "+(name??"Settings"),20);
-  if(!gate&&alerts.Count>0)ButtonFor(Bar(),"Scan alerts ("+alerts.Count+")",()=>ReviewAlerts(win));
+  if(lastBatch.Count>0)ButtonFor(Bar(),"Last scan results",()=>BatchWindow(win,lastBatch,false));
+  if(alerts.Count>0)ButtonFor(Bar(),"Scan alerts ("+alerts.Count+")",()=>ReviewAlerts(win));
   if(hash!=null){
    Label("Review the report inside ViceForge. The lookup sends the SHA-256 hash without uploading the file. Manual review does not automatically verify the result.");
    panel.Children.Add(new TextBox{Text=hash,IsReadOnly=true,Style=(Style)FindResource(typeof(TextBox)),FontFamily=new System.Windows.Media.FontFamily("Consolas"),Margin=new Thickness(0,0,0,12)});
-   var tools=Bar();ButtonFor(tools,"Open VirusTotal report",()=>{
-    if(!gate){ShowReport(win,hash);return;}
-    bool? answer=null;
-    ShowPage(win,Report(hash),"VirusTotal","ReportBrowser",ReportSite,b=>answer=b);
-    if(answer.HasValue){accepted=answer.Value;Say((answer.Value?"Manual review accepted / ":"VirusTotal review skipped / ")+name);win.DialogResult=true;}
-   });ButtonFor(tools,"Copy SHA-256",()=>Clipboard.SetText(hash));
+   var tools=Bar();ButtonFor(tools,"Open VirusTotal report",()=>ShowReport(win,hash));ButtonFor(tools,"Copy SHA-256",()=>Clipboard.SetText(hash));
   }else {
    Label("Select an installed file or paste its SHA-256 below to view a report without a key.");
    var field=new TextBox{Style=(Style)FindResource(typeof(TextBox)),FontFamily=new System.Windows.Media.FontFamily("Consolas"),Margin=new Thickness(0,0,0,12)};
    panel.Children.Add(field);
    ButtonFor(Bar(),"Open VirusTotal report",()=>ShowReport(win,field.Text.Trim()));
   }
-  if(gate){
-   Label("VirusTotal has not been verified automatically. Cancel if the report is missing, suspicious or unclear.");
-   Label("Continue to the next step to confirm installation or activation. Skipping does not verify the file.");
-   var actions=Bar();ButtonFor(actions,"Reviewed • Continue",()=>{accepted=true;Say("Manual review accepted / "+name);win.DialogResult=true;});
-   ButtonFor(actions,"Skip review and continue",()=>{Say("VirusTotal review skipped / "+name);win.DialogResult=true;});
-   ButtonFor(actions,"Cancel",()=>win.DialogResult=false);
-  }else{
+  {
    Label("Automatic checks   /   optional personal API key",17);
-   Label("With a key, Vice Forge Launcher sends hashes during scans, installation and enabling. Flagged, missing or failed results block those changes. Free personal accounts allow 4 requests per minute. The key stays in memory until you close Vice Forge Launcher.");
+   Label("With a key, Vice Forge Launcher sends hashes during scans, installation and enabling. Three or more malicious or suspicious votes on one file require review. Unavailable reports are unverified. Free personal accounts allow 4 requests per minute. The key stays in memory until you close Vice Forge Launcher.");
    var input=new PasswordBox{Password=vtKey,Padding=new Thickness(8),MaxLength=64};panel.Children.Add(input);
    var ask=new CheckBox{Content="Offer manual review before installation and enabling when no key is set",Foreground=Foreground,IsChecked=promptVT,Margin=new Thickness(0,14,0,14)};panel.Children.Add(ask);
    var actions=Bar();
@@ -105,12 +102,8 @@ partial class Manager{
     win.DialogResult=true;
    });
   }
-  var ok=ShowPopup(win)==true;reviewed=accepted;return ok;
+  return ShowPopup(win)==true;
  }
- async Task<bool> Gate(string path,string hash){
-  if(vtKey!=""){Say(Path.GetFileName(path)+" • "+await Reputation(hash));return true;}
-  Say("VirusTotal • no automatic verdict for "+Path.GetFileName(path));
-  return !promptVT||ReportDialog(Path.GetFileName(path),hash,true);
- }
+ Task<bool> Gate(string path,string hash)=>CheckBatch([(Path.GetFileName(path),hash)]);
 }
 

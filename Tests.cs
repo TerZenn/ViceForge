@@ -284,8 +284,22 @@ partial class Manager{
     bool sharedBlocked=false;try{window.CleanupPlan(legacy);}catch(IOException){sharedBlocked=true;}
     Assert(sharedBlocked,"shared launcher executable protected");
     window.detectedProfiles.RemoveAt(2);
-    RetireFiles(window.CleanupPlan(legacy));
-    Assert(File.Exists(runner+".retired")&&File.Exists(front+".retired")&&File.ReadAllText(progress)=="fixture","explicit cleanup backs up only launcher executables");
+    try{window.TrashBuild(legacy,window.CleanupPlan(legacy),()=>throw new IOException("mock"));}catch(IOException){}
+    Assert(File.Exists(runner)&&File.Exists(front),"failed removal restores files");
+    var removedDir=window.TrashBuild(legacy,window.CleanupPlan(legacy),()=>{});
+    Assert(!File.Exists(runner)&&!File.Exists(front)&&File.Exists(Path.Combine(removedDir,"vodka.exe.removed"))&&File.ReadAllText(progress)=="fixture","retired launcher removed with saves intact");
+    var activeDir=Directory.CreateDirectory(Path.Combine(mock.FullName,"active-build")).FullName;
+    var active=new Profile("Continued",activeDir,"Vodka Continued","vodka-continued.exe");
+    window.detectedProfiles=[active];
+    var owned=new Dictionary<string,string>(Paths);
+    foreach(var k in new[]{active.Exe,"private.dll","changed.dll","options.ini",@"mods\extra.asi"}){
+     var file=Path.Combine(activeDir,k);Directory.CreateDirectory(Path.GetDirectoryName(file)!);File.WriteAllText(file,"mock");owned.Add(k,Digest(file));
+    }
+    File.AppendAllText(Path.Combine(activeDir,"changed.dll"),"edit");
+    window.cfg.Builds=[new("mock",activeDir,"v1","test.zip","",owned)];
+    window.cfg.Preferred=Identity(active);
+    window.TrashBuild(active,window.CleanupPlan(active),()=>{});
+    Assert(window.cfg.Preferred==""&&window.cfg.Builds.Count==0&&!Profile.Find(activeDir).Any()&&!File.Exists(Path.Combine(activeDir,"private.dll"))&&new[]{"options.ini","changed.dll",@"mods\extra.asi"}.All(x=>File.Exists(Path.Combine(activeDir,x))),"active build removal preserves local content");
     window.cfg=beforeCfg;window.detectedProfiles=beforeProfiles;window.releasesByBuild.Clear();window.BuildMode(false);window.View(false);
    }
    {
@@ -425,8 +439,12 @@ partial class Manager{
    Assert(Allowed(verifiedAsset,"aviary:demo")&&!Allowed(verifiedAsset,"aviary:other")&&!Allowed(verifiedAsset with{browser_download_url="https://git.gtahub.st.example/team/demo/releases/download/v1/Test.asi"},"aviary:demo"),"registry origin and identity");
    using(var reportData=JsonDocument.Parse("""{"last_analysis_results":{"DemoAV":{"category":"malicious","result":"Generic"}}}"""))
     Assert(Evidence(reportData.RootElement,1,0,70).Contains("DemoAV  /  Generic"),"flagged engine evidence");
-   Assert(Verdict(clean,sha).Contains("0/72"),"VT engine summary");
-   foreach(var report in new[]{clean.Replace("malicious\":0","malicious\":1"),clean.Replace("suspicious\":0","suspicious\":1"),clean.Replace(sha,"different"),clean.Replace("72","0")}){
+   Assert(Verdict(clean,sha).Text.Contains("0/72"),"VT engine summary");
+   for(int flags=0;flags<=3;flags++){
+    var vtSample=clean.Replace("malicious\":0","malicious\":"+flags/2).Replace("suspicious\":0","suspicious\":"+(flags-flags/2));
+    Assert(Verdict(vtSample,sha).Review==(flags>2),"per-file review threshold "+flags);
+   }
+   foreach(var report in new[]{clean.Replace(sha,"different"),clean.Replace("72","0")}){
     try{Verdict(report,sha);throw new Exception("Invalid VT report accepted");}catch(InvalidDataException){}
    }
    Console.WriteLine("PASS flagged, mismatched and empty VT results blocked");
@@ -807,6 +825,31 @@ partial class Manager{
    TestMirrors(window,dir.FullName,handler.bundle,Assert);
    Assert(Allowed(asset,"demo/racer"),"ZIP offered as an installable asset");
    const string labRepo="gitlab.com/team/demo";
+   {
+    var links=Enumerable.Range(1,20).Select(i=>$"[pack](/uploads/{i:D32}/Example-Pack{i:D2}-Cars.zip)").ToArray();
+    using var doc=JsonDocument.Parse(JsonSerializer.Serialize(new{tag_name="v1",description=string.Join("\n",links)+" [bad](https://gitlab.com/-/project/999/uploads/key/x.zip)",assets=new{links=new[]{new{url="https://gitlab.com/team/demo/uploads/"+1.ToString("D32")+"/Example-Pack01-Cars.zip"}}}}));
+    var release=LabRelease(labRepo,42,doc.RootElement);
+    Assert(release.assets.Length==20&&PackGroup(release.assets,release.assets.Last()).Length==20&&release.assets.All(a=>Allowed(a,labRepo)),"20 GitLab packs, normalized duplicates and foreign project rejected");
+    var packRoot=Environment.GetEnvironmentVariable("VF_PACK_FIXTURE");
+    if(!string.IsNullOrEmpty(packRoot)){
+     var packDir=Directory.CreateDirectory(Path.Combine(dir.FullName,"pack-real")).FullName;
+     var testProfile22=new Profile("fixture",packDir,"Vodka Continued","vodka-continued.exe");
+     var joined=Path.Combine(packDir,"combined.zip");
+     MergePacks(new[]{"01-Core-Audio-Studio","02-Cars-2x"}.Select(s=>Path.Combine(packRoot,"ViceCustomImports-v1.5.0-Pack"+s+".zip")),joined);
+     var layout=Unpack(joined,testProfile22,testProfile22.Plugins,null,true);
+     Assert(layout.Count(x=>x.Key.EndsWith(".zft"))==6&&layout.Any(x=>x.Key==Path.Combine(packDir,@"mods\stream\vice-custom-imports\thrax.zft"))&&layout.Any(x=>x.Plugin&&x.Key.EndsWith("vice_custom_imports.luau")),"Vice Custom Imports core and six car assets");
+     var mockInstall=new Manager{profile=testProfile22,cfg=new()};
+     foreach(var part in layout)part.Hash=Digest(part.Source);
+     mockInstall.Plan(layout,labRepo,null);
+     mockInstall.Commit(layout,labRepo,"1.5.0",()=>{});
+     Assert(layout.All(x=>File.Exists(x.Dest)&&Digest(x.Dest)==x.Hash)&&mockInstall.cfg.Resources.Count(r=>r.Path.EndsWith(".zft")&&r.Owners.Count>0)==6,"real core and cars installed and tracked in temporary profile");
+     var altRunner=new Profile("demo",Path.Combine(packDir,"other"),"Larp",@"bin\larp.exe");
+     Directory.CreateDirectory(altRunner.Plugins);
+     using var archive=ZipFile.OpenRead(joined);
+     var otherLayout=ArchiveLayout(IndexZip(archive),altRunner,altRunner.Plugins,Path.Combine(packDir,"stage-alt"),null,true);
+     Assert(otherLayout.Any(x=>x.Key==Path.Combine(altRunner.Runner,@"scripts\vice_custom_imports.luau"))&&otherLayout.Count(x=>x.Key.EndsWith(".zft"))==6,"pack layout follows non-Vodka runner");
+    }
+   }
    window.catalog.Add(new Item{Repo=labRepo});
    var labTask=window.Latest(labRepo);Pump(labTask);
    var lab=(LabAsset)labTask.Result.assets.Single();
@@ -993,9 +1036,16 @@ partial class Manager{
      action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
    }
-   foreach(var button in new[]{"Skip review and continue","Reviewed • Continue"}){
-    ClickDialog(button);Assert(window.ReportDialog("mock.asi",sha,true,out var accepted)&&accepted==button.StartsWith("Reviewed"),"manual VirusTotal / "+button);
-   }
+   window.promptVT=true;
+   ClickDialog("Continue with unverified files");
+   var unverified=window.CheckBatch([("release.zip",sha),("a.dll",sha),("b.asi",new string('B',64))]);
+   Pump(unverified);
+   Assert(unverified.Result&&window.lastBatch.Count==3&&window.lastBatch.All(r=>r.Result.Flags==null),"single review for unknown archive and two files");
+   ClickDialog("Accept risk and continue");
+   Assert(!window.BatchWindow(window,[new("low",sha,new(2,"two")),new("high",sha,new(3,"three"))],true),"3 flags require explicit acknowledgment");
+   var demoPacks=new[]{asset with{name="Demo-Pack01-Core-Audio.zip"},asset with{name="Demo-Pack02-Cars.zip"}};
+   ClickDialog("Download selected");
+   Assert(window.ChoosePacks(demoPacks,demoPacks[1]).Length==2,"optional car pack includes the core");
    foreach(var button in new[]{"Install and enable","Install disabled"}){
     ClickDialog(button);Assert(window.Preview("Review","Test",["demo"],"Install disabled",false,out var enabled,true)&&enabled==(button=="Install and enable"),"activation decision / "+button);
    }

@@ -18,13 +18,28 @@ partial class Manager {
  }
  static ReleaseData LabRelease(string repo,long id,JsonElement root){
   var tag=root.GetProperty("tag_name").GetString()??throw new InvalidDataException("Missing GitLab release tag.");
-  var urls=new List<Uri>();
+  var description=root.TryGetProperty("description",out var desc)?desc.ToString():"";
+  var urls=new HashSet<Uri>();
+  void Add(string raw){
+   raw=raw.Trim();
+   if(raw.StartsWith("/uploads/",StringComparison.Ordinal))raw=$"https://gitlab.com/-/project/{id}"+raw;
+   else if(raw.StartsWith("/")&&!raw.StartsWith("//"))raw="https://gitlab.com"+raw;
+   if(!Uri.TryCreate(raw,UriKind.Absolute,out var u)||u.Scheme!="https"||u.Host!="gitlab.com"||!u.IsDefaultPort||u.UserInfo!=""||u.Fragment!="")return;
+   foreach(var prefix in new[]{"/"+repo[11..]+"/uploads/","/"+repo[11..]+"/-/uploads/"}){
+    if(u.AbsolutePath.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))
+     u=new Uri($"https://gitlab.com/-/project/{id}/uploads/"+u.AbsolutePath[prefix.Length..]);
+   }
+   if(LabUrl(u,repo,id))urls.Add(u);
+  }
   if(root.TryGetProperty("assets",out var assets)&&assets.TryGetProperty("links",out var links)&&links.ValueKind==JsonValueKind.Array)
-   foreach(var link in links.EnumerateArray())
-    if(link.TryGetProperty("url",out var raw)&&Uri.TryCreate(raw.GetString(),UriKind.Absolute,out var u)&&LabUrl(u,repo,id))urls.Add(u);
-  var files=urls.Distinct().Where(u=>LabName(Uri.UnescapeDataString(u.Segments.Last())))
-   .Select(u=>new LabAsset(repo,id,u,urls.Find(c=>c.AbsolutePath==u.AbsolutePath+".sha256"))).ToArray();
-  return new ReleaseData(tag,root.TryGetProperty("description",out var desc)?desc.ToString():"",files);
+   foreach(var link in links.EnumerateArray()){
+    Add(FieldOf(link,"url"));Add(FieldOf(link,"direct_asset_url"));
+   }
+  foreach(Match m in Regex.Matches(description,@"(?:\]\(\s*<?|href\s*=\s*[""']|(?<!\S)<)(?<url>(?:https://gitlab\.com/|/(?!/))[^""'<>\s)]+)",RegexOptions.IgnoreCase))
+   Add(m.Groups["url"].Value);
+  var files=urls.Where(u=>LabName(Uri.UnescapeDataString(u.Segments.Last())))
+   .Select(u=>new LabAsset(repo,id,u,urls.FirstOrDefault(c=>c.AbsolutePath==u.AbsolutePath+".sha256"))).ToArray();
+  return new ReleaseData(tag,description,files);
  }
  async Task<ReleaseData> GitLabLatest(string repo)=>(await LabHistory(repo,1))[0];
  async Task<ReleaseData[]> LabHistory(string repo,int limit){

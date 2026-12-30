@@ -49,7 +49,7 @@ partial class Manager {
     if(selection==null){if(source!=queue[^1]&&Confirm("Skip this file and continue with the remaining imports?"))continue;return;}
     var folder=selection.Value.Item2;
     
-    if(Nested(path)&&vtKey!="")Say(await Reputation(hash));
+
     await InstallParts(path,hash,p,folder,"","",null);
    }catch(Exception ex)when(source!=queue[^1]){
     Say(Path.GetFileName(source)+" / "+ex.Message);

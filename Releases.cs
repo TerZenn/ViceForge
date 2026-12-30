@@ -268,13 +268,19 @@ partial class Manager{
   var assets=r.assets.Where(a=>Allowed(a,repo)&&!SourceZip(a.name)).OrderByDescending(a=>AssetPriority(p,a.name)).ToArray();
   if(Paths.Equals(repo,"letilav0/VISE")&&assets.Any(a=>AssetPriority(p,a.name)==10))
    assets=assets.Where(a=>AssetPriority(p,a.name)==10).ToArray();
-  if(assets.Length==0)throw new Exception(GitLab(repo)?"No project-hosted ZIP, 7z, ASI or DLL in this GitLab release. Source archives, EXE installers and external links are excluded.":"No supported ZIP, 7z, ASI or DLL release assets.");
+  if(assets.Length==0)throw new Exception(GitLab(repo)?"No supported project download matched the GitLab attachments or release notes. See the release page for external links, installers or source archives.":"No supported ZIP, 7z, ASI or DLL release assets.");
   var automatic=upgradingFrom!=null&&target!=null&&!r.prerelease&&SingleBuild(p,assets)&&BatchEligible(p,target);
   (Asset,string)? chosen=automatic?(assets[0],Path.GetDirectoryName(target!.Key)!):Choose(p,repo,r.tag_name,notes,assets,target);
   if(automatic)Say("Updating locally confirmed mod / "+repo+" / "+r.tag_name);
   if(chosen==null)return;
   var (asset,folder)=chosen.Value;
   if(!p.Roots.Contains(folder,Paths))folder=p.Roots.FirstOrDefault(x=>target?.Key.StartsWith(x+"\\",StringComparison.OrdinalIgnoreCase)==true)??p.Plugins;
+  var group=PackGroup(assets,asset);
+  if(group.Length>1){
+   var selected=ChoosePacks(group,asset);
+   if(selected.Length==0)return;
+   await InstallPacks(selected,p,folder,repo,r.tag_name,target);return;
+  }
   if(!EnsureArchiveReader(asset.name))return;
   await WithDownload(asset,async (path,hash)=>await InstallParts(path,hash,p,folder,repo,r.tag_name,target,automatic),automatic);
  }
@@ -285,7 +291,7 @@ partial class Manager{
    Say("Downloading to temporary storage • "+asset.name);
    await Download(asset,path);
    var hash=await FileHashAsync(path);Say(asset.name+" • SHA-256 • "+hash);
-   if(!Binary(path)&&vtKey!="")Say(asset.name+" • "+await Reputation(hash,waitForQuota:automatic));
+
    await process(path,hash);
   }finally{
    for(int attempt=0;attempt<4;attempt++){
