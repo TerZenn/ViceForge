@@ -218,9 +218,9 @@ partial class Manager{
   foreach(var row in local.OrderBy(x=>x.p.Family))Card(row.id.source,row.p,row.id.version);
   foreach(var s in activeSources.Where(s=>!local.Any(x=>x.id.source==s)))Card(s,null,"");
   if(BuildPage.Visibility==Visibility.Visible&&BuildCards.Children.Count==0)
-   BuildCards.Children.Add(new TextBlock{Text="No matching launchers. Try all GPUs and platforms or clear My PC to include unknown results.",Foreground=Brushes.Wheat,TextWrapping=TextWrapping.Wrap});
+   BuildCards.Children.Add(new TextBlock{Text="No matching runners. Try all GPUs and platforms or clear My PC to include unknown results.",Foreground=Brushes.Wheat,TextWrapping=TextWrapping.Wrap});
   if(BuildPage.Visibility==Visibility.Visible)RenderRetired(local.Where(x=>x.id.source!=null&&!Available(x.id.source)).Select(x=>(x.p,x.id.source!.Name,x.id.version)).ToArray());
-  BuildTab.Content=updates==0?"Launchers":"Launchers ("+updates+")";
+  BuildTab.Content=updates==0?"Runners":"Runners ("+updates+")";
   BuildStatus.Text=checkingBuilds?"Checking publisher releases…":$"{local.Length} detected   /   {updates} update{(updates==1?"":"s")}   /   {buildErrors.Count} checks unavailable   /   {(catalogOnline?"Signed catalog "+catalogRevision:"Offline list · forks paused")}";
  }
 }

@@ -207,9 +207,9 @@ partial class Manager{
     window.detectedProfiles=[testProfile];
     window.releasesByBuild[Sources[0]]=new ReleaseData("v1.1.4","",[new Asset("fixture.zip","",1,null)]);
     window.BuildMode(true);
-    Assert(window.BuildTab.Content.ToString()=="Launchers (1)"&&window.BuildCards.Children.Count==Builtins.Length&&window.ModPage.Visibility==Visibility.Collapsed,"startup update badge and launcher cards");
+    Assert(window.BuildTab.Content.ToString()=="Runners (1)"&&window.BuildCards.Children.Count==Builtins.Length&&window.ModPage.Visibility==Visibility.Collapsed,"startup update badge and launcher cards");
     window.cfg.Builds[0]=window.cfg.Builds[0] with{Version="v1.1.4"};window.RenderBuilds();
-    Assert(window.BuildTab.Content.ToString()=="Launchers","updated launcher clears badge");
+    Assert(window.BuildTab.Content.ToString()=="Runners","updated launcher clears badge");
     Assert(VerifyList("""{"payload":{"Revision":1,"Enabled":["ClemEsBot1/vodka-continued","larp-more-better/larp-more-better","TrustNo1/Darner","SandBar-developer/VIctory-SandBar"],"Forks":[]},"signature":"6xY+rlnkI8dJvIbTJPtF3WKeKIJquEdprryb9Y/sifyJFHgZxCzKCS8Ppkm50T9FkvecWa0n3z8j4VGI4raB9w=="}""",1,out var rev).Length==4&&rev==1,"public catalog signature and active sources");
     using(var signer=ECDsa.Create()){
      signer.KeySize=256;
@@ -355,6 +355,7 @@ partial class Manager{
    int opens=0;
    Assert(History().First()==AppVersion&&History().Contains("1.0")&&History().All(v=>NotesText(v).Length>0),"offline release history");
    {
+    Assert(!Discoverable(new Item{Name="Americas Launcher"})&&!Discoverable(new Item{Repo="isaac-btw/AmericasLauncher"})&&Discoverable(new Item{Name="Americas Launcher Compatibility Patch"}),"Americas manager hidden without hiding related mods");
     Item[] candidates=[new(){Name="Palm",Repo="signup098ezxs/Palm"},new(){Name="Aviary Mod Manager",AvId="manager"},new(){Name="Mangrove",Description="A small mod manager for GTA VI"},new(){Name="VISE Mod Studio | Smart Mod Installer & Manager for VISE"},new(){Name="Vice Launcher",Description="Launcher and mod manager"},new(){Name="Outfit & Body Manager"},new(){Name="Mod Manager Compatibility Patch"},new(){Name="PhoneKit",Description="Install with a mod manager"}];
     var visible=Ranked(candidates,"Name A-Z","All sites","All categories").ToArray();
     Assert(visible.Length==4&&candidates.Skip(4).All(visible.Contains)&&candidates.Length==8,"Discover hides mod managers only and leaves launcher data intact");
@@ -369,9 +370,9 @@ partial class Manager{
     var merged=Merge(pw,av);
     Assert(merged.Any(x=>x.Stats.Downloads>0)&&merged.Any(x=>x.Stats.Stars>0)&&merged.Any(x=>x.Stats.Added!=null),"catalog ranking data present");
     var byDownloads=Ranked(merged,"Most downloaded","All sites","All categories").ToList();
-    Assert(byDownloads.First().Stats.Downloads==merged.Max(x=>x.Stats.Downloads)&&byDownloads.Last().Stats.Downloads==null,"unknown download counts last");
-    Assert(Ranked(merged,"Popular","All sites","All categories").First().Stats.Stars==merged.Max(x=>x.Stats.Stars),"popular by repository stars");
-    Assert(Ranked(merged,"Newest","All sites","All categories").First().Stats.Added==merged.Max(x=>x.Stats.Added),"newest first");
+    Assert(byDownloads.First().Stats.Downloads==merged.Where(Discoverable).Max(x=>x.Stats.Downloads)&&byDownloads.Last().Stats.Downloads==null,"unknown download counts last");
+    Assert(Ranked(merged,"Popular","All sites","All categories").First().Stats.Stars==merged.Where(Discoverable).Max(x=>x.Stats.Stars),"popular by repository stars");
+    Assert(Ranked(merged,"Newest","All sites","All categories").First().Stats.Added==merged.Where(Discoverable).Max(x=>x.Stats.Added),"newest first");
     var categoryRows=Ranked(merged,"Recently updated","aVIary","vehicles").ToList();
     Assert(categoryRows.Count>0&&categoryRows.All(x=>x.AvId!=""&&x.Stats.Tags.Contains("vehicles"))&&categoryRows[0].Stats.Updated==categoryRows.Max(x=>x.Stats.Updated),"combined source and category filters");
     Console.WriteLine($"Descriptions {merged.Count(x=>x.Description!="")}/{merged.Count}");

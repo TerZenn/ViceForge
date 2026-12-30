@@ -110,7 +110,7 @@
 <DockPanel Grid.Column="2" SizeChanged="FitDetails">
 <DockPanel DockPanel.Dock="Top">
  <Button Name="Local" DockPanel.Dock="Left" Content="Installed" Click="ShowLocal"/>
- <Button Name="BuildTab" DockPanel.Dock="Left" Content="Launchers" Click="ShowBuilds"/>
+ <Button Name="BuildTab" DockPanel.Dock="Left" Content="Runners" ToolTip="Browse game builds and manage runner updates" Click="ShowBuilds"/>
  <Button Name="Online" DockPanel.Dock="Left" Content="Discover Mods" Click="ShowOnline"/>
  <Button Name="ImportButton" HorizontalAlignment="Right" Content="＋  Import mod" Padding="12,9" Margin="0" Click="ImportMod" ToolTip="Drop ZIP, 7z, DLL or ASI files here, or click to choose a file."/>
 </DockPanel>

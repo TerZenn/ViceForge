@@ -24,7 +24,8 @@ partial class Manager {
  string order="Name A-Z",siteFilter="All sites",categoryFilter="All categories";
  // Presentation only. Preserve the underlying feeds for launcher detection and installed updates.
  static bool Discoverable(Item row){
-  if(row.Repo.ToLowerInvariant() is "signup098ezxs/palm" or "crumblecode/aviary" or "blackpaw21/mangrove-release"
+  if(SearchKey(row.Name)=="americaslauncher"||SearchKey(row.AvId)=="americaslauncher"||SearchKey(row.ListingId)=="americaslauncher")return false;
+  if(row.Repo.ToLowerInvariant() is "isaac-btw/americaslauncher" or "signup098ezxs/palm" or "crumblecode/aviary" or "blackpaw21/mangrove-release"
     or "triksterismm/vise-mod-studio" or "black-crow-dev/modstore6" or "wildhalfling22/gta6-mod-manager")return false;
   const string manager=@"(?<![a-z])mods?[\s_-]*(?:manager|installer\s*(?:&|and)\s*manager)\b";
   if(Regex.IsMatch(row.Name,manager,RegexOptions.IgnoreCase)&&!Regex.IsMatch(row.Name,@"\b(?:patch|fix|theme|skin|addon|extension|compatibility|plugin|launcher)\b",RegexOptions.IgnoreCase))return false;
