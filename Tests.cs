@@ -193,6 +193,19 @@ partial class Manager{
      Assert(item.Api.EndsWith("/tags/v1.2.0"),"approved fork uses reviewed version only");
      bool Reject(string message,int minimum=1){try{VerifyList(message,minimum,out _,key);return false;}catch(IOException){return true;}}
      Assert(Reject(signed.Replace("Example Fork","Other"))&&Reject(signed,3)&&Reject(Signed(fork with{StartupPassed=false}))&&Reject(Signed(fork with{ReportsClear=false})),"reject tampering, rollback, untested and flagged forks");
+     string RaceSample(string repo,string status="testing",int testers=5,bool playable=true)=>JsonSerializer.Serialize(new{builds=new{sample=new{repo,status,testers,lab=new{score=91.2,playable}}}});
+     const string raceHistory="""{"nukedBuilds":[]}""";
+     var reviewWindow=new Manager{activeSources=[item],catalogOnline=true,promptVT=false};
+     bool Allowed(string sample,string exclusions=raceHistory){
+      reviewWindow.race=ReadRace(sample,exclusions);
+      return reviewWindow.CanFetch(item);
+     }
+     Assert(Allowed(RaceSample(fork.Repo))&&!Allowed(RaceSample("other/reviewed"))&&!Allowed(RaceSample("fake.com/"+fork.Repo)),"Portwatch requires an exact approved publisher and host");
+     Assert(!Allowed(RaceSample(fork.Repo,"retired"))&&!Allowed(RaceSample(fork.Repo,testers:2))&&!Allowed(RaceSample(fork.Repo,playable:false)),"exclude retired, insufficiently tested and unplayable Race entries");
+     Assert(!Allowed(RaceSample(fork.Repo),"""{"nukedBuilds":[{"lab":"sample"}]}""")&&!Allowed(RaceSample(fork.Repo),"""{"nukedBuilds":[{"repo":"example/reviewed"}]}"""),"exclude Portwatch takedowns by lab and repository");
+     reviewWindow.catalogOnline=false;
+     Assert(!Allowed(RaceSample(fork.Repo))&&reviewWindow.Available(item),"pause fork downloads without retiring installed profiles on network failure");
+     Assert(RacePublisher(Sources[0])=="codefloe.com/ClemEsBot1/vodka-continued"&&Sources[0].Api.StartsWith("https://git.gtahub.st/"),"Race scores never redirect the approved host");
      var candidate=JsonSerializer.Serialize(new{tag_name=fork.Tag,assets=new[]{new{name=fork.Package,size=100,browser_download_url=item.Site+"/releases/download/"+fork.Tag+"/"+fork.Package}}});
      Assert(BuildRelease(item,candidate).assets.Single().digest=="sha256:"+hash,"pin approved package hash");
      bool mismatch=false;try{CheckExecutables(item,[hash,hash]);}catch(IOException){mismatch=true;}

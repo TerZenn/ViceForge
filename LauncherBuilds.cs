@@ -77,11 +77,12 @@ partial class Manager{
   if(checkingBuilds){queuedFullCheck|=all;return;}
   checkingBuilds=true;
   try{
-   await RefreshCatalog();
+   await Task.WhenAll(RefreshCatalog(),RefreshRace());
+   foreach(var item in activeSources.Where(s=>!CanFetch(s))){releasesByBuild.Remove(item);buildErrors.Remove(item);}
    var set=all||BuildPage.Visibility==Visibility.Visible?activeSources:detectedProfiles.Select(p=>Identify(p).source).OfType<Source>().Distinct().ToArray();
    RenderBuilds();
    using var slots=new SemaphoreSlim(3);
-   await Task.WhenAll(set.Where(s=>Available(s)&&(catalogOnline||s.Review==null)).Select(async s=>{
+   await Task.WhenAll(set.Where(CanFetch).Select(async s=>{
     await slots.WaitAsync();
     try{
      var release=BuildRelease(s,await Http.GetStringAsync(s.Api));
@@ -102,7 +103,7 @@ partial class Manager{
   BuildTab.Background=show?Brushes.DarkMagenta:new SolidColorBrush(Color.FromRgb(36,44,69));
   if(show){Local.Background=Online.Background=new SolidColorBrush(Color.FromRgb(36,44,69));RenderBuilds();}
  }
- void ShowBuilds(object sender,RoutedEventArgs e){BuildMode(true);if(!checkingBuilds&&activeSources.Any(s=>Available(s)&&!releasesByBuild.ContainsKey(s)))_ = CheckBuilds(true);}
+ void ShowBuilds(object sender,RoutedEventArgs e){BuildMode(true);if(!checkingBuilds&&activeSources.Any(s=>CanFetch(s)&&!releasesByBuild.ContainsKey(s)))_ = CheckBuilds(true);}
  void RefreshBuilds(object sender,RoutedEventArgs e){
   try{Reload();_ = CheckBuilds(true);}catch(Exception ex){Say(ex.Message);}
  }
@@ -129,7 +130,7 @@ partial class Manager{
   BuildCards.Children.Clear();int updates=0;
   var local=detectedProfiles.Select(p=>(p,id:Identify(p))).ToArray();
   void Card(Source? s,Profile? p,string current){
-   if(s!=null&&!Available(s))return;
+   if(s!=null&&(!Available(s)||p==null&&!CanFetch(s)))return;
    var latest=s==null?null:releasesByBuild.GetValueOrDefault(s);
    var tag=latest?.tag_name??"";
    string state=p==null?"Not installed":current==""?"Installed · version unknown":"Installed "+current;
@@ -140,8 +141,9 @@ partial class Manager{
    var panel=new StackPanel();
    void Line(string text,Brush brush,int size=13)=>panel.Children.Add(new TextBlock{Text=text,Foreground=brush,FontSize=size,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,1,0,4)});
    Line((s?.Name??p!.Label)+(p!=null&&IsHidden(p)?" · Hidden":""),Brushes.WhiteSmoke,17);
-   Line(state+"    /    "+(s==null?"No verified release source":latest==null?(buildErrors.ContainsKey(s)?"Check failed · see log":"Checking releases…"):"Latest "+tag+(newer?" · Update available":comparison=="Current"?" · Current":"")),newer?Brushes.HotPink:Brushes.Turquoise);
-   if(s?.Review!=null&&!catalogOnline)Line("Fork downloads paused until the signed list is available.",Brushes.Wheat);
+   Line(state+"    /    "+(s==null?"No verified release source":!CanFetch(s)?"Awaiting signed catalog and Portwatch confirmation":latest==null?(buildErrors.ContainsKey(s)?"Check failed · see log":"Checking releases…"):"Latest "+tag+(newer?" · Update available":comparison=="Current"?" · Current":"")),newer?Brushes.HotPink:Brushes.Turquoise);
+   if(s!=null&&race.TryGetValue(RacePublisher(s),out var lab)&&lab.Testers>0)
+    Line($"Portwatch Race  /  {lab.Score:0.#}%  /  {lab.Testers} testers  /  {(lab.Playable?"Playable":"In testing")}"+(s.Hub?"  /  Download via GTAHub":""),Brushes.LightSteelBlue);
    if(s?.Review is {} review)Line($"Reviewed {review.Reviewed:yyyy-MM-dd}  /  {review.Test}  /  {review.Tag}",Brushes.LightSteelBlue);
    if(p!=null)Line(LaunchTarget(p),Brushes.LightSteelBlue);
    if(p!=null){
@@ -163,7 +165,7 @@ partial class Manager{
      })));
     }
    }
-   if(s==null||s.Review!=null&&!catalogOnline){AddCard();return;}
+   if(s==null||!CanFetch(s)){AddCard();return;}
    var row=new WrapPanel{Margin=new Thickness(0,5,0,0)};panel.Children.Add(row);
    row.Children.Add(BuildButton("Release page",()=>{try{Process.Start(new ProcessStartInfo(s.Site+"/releases"){UseShellExecute=true});}catch(Exception ex){Say(ex.Message);}}));
    if(latest!=null&&latest.assets.Length==0)Line("No supported Windows ZIP or direct executable in this release.",Brushes.Wheat);

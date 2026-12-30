@@ -4,6 +4,8 @@
 
 Startup and **Check updates** refresh the [signed list](https://github.com/TerZenn/ViceForge-Catalog/blob/main/launchers.json). The four existing publisher feeds use their own stable releases. New fork entries are limited to a specific reviewed GitHub release, package SHA-256 and set of executable hashes. Downloads of added forks pause if the signed catalog cannot be refreshed. A signed review records what the reviewer checked. It cannot guarantee the absence of malware.
 
+Vice Forge reads the [Portwatch Race](https://portwatch-vi.xyz/#race) community and tracker feeds alongside the signed list. A new fork must also have a matching active GitHub repository, a playable result and at least three testers. Portwatch scores describe compatibility, not malware risk. The existing Darner and Vodka Continued entries use explicit community identities for scores only. Their download hosts remain unchanged. Americas Launcher is a manager and is excluded from game profiles. Scans still detect supported game launchers inside it.
+
 Removed sources stop offering downloads. An HTTP 451 disables the feed for the session. Network timeouts do not retire launchers. **Retired launchers** lists installed copies only. Their sidebar profiles and files stay unchanged until you choose **Clean up** and confirm. Cleanup appends `.retired` to the listed executable names in place. Remove that suffix and refresh to restore. No game directory, saves, mods or settings are deleted.
 
 ### Maintaining the catalog

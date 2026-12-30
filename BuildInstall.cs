@@ -72,7 +72,7 @@ partial class Manager{
   }
  }
  async Task InstallBuild(Source s,string version,Asset asset,Profile? target){
-  if(!Available(s)||s.Review!=null&&!catalogOnline)throw new IOException("Launcher source unavailable.");
+  if(!CanFetch(s)||checkingBuilds)throw new IOException("Launcher source unavailable.");
   string root;
   if(target==null){
    var parent=PickFolder(this,"Choose the parent folder for "+s.Name);
@@ -109,7 +109,7 @@ partial class Manager{
    var backup=Path.Combine(Path.GetDirectoryName(Settings)!,"BuildBackups",Guid.NewGuid().ToString("N"));
    var details=conflicts.Length==0?"":$"\nBackup folder\n{backup}\nReplacing {conflicts.Length} files\n"+string.Join("\n",conflicts.Take(8));
    if(!Confirm($"Install {s.Name} {version} to\n{root}\n\n{changes.Count} files to write. Close the game and launchers first.\n"+(asset.digest==null?"No publisher checksum provided.":"Publisher SHA-256 matched.")+details+"\n\nNo setup scripts will run. Continue?"))return;
-   if(!Available(s)||s.Review!=null&&!catalogOnline)throw new IOException("Launcher source changed. Check updates again.");
+   if(!CanFetch(s)||checkingBuilds)throw new IOException("Launcher source changed. Check updates again.");
    EnsureClosed();
    var roots=cfg.LauncherRoots;var records=cfg.Builds;
    try{
