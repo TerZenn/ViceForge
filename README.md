@@ -3,6 +3,8 @@
 <p align="center">Manage GTA VI mods, runners and saves from one Windows app.</p>
 <p align="center"><a href="https://github.com/TerZenn/ViceForge/releases/latest/download/Vice.Forge.Launcher.exe"><strong>Download for Windows x64</strong></a> · <a href="Guide.md">User guide</a> · <a href="https://github.com/TerZenn/ViceForge/issues">Report a bug</a></p>
 
+Created by **TerZenn** and **ChatGPT (OpenAI)**. TerZenn designed the launcher, guided feature development and tested real-world setups with community testers. ChatGPT wrote most of the code and helped debug and test it.
+
 ## Download and run
 
 1. Open [Releases](https://github.com/TerZenn/ViceForge/releases) and choose **Vice.Forge.Launcher.exe** under **Assets** on the latest release. The source archives are for developers.
