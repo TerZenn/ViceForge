@@ -215,15 +215,45 @@ partial class Manager{
   await Deploy(Pick().Repo,null);
  });
  bool Confirm(string text)=>Notice(this,text,"Vice Forge Launcher",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
- static async Task Download(Asset asset,string path){
+ sealed record PackTransfer(string Number,CancellationToken Token,Action<string> Status,Action<string> Log){
+  public Func<TimeSpan,CancellationToken,Task> Delay {get;init;}=Task.Delay;
+ }
+ static int RetrySeconds(HttpResponseMessage response,int attempt){
+  var header=response.Headers.RetryAfter;
+  var wait=header?.Delta??(header?.Date-(response.Headers.Date??DateTimeOffset.UtcNow));
+  if(wait==null||wait.Value<=TimeSpan.Zero)return 15<<attempt;
+  return (int)Math.Min(int.MaxValue,Math.Ceiling(wait.Value.TotalSeconds));
+ }
+ // Retry only before reading the body. An already downloaded ZIP stays intact
+ // if the host rate-limits its separate checksum request.
+ static async Task<HttpResponseMessage> AssetResponse(Uri url,CancellationTokenSource timeout,PackTransfer? pack){
+  const int retries=4;
+  for(int attempt=0;;attempt++){
+   timeout.CancelAfter(TimeSpan.FromMinutes(5));
+   var response=await Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
+   if(pack==null||response.StatusCode!=HttpStatusCode.TooManyRequests)return response;
+   int seconds;
+   using(response)seconds=RetrySeconds(response,attempt);
+   timeout.CancelAfter(Timeout.InfiniteTimeSpan);
+   if(attempt>=retries||seconds>900)
+    throw new IOException($"Pack {pack.Number} / {url.Host} is still rate limiting downloads (HTTP 429). Try again in {seconds:N0} seconds or later.");
+   pack.Log($"Pack {pack.Number} / {url.Host} rate limit (HTTP 429). Retrying in {seconds}s ({attempt+1}/{retries}).");
+   for(int left=seconds;left>0;left--){
+    pack.Status($"Pack {pack.Number} / Rate limited. Retrying in {left}s ({attempt+1}/{retries}).");
+    await pack.Delay(TimeSpan.FromSeconds(1),pack.Token);
+   }
+   pack.Status($"Retrying pack {pack.Number} / {attempt+1} of {retries}");
+  }
+ }
+ static async Task Download(Asset asset,string path,PackTransfer? pack=null){
   if(asset is LabAsset lab){
-   await DownloadLab(lab,path);
+   await DownloadLab(lab,path,pack:pack);
    return;
   }
   var url=new Uri(asset.browser_download_url);
   for(int k=0;k<4;k++){
-   using var timeout=new CancellationTokenSource(TimeSpan.FromMinutes(5));
-   using var res=await Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
+   using var timeout=CancellationTokenSource.CreateLinkedTokenSource(pack?.Token??default);
+   using var res=await AssetResponse(url,timeout,pack);
    if((int)res.StatusCode is >=300 and <400&&res.Headers.Location!=null){
     var next=new Uri(url,res.Headers.Location);
     if(!TrustedRedirect(asset,next))throw new InvalidDataException($"Blocked {asset.name} redirect from {url.Host} to {next.Host} (HTTP {(int)res.StatusCode}). Download host or release identity did not match.");

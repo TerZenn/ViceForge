@@ -89,9 +89,11 @@ partial class Manager{
  sealed class TestServer:HttpMessageHandler{
   public static string Sums(byte[] bytes)=>Convert.ToHexString(SHA256.HashData(bytes))+"  "+WinZip+"\n"+new string('a',64)+"  linux.zip\n";
   public bool offline;
+  public Func<string,HttpResponseMessage>? simulate;
   public byte[] bundle=[];
   protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct){
    var url=request.RequestUri!.AbsoluteUri;
+   if(simulate!=null)return Task.FromResult(simulate(url));
    if(url.StartsWith(HubFixture))return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Found){Headers={Location=new Uri(MirrorFixture+(url.EndsWith(".txt")?"26749/SHA256SUMS.txt":"26753/"+WinZip))}});
    if(url==MirrorFixture+"26749/SHA256SUMS.txt")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(Sums(bundle))});
    if(url==MirrorFixture+"26753/"+WinZip)return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new ByteArrayContent(bundle)});
@@ -856,6 +858,34 @@ partial class Manager{
     using var doc=JsonDocument.Parse(JsonSerializer.Serialize(new{tag_name="v1",description=string.Join("\n",links)+" [bad](https://gitlab.com/-/project/999/uploads/key/x.zip)",assets=new{links=new[]{new{url="https://gitlab.com/team/demo/uploads/"+1.ToString("D32")+"/Example-Pack01-Cars.zip"}}}}));
     var release=LabRelease(labRepo,42,doc.RootElement);
     Assert(release.assets.Length==20&&PackGroup(release.assets,release.assets.Last()).Length==20&&release.assets.All(a=>Allowed(a,labRepo)),"20 GitLab packs, normalized duplicates and foreign project rejected");
+    {
+     var requests=new Dictionary<string,int>();
+     int waited=0;
+     var retry=new PackTransfer("19/20",default,_=>{},_=>{}){Delay=(delay,ct)=>{waited+=(int)delay.TotalSeconds;return Task.CompletedTask;}};
+     var blocked=((LabAsset)release.assets[18]).Link.AbsoluteUri;
+     handler.simulate=url=>{
+      int count=requests[url]=requests.GetValueOrDefault(url)+1;
+      if(url.StartsWith(blocked)&&count==1)return new HttpResponseMessage((System.Net.HttpStatusCode)429){Headers={RetryAfter=new(TimeSpan.FromSeconds(45))}};
+      if(url.EndsWith(".sha256"))return new HttpResponseMessage{Content=new StringContent(Convert.ToHexString(SHA256.HashData(handler.bundle)))};
+      return new HttpResponseMessage{Content=new ByteArrayContent(handler.bundle)};
+     };
+     foreach(LabAsset item in release.assets){
+      var pack=item.Link.AbsoluteUri==blocked?item with{Checksum=new Uri(blocked+".sha256")}:item;
+      Pump(Download(pack,Path.Combine(dir.FullName,item.name),retry));
+     }
+     Assert(waited==90&&requests.Count==21&&requests.Sum(x=>x.Value)==23&&requests[blocked]==2&&requests[blocked+".sha256"]==2,"429 on pack 19 and checksum retries each once and finishes all 20");
+     var now=DateTimeOffset.UtcNow;
+     using var dated=new HttpResponseMessage{Headers={Date=now,RetryAfter=new(now.AddSeconds(76))}};
+     Assert(RetrySeconds(dated,0)==76,"HTTP date respects server clock");
+     waited=0;
+     handler.simulate=_=>new HttpResponseMessage((System.Net.HttpStatusCode)429);
+     try{Pump(Download(release.assets[0],Path.Combine(dir.FullName,"limit.zip"),retry));throw new Exception("rate limit ignored");}
+     catch(IOException ex){Assert(waited==225&&ex.Message.Contains("429"),"bounded exponential fallback when Retry-After missing");}
+     using var stop=new CancellationTokenSource();
+     try{Pump(Download(release.assets[0],Path.Combine(dir.FullName,"cancel.zip"),retry with{Token=stop.Token,Delay=(_,ct)=>{stop.Cancel();return Task.FromCanceled(ct);}}));throw new Exception("cancel ignored");}
+     catch(OperationCanceledException){Assert(true,"cancel during pack cooldown");}
+     handler.simulate=null;
+    }
     {
      var multiRoot=Directory.CreateDirectory(Path.Combine(dir.FullName,"twenty-packs")).FullName;
      var multiProfile=new Profile("test",multiRoot,"Vodka Continued","vodka-continued.exe");

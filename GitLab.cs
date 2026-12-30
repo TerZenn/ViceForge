@@ -58,12 +58,12 @@ partial class Manager {
   if(release.RootElement.GetArrayLength()==0)throw new InvalidDataException("No public GitLab releases for "+repo);
   return release.RootElement.EnumerateArray().Select(x=>LabRelease(repo,id,x)).ToArray();
  }
- static async Task FetchLab(LabAsset file,Uri url,Stream output,long limit){
-  using var timeout=new CancellationTokenSource(TimeSpan.FromMinutes(5));
+ static async Task FetchLab(LabAsset file,Uri url,Stream output,long limit,PackTransfer? pack){
+  using var timeout=CancellationTokenSource.CreateLinkedTokenSource(pack?.Token??default);
   var ct=timeout.Token;
   if(!LabUrl(url,file.Project,file.Id))throw new InvalidDataException("Unexpected GitLab asset URL.");
   for(int hop=0;hop<4;hop++){
-   using var res=await Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,ct);
+   using var res=await AssetResponse(url,timeout,pack);
    if((int)res.StatusCode is >=300 and <400 && res.Headers.Location!=null){
     url=new Uri(url,res.Headers.Location);
     if(!LabUrl(url,file.Project,file.Id))throw new InvalidDataException("Unapproved GitLab redirect to "+url.Host);
@@ -85,13 +85,13 @@ partial class Manager {
   }
   throw new InvalidDataException("Too many GitLab redirects.");
  }
- static async Task DownloadLab(LabAsset file,string path,long limit=1073741824){
+ static async Task DownloadLab(LabAsset file,string path,long limit=1073741824,PackTransfer? pack=null){
   if(!Allowed(file,file.Project))throw new InvalidDataException("Invalid GitLab asset.");
   using(var output=File.Open(path,FileMode.CreateNew,FileAccess.Write))
-   await FetchLab(file,file.Link,output,limit);
+   await FetchLab(file,file.Link,output,limit,pack);
   if(file.Checksum==null)return;
   using var checksum=new MemoryStream();
-  await FetchLab(file,file.Checksum,checksum,4096);
+  await FetchLab(file,file.Checksum,checksum,4096,pack);
   var expected=System.Text.Encoding.UTF8.GetString(checksum.ToArray()).Trim().Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
   if(!string.Equals(expected,await Task.Run(()=>Digest(path)),StringComparison.OrdinalIgnoreCase))
    throw new InvalidDataException("GitLab release checksum mismatch.");

@@ -2,7 +2,9 @@ using System.Windows.Media;
 partial class Manager{
  // Keep the modal dispatcher responsive. Closing during work requests cancellation
  // and waits for the worker to release any files before the caller cleans up.
- T WithProgress<T>(string title,Func<CancellationToken,IProgress<(string label,double? fraction)>,T> work){
+ T WithProgress<T>(string title,Func<CancellationToken,IProgress<(string label,double? fraction)>,T> work)
+  =>WithWorker<T>(title,(token,progress)=>Task.FromResult(work(token,progress)));
+ T WithWorker<T>(string title,Func<CancellationToken,IProgress<(string label,double? fraction)>,Task<T>> work){
   using var cancelWork=new CancellationTokenSource();
   var w=new Window{Title=title,Owner=this,Width=560,Height=232,MinWidth=420,MinHeight=210,
    Background=Background,Foreground=Foreground,WindowStartupLocation=WindowStartupLocation.CenterOwner};

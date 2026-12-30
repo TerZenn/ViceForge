@@ -69,14 +69,22 @@ partial class Manager{
   try{
    using var packs=new PackSet();
    List<(string Name,string Hash)> checks=[];
-   foreach(var a in chosen){
+   WithWorker("Downloading selected packs",async (token,progress)=>{
+    foreach(var a in chosen){
+    token.ThrowIfCancellationRequested();
     var path=Path.Combine(temp.FullName,SafeRelative(a.name));
-    Say($"Downloading pack {checks.Count+1}/{chosen.Length} / {a.name}");
+    var number=$"{checks.Count+1}/{chosen.Length}";
+    void Status(string message)=>progress.Report((message,(double)checks.Count/chosen.Length));
+    Status($"Pack {number} / {a.name}");
+    Say($"Downloading pack {number} / {a.name}");
     CheckSpace(temp.FullName,Math.Max(1,a.size));
-    await Download(a,path);
-    await Task.Run(()=>packs.Add(path));
+    await Download(a,path,new PackTransfer(number,token,Status,Say));
+    token.ThrowIfCancellationRequested();
+    packs.Add(path);
     checks.Add((a.name,await FileHashAsync(path)));
-   }
+    }
+    return true;
+   });
    Say($"Selected {checks.Count} packs / {packs.Files.Count:N0} files / {packs.Expanded/1048576:N0} MiB expanded.");
    var first=Path.Combine(temp.FullName,chosen[0].name);
    if(!await ReviewContents(first,p,repo,tag,target,false,checks,packs.Files))return;

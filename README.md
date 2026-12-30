@@ -1,4 +1,4 @@
-# Vice Forge Launcher 1.0.23
+# Vice Forge Launcher 1.0.24
 
 ## Launcher catalog
 
@@ -30,7 +30,7 @@ Choose **Save source** and browse to a backup or game saves directory. While ope
 
 Hide a launcher with its minus button and restore it from **Hidden launchers**. Hidden profiles survive rescans and restarts. Hiding a default launcher asks before clearing the default.
 
-ZIP and 7z files allow up to 65,536 entries, 1 GiB per file and 2 GiB total extracted data per archive. For numbered ZIP sets, each archive retains these limits. The selection may contain up to 65,536 files and 16 GiB expanded across all packs. Vice Forge checks available space and extracts directly into temporary staging without writing a second combined ZIP. For .7z downloads or imports, install [7-Zip](https://www.7-zip.org/download.html) in Program Files. Independent archives are reviewed separately. Split volumes and encrypted archives are unsupported.
+ZIP and 7z files allow up to 65,536 entries, 1 GiB per file and 2 GiB total extracted data per archive. Numbered packs retry HTTP 429 responses up to four times per request using Retry-After (up to 15 minutes) or 15, 30, 60 and 120 second delays. Canceling clears the batch. For numbered ZIP sets, each archive retains these limits. The selection may contain up to 65,536 files and 16 GiB expanded across all packs. Vice Forge checks available space and extracts directly into temporary staging without writing a second combined ZIP. For .7z downloads or imports, install [7-Zip](https://www.7-zip.org/download.html) in Program Files. Independent archives are reviewed separately. Split volumes and encrypted archives are unsupported.
 
 Choose a profile and click **Launch** to open its detected executable. Drag the handle above the action log or focus it and use the arrow keys to resize it. Double-click the handle to reset it.
 
@@ -100,7 +100,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.23/Vice Forge Launcher.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.24/Vice Forge Launcher.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

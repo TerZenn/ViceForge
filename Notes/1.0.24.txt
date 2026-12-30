@@ -1,0 +1,5 @@
+Automatic retries for numbered packs
+
+If a host asks Vice Forge to slow down (HTTP 429), the download window shows a countdown and retries the affected pack or checksum. Completed packs stay in temporary storage while you wait. You can cancel at any time.
+
+Vice Forge retries up to four times per request. If the host asks for more than 15 minutes or keeps rejecting requests, the log tells you when to try again. Canceling or stopping clears the temporary downloads.
