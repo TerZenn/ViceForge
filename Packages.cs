@@ -46,15 +46,19 @@ partial class Manager{
   return ExtractParts(files,stage,layout);
  }
  static List<Part> ArchiveLayout(Dictionary<string,ZipArchiveEntry> files,Profile profile,string folder,string stage,string? expected,bool nestedReviewed){
+  if(CarbonBundle(files.Keys))return CarbonLayout(files,profile,folder,stage,expected);
+  bool phone=PhoneBundle(files.Keys);
   var count=files.Count;
   var utilities=BundledUtilities(files.Keys);
   foreach(var name in files.Keys.ToArray()){
+   if(phone&&PhoneHost(name))continue;
    if(Nested(name)||Executable(name)){
     if(!nestedReviewed)throw new InvalidDataException("Review extra archive files first: "+name);
     files.Remove(name);continue;
    }
    if(utilities.Contains(name)||SkipTool(name)||(!ScriptTree(name)&&Documentation(name))){files.Remove(name);continue;}
    if(ScriptTree(name)){
+    if(phone&&Regex.IsMatch(name,@"(^|\\)scripts\\phone_kit\\.+\.js$",RegexOptions.IgnoreCase))continue;
     if(Regex.IsMatch(name,@"\.(com|scr|sys|cpl|lnk|url|pif|hta|msi|msp|reg|vbs|vbe|js|jse|wsf|wsh|psd1|scf|disabled)$",RegexOptions.IgnoreCase))throw new InvalidDataException("Unsafe script folder component: "+name);
     continue;
    }
@@ -250,20 +254,48 @@ partial class Manager{
   using var converted=original==path?null:File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
   var checks=new List<(string Name,string Hash)>();
   if(!Binary(path))checks.Add((Path.GetFileName(original),hash));
-  if(!Binary(path)&&!await ReviewArchive(path,p,repo,tag,target,automatic,checks))return;
-  var parts=await Task.Run(()=>Unpack(path,p,folder,target?.Key,true));
-  await FinishParts(path,hash,p,repo,tag,target,automatic,checks,parts);
+  List<Part> parts;
+  try{
+   Say($"Review / {Path.GetFileName(original)} / {p.Label} / {p.Runner}");
+   if(!Binary(path)&&!await ReviewArchive(path,p,repo,tag,target,automatic,checks))return;
+   if(Binary(path))parts=Unpack(path,p,folder,target?.Key,true);
+   else{
+    using var zip=ZipFile.OpenRead(path);
+    var files=IndexZip(zip);
+    var stage=Path.Combine(Path.GetDirectoryName(path)!,"extracted");
+    List<Part>? layout;
+    try{layout=await Task.Run(()=>ArchiveLayout(new(files,Paths),p,folder,stage,target?.Key,true));}
+    catch(InvalidDataException ex){
+     automatic=false;
+     layout=RecoverLayout(files,p,folder,stage,target,ex,[original]);
+     if(layout==null)return;
+    }
+    parts=await Task.Run(()=>ExtractParts(files,stage,layout));
+   }
+   await FinishParts(path,hash,p,repo,tag,target,automatic,checks,parts);
+  }catch(Exception ex)when(ex is not OperationCanceledException){
+   if(Nested(original))KeepArchives([original],ex);
+   throw;
+  }
  }
  async Task FinishParts(string path,string hash,Profile p,string repo,string tag,Item? target,bool automatic,List<(string Name,string Hash)> checks,List<Part> parts){
   foreach(var part in parts){
    part.Hash=part.Source==path?hash:await FileHashAsync(part.Source);
+   if(Executable(part.Source)){
+    ValidateHost(part.Source);
+    checks.Add((Path.GetFileName(part.Source),part.Hash));
+   }
    if(Binary(part.Source)){
-    Validate(part.Source);
+    try{Validate(part.Source);}catch(Exception ex){throw new InvalidDataException("Binary validation failed / "+Path.GetFileName(part.Source),ex);}
     checks.Add((Path.GetFileName(part.Source),part.Hash));
    }
   }
   if(!await CheckBatch(checks))return;
   if(lastBatch.Any(r=>r.Result.Flags==null||r.Result.Review))automatic=false;
+  if(parts.Any(x=>Executable(x.Source))){
+   automatic=false;
+   Say("Companion EXE included. Vice Forge will copy it without launching it. The mod can run it in game.");
+  }
   if(parts[0].PackageId!=""){
    var id=parts[0].PackageId;
    var root=PackageDir(p,id,true);
@@ -273,12 +305,14 @@ partial class Manager{
    await Task.Run(()=>CommitPackage(p,parts,repo,tag,target,Save,activate));RefreshAfterInstall();Say("Installed VISE package "+(activate?"enabled":"disabled")+" / "+id);return;
   }
   if(target?.PackageId.Length>0)throw new IOException("Expected a VISE package.");
+  Say($"Checking {parts.Count:N0} file destinations / {p.Runner}");
   await Task.Run(()=>Plan(parts,repo,target));
   var lines=parts.Select(x=>(x.Source==path?Path.GetFileName(path):Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(path)!,"extracted"),x.Source))+"  ->  "+(x.Keep?"Keep existing":x.Previous!=""?"Update with backup":x.Plugin?"New entry":"Add")+"   •   "+(x.Plugin&&x.Previous==""?x.Key:x.Dest)).ToArray();
   bool enableNew=false;
   if(!(automatic&&target!=null&&SameEntries(p,target,parts))&&!Preview("Review installation",$"{(repo==""?"Local import":repo)}   {tag}\nCheck each destination. Disabled installs add .disabled to new entries. Existing entries keep their state. Scripts can execute in game. Existing settings are preserved.",lines,target==null?"Install disabled":"Update • new entries off",false,out enableNew,parts.Any(x=>x.Plugin&&x.Previous=="")))return;
   if(Ready()!=p)throw new IOException("Profile changed.");
   ActivateNew(parts,enableNew);
+  Say($"Installing {parts.Count(x=>!x.Keep):N0} files / {p.Label} / {repo} {tag}");
   await Task.Run(()=>Commit(parts,repo,tag,Save));
   RefreshAfterInstall();Say($"Installed {parts.Count(x=>!x.Keep)} files. Kept {parts.Count(x=>x.Keep)} existing files.");
  }

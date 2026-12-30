@@ -45,15 +45,15 @@ partial class Manager {
  async Task<ReleaseData[]> LabHistory(string repo,int limit){
   var project=Uri.EscapeDataString(repo[11..]);
   const string api="https://gitlab.com/api/v4/projects/";
-  using var info=await Http.GetAsync(api+project);
-  info.EnsureSuccessStatusCode();
+  using var info=await FetchApi(api+project);
+  RequireSuccess(info);
   using var doc=JsonDocument.Parse(await info.Content.ReadAsStreamAsync());
   var id=doc.RootElement.GetProperty("id").GetInt64();
   if(id<=0||!string.Equals(doc.RootElement.GetProperty("path_with_namespace").GetString(),repo[11..],StringComparison.OrdinalIgnoreCase))
    throw new InvalidDataException("GitLab project does not match Portwatch.");
-  using var res=await Http.GetAsync(api+id+"/releases?per_page="+limit);
+  using var res=await FetchApi(api+id+"/releases?per_page="+limit);
   if(res.StatusCode==HttpStatusCode.NotFound)throw new Exception("No public GitLab release for "+repo);
-  res.EnsureSuccessStatusCode();
+  RequireSuccess(res);
   using var release=JsonDocument.Parse(await res.Content.ReadAsStreamAsync());
   if(release.RootElement.GetArrayLength()==0)throw new InvalidDataException("No public GitLab releases for "+repo);
   return release.RootElement.EnumerateArray().Select(x=>LabRelease(repo,id,x)).ToArray();
@@ -69,7 +69,7 @@ partial class Manager {
     if(!LabUrl(url,file.Project,file.Id))throw new InvalidDataException("Unapproved GitLab redirect to "+url.Host);
     continue;
    }
-   res.EnsureSuccessStatusCode();
+   RequireSuccess(res);
    var length=res.Content.Headers.ContentLength;
    if(res.StatusCode!=HttpStatusCode.OK||length>limit||res.Content.Headers.ContentType?.MediaType=="text/html")
     throw new InvalidDataException("Invalid GitLab response or oversized download.");

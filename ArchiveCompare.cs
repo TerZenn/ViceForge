@@ -19,7 +19,7 @@ partial class Manager {
   using var zip=ZipFile.OpenRead(zipPath);
   var files=IndexZip(zip,true);
   // Loader bundles can ship system proxies and other runtimes. Never claim them.
-  foreach(var name in files.Keys.Where(n=>n.Split('\\').Contains(".disabled",Paths)||Binary(n)&&Protected(Path.GetFileName(n))).ToArray())files.Remove(name);
+  foreach(var name in files.Keys.Where(n=>n.Split('\\').Contains(".disabled",Paths)||!CarbonTree(n)&&Binary(n)&&Protected(Path.GetFileName(n))).ToArray())files.Remove(name);
   var stage=Path.Combine(Path.GetDirectoryName(zipPath)!,"map");
   var folder=p.Roots.FirstOrDefault(d=>mod.Key.StartsWith(d+"\\",StringComparison.OrdinalIgnoreCase))??p.Plugins;
   var parts=ArchiveLayout(files,p,folder,stage,mod.Key,true);
@@ -65,8 +65,8 @@ partial class Manager {
     foreach(var release in await LabHistory(row.Repo,history?100:1))Add(row.Repo,release);
    }else if(ValidRepo(row.Repo)){
     if(history){
-     using var res=await Http.GetAsync("https://api.github.com/repos/"+row.Repo+"/releases?per_page=100");
-     res.EnsureSuccessStatusCode();
+     using var res=await FetchApi("https://api.github.com/repos/"+row.Repo+"/releases?per_page=100");
+     RequireSuccess(res);
      foreach(var r in JsonSerializer.Deserialize<ReleaseData[]>(await res.Content.ReadAsStringAsync())!)Add(row.Repo,r);
     }else Add(row.Repo,await Latest(row.Repo));
    }

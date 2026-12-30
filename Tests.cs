@@ -536,7 +536,7 @@ partial class Manager{
      q.Version="2.0";return Task.CompletedTask;
     },()=>false));
     Assert(qNext.Version=="2.0"&&qc.Version=="1.0","refresh queue targets after a successful update");
-    Assert(window.LibraryMenu(true).Items.OfType<MenuItem>().Count()==5&&window.LibraryMenu(false).Items.OfType<MenuItem>().Count()==6,"mod and library actions available");
+    Assert(window.LibraryMenu(true).Items.OfType<MenuItem>().Count()==5&&window.LibraryMenu(false).Items.OfType<MenuItem>().Count()==7,"mod and library actions available");
     Assert(LauncherArtwork.Read(Path.Combine(Environment.SystemDirectory,"notepad.exe"))!=null&&LauncherArtwork.Read(Path.Combine(folder,"missing.exe"))==null,"read embedded icon and handle missing launcher");
     window.installed=qItems;window.cfg=qCfg;
    }
@@ -752,6 +752,67 @@ partial class Manager{
    }
    var merge=Unpack(MakeZip("custom","scripts/demo.luau","scripts/demo/effects/color.unlisted","scripts/x.cmd","update.sh"),fixture,folder,null,true);
    Assert(merge.Count==2&&merge.Any(x=>x.Key.EndsWith(@"demo\effects\color.unlisted")),"custom script resources survive managed merge");
+   {
+    var carbon=MakeZip("carbon","CarbonVI.asi","CarbonVI/player.enabled","CarbonVI/VISE/plugins/vise-menu.asi","CarbonVI/VISE/scripts/phone.luau","CarbonVI/check-port.ps1");
+    var carbonParts=Unpack(carbon,fixture,folder,null,true);
+    Assert(carbonParts.Count==4&&carbonParts.Single(x=>x.Plugin).Key==Path.Combine(folder,"CarbonVI.asi")&&carbonParts.Any(x=>x.Key==Path.Combine(folder,@"CarbonVI\player.enabled"))&&carbonParts.Any(x=>x.Key==Path.Combine(folder,@"CarbonVI\VISE\plugins\vise-menu.asi")),"Carbon VI marker and private VISE runtime stay under mods");
+    var phoneZip=MakeZip("phone","dazacode.phone-kit/plugins/phone-kit.asi","dazacode.phone-kit/plugins/PhoneKit/phone-kit-host.exe","dazacode.phone-kit/scripts/phone_kit/index.js","dazacode.phone-kit/scripts/phone_kit/main.luau");
+    var phoneRunner=new Profile("test",Path.Combine(dir.FullName,"phone-runner"),"Larp",@"bin\larp.exe");
+    var phoneParts=Unpack(phoneZip,phoneRunner,phoneRunner.Plugins,null,true);
+    Assert(phoneParts.Count==4&&phoneParts.Single(x=>x.Plugin).Key==Path.Combine(phoneRunner.Plugins,"phone-kit.asi")&&phoneParts.Any(x=>!x.Plugin&&x.Key==Path.Combine(phoneRunner.Plugins,@"PhoneKit\phone-kit-host.exe"))&&phoneParts.Any(x=>x.Key==Path.Combine(phoneRunner.Runner,@"scripts\phone_kit\index.js")),"PhoneKit host staged beside ASI on bin runner, web resources preserved");
+    Assert(!PhoneBundle([@"plugins\PhoneKit\phone-kit-host.exe","elsewhere.asi"]),"unrelated EXE is not a companion");
+    using var reviewZip=ZipFile.OpenRead(MakeZip("recovery","one/mod.asi","two/mod.asi","unknown.xyz"));
+    var entries=IndexZip(reviewZip);
+    var resumeArchive=Path.Combine(dir.FullName,"Demo-Pack01-test.zip");
+    File.WriteAllText(resumeArchive,"archive fixture");
+    var archiveAsset=new Asset(Path.GetFileName(resumeArchive),"https://gitlab.com/demo/test",0,null);
+    var savedPack=new SavedPack(resumeArchive,Digest(resumeArchive));
+    var destPack=Path.Combine(dir.FullName,"copy.zip");
+    var reuse=RestorePack(savedPack,archiveAsset,destPack,default);Pump(reuse);
+    Assert(reuse.Result&&Digest(destPack)==savedPack.Hash,"resume uses matching pack bytes");
+    var changed=RestorePack(savedPack with{Hash=new string('0',64)},archiveAsset,destPack+".changed",default);Pump(changed);
+    Assert(!changed.Result&&!File.Exists(destPack+".changed")&&File.Exists(resumeArchive),"resume rejects modified pack without deleting original");
+    Assert(PackIdentity("test","1",archiveAsset)!=PackIdentity("test","2",archiveAsset),"resume isolated by release");
+    var selectedParts=SelectedLayout(entries,[@"one\mod.asi"],fixture,folder,"stage",null);
+    Assert(selectedParts.Single().Key==mod.Replace("Sample.asi","mod.asi"),"ZIP recovery picks one variant");
+    try{SelectedLayout(entries,[@"..\outside.asi"],fixture,folder,"stage",null);throw new Exception("unsafe choice accepted");}catch(InvalidDataException){Assert(true,"ZIP recovery still rejects traversal");}
+    using var github=ApiRequest(new("https://api.github.com/repos/demo/project/releases"),"gh-example","gl-example");
+    using var gitlab=ApiRequest(new("https://gitlab.com/api/v4/projects/42"),"gh-example","gl-example");
+    Assert(github.Headers.Authorization?.Parameter=="gh-example"&&!github.Headers.Contains("PRIVATE-TOKEN")&&gitlab.Headers.Authorization==null&&gitlab.Headers.GetValues("PRIVATE-TOKEN").Single()=="gl-example","API credentials scoped to correct service");
+    foreach(var uri in new[]{"https://github.com/a/b","https://api.github.com.evil.example/repos/a/b","https://gitlab.com/-/project/1/uploads/foo","https://release-assets.githubusercontent.com/test","http://api.github.com/repos/a/b","https://gitlab.com:444/api/v4/projects/42"}){
+     using var req=ApiRequest(new(uri),"gh-example","gl-example");
+     Assert(!req.Headers.Any(),"credentials omitted / "+uri);
+    }
+    var keys=new Keys("test-github","test-gitlab",new string('b',64));
+    var sealedKeys=Seal(keys);
+    Assert(Unseal(sealedKeys)==keys&&!System.Text.Encoding.UTF8.GetString(sealedKeys).Contains("test-github"),"Windows encrypted key round trip");
+    using var limited=new HttpResponseMessage((System.Net.HttpStatusCode)429){Headers={RetryAfter=new(TimeSpan.FromMinutes(1))}};
+    try{RequireSuccess(limited);throw new Exception("rate limit ignored");}catch(HttpRequestException ex){Assert(ex.Message.Contains("429")&&ex.Message.Contains("60"),"HTTP log reports delay");}
+    Assert(!Failure(new IOException("https://example.org/f?token=SECRET")).Contains("SECRET"),"omit signed URL query from failure details");
+    var src=new Profile("Source",Path.Combine(dir.FullName,"origin"),"Vodka Continued","vodka-continued.exe");
+    var dst=new Profile("Target",Path.Combine(dir.FullName,"dest"),"Larp",@"bin\larp.exe");
+    var scriptDir=Directory.CreateDirectory(Path.Combine(src.Runner,"scripts")).FullName;
+    var entryPath=Path.Combine(scriptDir,"example.luau");
+    var dataPath=Path.Combine(scriptDir,"example.json");
+    File.WriteAllText(entryPath+".disabled","example");
+    File.WriteAllText(dataPath,"{}");
+    var transfer=new Manager{profile=src,cfg=new()};
+    transfer.cfg.Resources.Add(new(dataPath,Digest(dataPath),true,[entryPath]));
+    transfer.cfg.Data[entryPath]=new("demo/mod","v1",Digest(entryPath+".disabled"));
+    transfer.ReadLocal(false);
+    var saved=JsonSerializer.Deserialize<ModList>(JsonSerializer.Serialize(transfer.CaptureList(src,"Test",default)))!;
+    var savedMod=saved.Mods.Single();
+    Assert(!savedMod.Enabled&&savedMod.Files.Count==2,"mod list saves disabled state with tracked resources");
+    var copy=TransferParts(src,dst,savedMod,default);
+    transfer.profile=dst;transfer.ReadLocal(false);
+    transfer.Plan(copy,savedMod.Repo,null);ActivateNew(copy,savedMod.Enabled);
+    transfer.Commit(copy,savedMod.Repo,savedMod.Version,()=>{});
+    transfer.ReadLocal(false);
+    Assert(transfer.installed.Single() is {Enabled:false,Version:"v1"}&&File.Exists(Path.Combine(dst.Runner,@"scripts\example.json"))&&File.Exists(entryPath+".disabled"),"apply local list to bin runner with resources and source preserved");
+    try{transfer.Plan(copy,savedMod.Repo,null);throw new Exception("existing plugin overwritten");}catch(IOException){Assert(true,"list refuses an existing mod");}
+    File.AppendAllText(dataPath,"changed");
+    try{TransferParts(src,dst,savedMod,default);throw new Exception("changed source accepted");}catch(IOException){Assert(true,"list detects changed source content");}
+   }
    var mixed=MakeZip("mixed","Mod.ASI","setup.exe");
    Assert(Unpack(mixed,fixture,folder,null,true).Single().Plugin,"mixed ZIP excludes executable");
    var deep=MakeZip("deep","cover.png","Build/release/win64/First.asi","Build/release/win64/First.ini","Build/release/win64/First/ui/icon.png","Other/Mods/sub/dist/Second.dll","Other/Mods/sub/dist/data/options.json","Extra/Plugins/wrapper/pack/Third.asi");

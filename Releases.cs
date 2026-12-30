@@ -130,8 +130,8 @@ partial class Manager{
   public DateTimeOffset? published_at{get;init;}
  }
  async Task<ReleaseData> Published(string repo,bool previewsOnly){
-  using var res=await Http.GetAsync("https://api.github.com/repos/"+repo+"/releases?per_page=100");
-  res.EnsureSuccessStatusCode();
+  using var res=await FetchApi("https://api.github.com/repos/"+repo+"/releases?per_page=100");
+  RequireSuccess(res);
   var rows=JsonSerializer.Deserialize<ReleaseData[]>(await res.Content.ReadAsStringAsync())!;
   return rows.Where(r=>!r.draft&&(!previewsOnly||r.prerelease)&&r.assets?.Any(a=>Allowed(a,repo))==true)
    .OrderByDescending(r=>r.published_at).FirstOrDefault()??throw new Exception("No supported published download for "+repo);
@@ -147,10 +147,9 @@ partial class Manager{
   if(repo.StartsWith("aviary:"))return registry.TryGetValue(repo,out var release)&&release.tag_name!=""?release:throw new Exception("No live aVIary release.");
   if(GitLab(repo))return await GitLabLatest(repo);
   if(IncludePreviews.IsChecked==true)return await Published(repo,false);
-  using var response=await Http.GetAsync("https://api.github.com/repos/"+repo+"/releases/latest");
+  using var response=await FetchApi("https://api.github.com/repos/"+repo+"/releases/latest");
   if(response.StatusCode==HttpStatusCode.NotFound)return await Published(repo,true);
-  if((int)response.StatusCode is 403 or 429)throw new Exception("GitHub refused the request or reached its rate limit. Retry later.");
-  response.EnsureSuccessStatusCode();var json=await response.Content.ReadAsStringAsync();
+  RequireSuccess(response);var json=await response.Content.ReadAsStringAsync();
   var r=JsonSerializer.Deserialize<ReleaseData>(json)!;
   if(install&&!r.assets.Any(a=>Allowed(a,repo)))return await Published(repo,true);
   Say(repo+" • "+r.tag_name+" • "+string.Join(", ",r.assets.Select(a=>a.name)));
@@ -230,7 +229,7 @@ partial class Manager{
   const int retries=4;
   for(int attempt=0;;attempt++){
    timeout.CancelAfter(TimeSpan.FromMinutes(5));
-   var response=await Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
+   var response=await FetchApi(url.AbsoluteUri,timeout.Token,true);
    if(pack==null||response.StatusCode!=HttpStatusCode.TooManyRequests)return response;
    int seconds;
    using(response)seconds=RetrySeconds(response,attempt);
@@ -260,7 +259,7 @@ partial class Manager{
     url=next;
     continue;
    }
-   res.EnsureSuccessStatusCode();
+   RequireSuccess(res);
    using(var file=File.Open(path,FileMode.CreateNew,FileAccess.Write)){
     using var stream=await res.Content.ReadAsStreamAsync(timeout.Token);byte[] buf=new byte[81920];int n;
     while((n=await stream.ReadAsync(buf,timeout.Token))>0){if(file.Length+n>asset.size)throw new Exception("Unexpected download size.");await file.WriteAsync(buf.AsMemory(0,n),timeout.Token);}
@@ -318,12 +317,13 @@ partial class Manager{
   var dir=Directory.CreateTempSubdirectory("ViceForgeScan-");
   try{
    if(SafeRelative(asset.name)!=Path.GetFileName(asset.name)||Regex.IsMatch(asset.name,@"^(con|aux|nul|prn|com\d|lpt\d)\.",RegexOptions.IgnoreCase))throw new Exception("Invalid asset name.");var path=Path.Combine(dir.FullName,asset.name);
-   Say("Downloading to temporary storage • "+asset.name);
+   Say("Download / "+new Uri(asset.browser_download_url).Host+" / "+asset.name);
    await Download(asset,path);
    var hash=await FileHashAsync(path);Say(asset.name+" • SHA-256 • "+hash);
 
    await process(path,hash);
-  }finally{
+  }catch(Exception ex){Say(asset.name+" / "+Failure(ex));throw;}
+  finally{
    for(int attempt=0;attempt<4;attempt++){
     try{if(dir.Exists)dir.Delete(true);break;}
     catch(Exception ex){if(attempt==3)Say("Temporary cleanup failed • "+dir.FullName+" • "+ex.Message);else await Task.Delay(300);}

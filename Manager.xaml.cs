@@ -28,6 +28,8 @@ partial record Profile(string Label,string Dir,string Family,string Exe){
 }
 record Info(string Repo="",string Version="",string Hash="",bool Inferred=false,string Batch="");
 class Config{
+ public Dictionary<string,SavedPack> SavedPacks{get;set;}=new();
+ public List<ModList> Lists{get;set;}=[];
  public List<string> LauncherRoots{get;set;}=[];
  public List<string> CustomExecutables{get;set;}=[];
  public string SaveSource{get;set;}="";
@@ -78,6 +80,7 @@ partial class Manager:Window{
   var application=new Application();
   SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(application.Dispatcher));
   var manager=new Manager();
+  manager.LoadKeys();
   manager.ContentRendered+=manager.FirstLaunch;
   return application.Run(manager);
  }
@@ -99,7 +102,7 @@ partial class Manager:Window{
  async Task Run(Func<Task> work){
   if(busy)return;
   busy=Busy.IsIndeterminate=true;Body.IsHitTestVisible=false;System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,System.Windows.Input.KeyboardNavigationMode.None);System.Windows.Input.Keyboard.ClearFocus();
-  try{await work();}catch(Exception e){Say("Stopped • "+e.Message);}
+  try{await work();}catch(Exception e){Say("Stopped / "+Failure(e));}
   finally{busy=Busy.IsIndeterminate=false;Body.IsHitTestVisible=true;System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,System.Windows.Input.KeyboardNavigationMode.Continue);if(linkPending){linkPending=false;QueueLinks();}}
  }
  void Folder(object s,RoutedEventArgs e){

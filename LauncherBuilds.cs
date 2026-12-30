@@ -90,7 +90,7 @@ partial class Manager{
    await Task.WhenAll(set.Where(CanFetch).Select(async s=>{
     await slots.WaitAsync();
     try{
-     var release=BuildRelease(s,await Http.GetStringAsync(s.Api));
+     var release=BuildRelease(s,await ReleaseJson(s.Api));
      releasesByBuild[s]=release;buildErrors.Remove(s);
     }catch(Exception ex){releasesByBuild.Remove(s);
      if(Blocked(ex)){blockedSources.Add(s);buildErrors.Remove(s);}else buildErrors[s]=ex.Message;Say(s.Name+" / "+ex.Message);}

@@ -64,8 +64,8 @@ partial class Manager{
   });
  }
  bool ReportDialog(string? name,string? hash){
-  var win=new Window{Title="Vice Forge Launcher   /   VirusTotal",Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,Width=660,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize};
-  var panel=new StackPanel{Margin=new Thickness(24)};win.Content=panel;
+  var win=new Window{Title="Vice Forge Launcher   /   VirusTotal",Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,Width=680,MaxHeight=SystemParameters.WorkArea.Height*0.92,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize};
+  var panel=new StackPanel{Margin=new Thickness(24)};win.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
   void Label(string s,int size=14)=>panel.Children.Add(new TextBlock{Text=s,FontSize=size,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
   StackPanel Bar(){var row=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,14)};panel.Children.Add(row);return row;}
   void ButtonFor(StackPanel row,string text,Action act){
@@ -87,17 +87,28 @@ partial class Manager{
    ButtonFor(Bar(),"Open VirusTotal report",()=>ShowReport(win,field.Text.Trim()));
   }
   {
-   Label("Automatic checks   /   optional personal API key",17);
-   Label("With a key, Vice Forge Launcher sends hashes during scans, installation and enabling. Three or more malicious or suspicious votes on one file require review. Unavailable reports are unverified. Free personal accounts allow 4 requests per minute. The key stays in memory until you close Vice Forge Launcher.");
+   Label("Optional API credentials",17);
+   PasswordBox Secret(string label,string value){
+    Label(label);var field=new PasswordBox{Password=value,MaxLength=512,Padding=new Thickness(6),Margin=new Thickness(0,0,0,10)};
+    panel.Children.Add(field);return field;
+   }
+   Label("Use read-only tokens. They apply to API requests, not every download. Hosts can still limit requests. Empty fields use anonymous access.");
+   var github=Secret("GitHub token",githubKey);
+   var gitlab=Secret("GitLab personal access token",gitlabKey);
+   Label("VirusTotal API key",15);
+   Label("With a key, Vice Forge Launcher sends hashes during scans, installation and enabling. Three or more malicious or suspicious votes on one file require review. Unavailable reports are unverified. Vice Forge limits automatic lookups to four per minute.");
    var input=new PasswordBox{Password=vtKey,Padding=new Thickness(8),MaxLength=64};panel.Children.Add(input);
+   var remember=new CheckBox{Content="Remember keys for this Windows user (encrypted). Uncheck and apply to forget.",IsChecked=File.Exists(KeyStore),Foreground=Foreground,Margin=new Thickness(0,10,0,0)};panel.Children.Add(remember);
    var ask=new CheckBox{Content="Offer manual review before installation and enabling when no key is set",Foreground=Foreground,IsChecked=promptVT,Margin=new Thickness(0,14,0,14)};panel.Children.Add(ask);
    var actions=Bar();
-   ButtonFor(actions,"Get a free key",()=>Open("https://www.virustotal.com/gui/join-us"));
-   ButtonFor(actions,"Clear key",()=>input.Clear());
+   ButtonFor(actions,"VirusTotal key",()=>Open("https://www.virustotal.com/gui/join-us"));
+   ButtonFor(actions,"GitHub",()=>Open("https://github.com/settings/tokens"));
+   ButtonFor(actions,"GitLab",()=>Open("https://gitlab.com/-/user_settings/personal_access_tokens"));
+   ButtonFor(actions,"Clear all",()=>{github.Clear();gitlab.Clear();input.Clear();});
    ButtonFor(actions,"Apply",()=>{
     if(input.Password!=""&&!Regex.IsMatch(input.Password,@"\A[0-9a-fA-F]{64}\z"))throw new Exception("Enter a 64-character hex key or clear the field.");
-    vtKey=input.Password;promptVT=ask.IsChecked==true;
-    VtButton.Content=vtKey==""?"VirusTotal":"VirusTotal • API";
+    SaveKeys(new(github.Password,gitlab.Password,input.Password),remember.IsChecked==true);promptVT=ask.IsChecked==true;
+    VtButton.Content="VirusTotal & keys";
     Say(vtKey==""?"VirusTotal • manual mode.":"VirusTotal • automatic hash checks enabled for this session.");
     win.DialogResult=true;
    });

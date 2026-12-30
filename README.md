@@ -1,4 +1,18 @@
-# Vice Forge Launcher 1.0.24
+# Vice Forge Launcher 1.0.25
+
+## Copy installed mods between profiles
+
+On the source profile open **Installed → Library tools → Mod lists**, name a list and choose **Save current mod list**. Switch to the destination profile, open **Mod lists**, select the list, then **Review and apply**. Review compatibility and install required hooks separately before loading a save. Lists reference the original local files by path and SHA-256. Keep the original installation available and save a new list after changing files.
+
+The copy includes enabled and disabled entries, VISE packages, tracked resources and matching files from Compare ZIPs. Untracked files, shared loaders, saves and launcher settings are outside the list. Existing entries and conflicts are skipped and existing configuration files are preserved. Review the log for skipped mods. Copies are committed per mod, so canceling leaves previously completed mods in place. Forgetting a list leaves all installed files alone.
+
+## Accounts and recovery
+
+Open **VirusTotal & keys** for optional GitHub and GitLab read-only tokens and a VirusTotal key. Keys are session-only unless you choose Windows user encryption. Clear all and Apply to forget them. Provider keys are scoped to their own API endpoints. They do not change anonymous limits on ordinary web downloads or grant unlimited scans.
+
+When Vice Forge cannot map a ZIP, select a build and its required resources, choose a destination, and review the proposed paths. Archive checks still apply. Keep completed ZIPs after a failure by choosing a local folder. Select the same numbered release again to reuse verified saved packs. Saved copies remain in your chosen folder. Deliberately canceling normal downloads clears temporary files.
+
+PhoneKit's companion host is checked and installed alongside its plugin without launching setup. Carbon VI Portable keeps its marker and nested runtime in the CarbonVI folder. Only enable mods you trust.
 
 ## Launcher catalog
 
@@ -34,7 +48,7 @@ ZIP and 7z files allow up to 65,536 entries, 1 GiB per file and 2 GiB total extr
 
 Choose a profile and click **Launch** to open its detected executable. Drag the handle above the action log or focus it and use the arrow keys to resize it. Double-click the handle to reset it.
 
-Use **Update selected** for a single release review or **Update all** to check the current launcher and include all available updates, even those hidden by search. After one batch confirmation, locally confirmed mods with a single matching stable build and unchanged entry set install automatically. Required installers, ambiguous builds and VISE package replacements retain review. Optional setup tools and nested ZIPs are ignored for automatic updates. A session VirusTotal API key enables unattended checks. Results above the threshold or unverified files return the update to interactive installation review.
+Use **Update selected** for a single release review or **Update all** to check the current launcher and include all available updates, even those hidden by search. After one batch confirmation, locally confirmed mods with a single matching stable build and unchanged entry set install automatically. Required installers, ambiguous builds and VISE package replacements retain review. Optional setup tools and nested ZIPs are ignored for automatic updates. A VirusTotal API key enables unattended checks. Results above the threshold or unverified files return the update to interactive installation review.
 
 **Mod options** includes file details, scanning, linking, local compatibility notes and removal. **Library tools** includes update checks, ZIP comparisons, profile scanning, component view, setup history and Trash. Marking a mod as working only updates a local preference for its installed path. Launcher icons come from detected executables when available.
 
@@ -100,7 +114,7 @@ The manager moves the entire package between packages/.disabled and packages bes
 
 ## Build
 
-Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.24/Vice Forge Launcher.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
+Use Windows with the .NET 10 SDK and run `./Publish-Portable.ps1` in PowerShell. Distribute only `Portable/1.0.25/Vice Forge Launcher.exe`. The embedded report viewer uses Microsoft Edge WebView2 Runtime.
 
 Keep profiles, API keys, game files and generated builds out of Git. A clean scan cannot guarantee a mod is safe.
 

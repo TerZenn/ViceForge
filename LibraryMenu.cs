@@ -70,6 +70,7 @@ partial class Manager {
    Add("Move to Trash…",DeleteMod,editable);
   }else{
    Add("Check for updates",Updates);
+   Add("Mod lists",ModLists);
    Add("Compare ZIPs",CompareZips);
    Add("Scan profile",ScanAll);
    menu.Items.Add(new Separator{Template=(ControlTemplate)FindResource("LibraryDivider")});

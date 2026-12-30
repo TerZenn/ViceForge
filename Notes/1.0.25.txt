@@ -1,0 +1,8 @@
+Library tools / Mod lists
+Save your current mods and apply them from local files on another profile. Review missing items, file conflicts and loader requirements before playing.
+
+VirusTotal & keys
+Add optional GitHub, GitLab and VirusTotal credentials for your session or remember them for this Windows user.
+
+Installation fixes
+Carbon VI keeps its private runtime. PhoneKit's host is copied and checked as a companion instead of launched as setup. Review ZIP contents after layout failures and keep completed archives for later. Choose the same numbered release again to reuse saved packs after verification.

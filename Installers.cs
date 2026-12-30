@@ -87,7 +87,9 @@ partial class Manager {
  }
  async Task<bool> ReviewContents(string path,Profile p,string repo,string tag,Item? target,bool automatic,List<(string Name,string Hash)> checks,Dictionary<string,ZipArchiveEntry> files){
   var managed=CanManage(files.Keys);
-  var choices=SetupOptions(files.Keys.Where(x=>!managed||!x.Split('\\').SkipLast(1).Any(d=>d.EndsWith("_Studio",StringComparison.OrdinalIgnoreCase))));
+  var phone=PhoneBundle(files.Keys);
+  var carbon=CarbonBundle(files.Keys);
+  var choices=SetupOptions(files.Keys.Where(x=>!(phone&&PhoneHost(x)||carbon&&CarbonTree(x))).Where(x=>!managed||!x.Split('\\').SkipLast(1).Any(d=>d.EndsWith("_Studio",StringComparison.OrdinalIgnoreCase))));
   var skipSetup=automatic&&managed&&target!=null;
   if(skipSetup&&choices.Length>0){
    try{
@@ -100,7 +102,7 @@ partial class Manager {
   if(choice==""){
    foreach(var pair in files.Where(x=>Nested(x.Key)))if(!automatic&&!ReviewInner(pair.Value))return false;
    var utilities=BundledUtilities(files.Keys);
-   var skipped=files.Keys.Count(x=>utilities.Contains(x)||SkipTool(x));
+   var skipped=files.Keys.Count(x=>!(phone&&PhoneHost(x))&&(utilities.Contains(x)||SkipTool(x)));
    if(skipped>0)Say($"Skipping {skipped} setup, utility and source files. No installer will run.");
    return true;
   }
@@ -118,6 +120,7 @@ partial class Manager {
     new[]{choice,"SHA-256 "+hash,lastBatch.Last(x=>x.Hash==hash).Result.Text,"Companion files are not individually verified. Only proceed if you trust the entire bundle.","", "Bundle contents"}.Concat(files.Keys).ToArray(),"Run installer",false,out _))return false;
    await Task.Run(()=>StageSupport(files,choice,temp));
    if(Ready()!=p||await FileHashAsync(exe)!=hash)throw new IOException("Installer or profile changed.");
+   Say("Setup / "+choice+" / "+p.Label+" / "+p.Runner);
    Say("Recording existing mod files for "+p.Runner);
    var payload=await Task.Run(()=>files.Keys.Select(n=>PayloadId(n,Digest(Path.Combine(temp.FullName,n)))).ToHashSet(Paths));
    var before=await Task.Run(()=>Snapshot(p));
@@ -132,7 +135,7 @@ partial class Manager {
    RecordSetup(p,log,payload,repo,Save);
    RefreshAfterInstall();
    Say($"Setup exit {process.ExitCode}. Added {changes.Count(f=>f.Change=="Added")} files. See Setup history for details.");
-   if(process.ExitCode!=0)Say("Setup returned an error. Files are recorded without assigning cleanup ownership.");
+   if(process.ExitCode!=0)throw new IOException($"External setup failed / {choice} / {p.Runner} / exit {process.ExitCode} (0x{process.ExitCode:X8}). The program supplied no further explanation to Vice Forge. Check its window and Setup history. Changes recorded without cleanup ownership.");
   }finally{CleanupImport(temp);}
   return false;
  }
