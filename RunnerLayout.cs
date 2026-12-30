@@ -4,8 +4,9 @@ partial record Profile {
   ["larp.exe"]="Larp",["larp-amd.exe"]="Larp",["victory.exe"]="VIctory",["victory-amd.exe"]="VIctory",
   ["victory-nvidia.exe"]="VIctory",["victory-intel.exe"]="VIctory",["revictory.exe"]="ReVIctory",
   ["darner.exe"]="Darner",["tequila.exe"]="Tequila",["aura.exe"]="Aura",["vesper.exe"]="Vesper",
-  ["shadder.exe"]="Shadder",["minixs.exe"]="MiniXS",["ScarlettLauncher.exe"]="Scarlett",["AmericasLauncher.exe"]="Americas"
+  ["shadder.exe"]="Shadder",["minixs.exe"]="MiniXS",["ScarlettLauncher.exe"]="Scarlett"
  };
+ internal static bool IsAmericasManager(string path)=>Regex.IsMatch(Path.GetFileName(path),@"\AAmericas[ _-]?Launcher(?:[ _-]v?\d+(?:\.\d+)*)?\.exe\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
  public string Runner=>Path.GetDirectoryName(Path.Combine(Dir,Exe))!;
  public string Plugins=>Path.Combine(Runner,"plugins");
  public bool Vise=>File.Exists(Path.Combine(Runner,"vise_core.dll"));

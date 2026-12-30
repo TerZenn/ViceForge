@@ -111,6 +111,7 @@ partial class Manager{
   if(dlg.ShowDialog(this)!=true)return;
   try{
    var path=dlg.FileName;Guard(path);
+   if(Profile.IsAmericasManager(path))throw new IOException("Choose a game launcher inside Americas Launcher instead of the manager itself.");
    var dir=Path.GetDirectoryName(path)!;
    var found=Profile.At(dir).Concat(Profile.FrontOnly(dir)).Concat(Profile.At(Path.Combine(dir,"bin"))).FirstOrDefault(p=>Paths.Equals(LaunchTarget(p),path));
    if(found!=null)cfg.LauncherRoots=cfg.LauncherRoots.Append(found.Dir).Distinct(Paths).ToList();

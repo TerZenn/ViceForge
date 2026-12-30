@@ -20,7 +20,7 @@ partial record Profile(string Label,string Dir,string Family,string Exe){
    if(File.Exists(Path.Combine(d,"AmericasLauncher.exe"))){
     foreach(var runner in new[]{"vodka","larp","victory","revictory","tequila","darner"}){
      var baseDir=Path.Combine(d,"sources",runner);
-     foreach(var sub in new[]{"","bin",@"target\release"})foreach(var p in At(Path.Combine(baseDir,sub)))yield return p;
+     foreach(var sub in new[]{"","bin",@"target\release"})foreach(var p in At(Path.Combine(baseDir,sub)).Concat(FrontOnly(Path.Combine(baseDir,sub))))yield return p;
     }
    }
   }
@@ -110,7 +110,7 @@ partial class Manager:Window{
  void Refresh(object s,RoutedEventArgs e){if(!busy)try{Reload();}catch(Exception ex){Say(ex.Message);}}
  void Reload(){
   var old=profile;var list=Profile.Find(cfg.Root).Concat(cfg.Extra.Concat(cfg.LauncherRoots).Distinct(Paths).SelectMany(d=>Profile.Find(d).Where(p=>Paths.Equals(p.Dir,d)||Paths.Equals(p.Runner,d)))).Distinct().OrderBy(p=>p.Label).ToList();
-  foreach(var path in cfg.CustomExecutables.Where(File.Exists))
+  foreach(var path in cfg.CustomExecutables.Where(path=>!Profile.IsAmericasManager(path)&&File.Exists(path)))
    if(!list.Any(p=>Paths.Equals(LaunchTarget(p),path)))list.Add(CustomProfile(path));
   detectedProfiles=list;
   ApplyProfileFilter(old,false);

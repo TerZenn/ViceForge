@@ -1,4 +1,5 @@
 Launcher catalog
+Americas Launcher itself no longer appears as a game profile. Vice Forge still detects supported game launchers inside its folders.
 Vice Forge checks a signed list at startup and when you check for updates. New forks require a tested release and matching package and executable hashes. Retired launchers remain installed. Expand Retired launchers to review optional, reversible cleanup.
 
 Launchers and save imports

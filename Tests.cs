@@ -130,6 +130,22 @@ partial class Manager{
      var result=window.PickFolder(window,"Test folder",dir.FullName);
      Assert(styled&&result==(choice=="Use folder"?dir.FullName:null),"folder browser with shared controls / "+choice);
     }
+    var managerRoot=Directory.CreateDirectory(Path.Combine(dir.FullName,"Americas Launcher")).FullName;
+    var managerFile=Path.Combine(managerRoot,"AmericasLauncher.exe");
+    File.WriteAllText(managerFile,"fixture");
+    Assert(!Profile.Find(managerRoot).Any()&&!Markers.Contains("AmericasLauncher.exe",Paths)&&Profile.IsAmericasManager(managerFile)&&Profile.IsAmericasManager("Americas Launcher.exe"),"exclude Americas manager from profile and drive discovery");
+    var nestedRoot=Directory.CreateDirectory(Path.Combine(managerRoot,@"sources\vodka\target\release")).FullName;
+    File.WriteAllText(Path.Combine(nestedRoot,"vodka.exe"),"fixture");
+    var nestedFront=Path.Combine(nestedRoot,"vodka-launcher.exe");
+    File.WriteAllText(nestedFront,"fixture");
+    Assert(LaunchTarget(Profile.Find(managerRoot).Single())==nestedFront&&!Profile.IsAmericasManager(nestedFront),"keep nested Americas game runner and frontend");
+    var saved=window.cfg;
+    window.cfg=new Config{Root=managerRoot,CustomExecutables=[managerFile]};
+    window.Reload();
+    Assert(window.detectedProfiles.Count==1&&window.detectedProfiles[0].Family=="Vodka"&&File.ReadAllText(managerFile)=="fixture","ignore saved Americas manager shortcut without touching files");
+    Assert(SearchDrives([managerRoot],default,new Progress<string>()).Single()==nestedRoot,"drive scan returns only the nested game runner");
+    File.Delete(nestedFront);File.Delete(Path.Combine(nestedRoot,"vodka.exe"));File.Delete(managerFile);
+    window.cfg=saved;window.Reload();
     var mock=Directory.CreateDirectory(Path.Combine(dir.FullName,"launch-test"));
     File.WriteAllText(Path.Combine(mock.FullName,"vodka-continued.exe"),"fixture");
     var selectedProfile=Profile.At(mock.FullName).Single();
