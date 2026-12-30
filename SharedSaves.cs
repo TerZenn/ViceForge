@@ -4,7 +4,7 @@ partial class Manager{
  static void EnsureClosed(){
   foreach(var proc in Process.GetProcesses())using(proc){
    var name=proc.ProcessName+".exe";
-   if(Profile.IsAmericasManager(name)||Profile.Runners.ContainsKey(name)||Profile.Frontends.ContainsKey(name)||name.Equals("game_scarlett.exe",StringComparison.OrdinalIgnoreCase))
+   if(Profile.IsAmericasManager(name)||Profile.Runners.ContainsKey(name)||Profile.NativeVersion(name)||Profile.Frontends.ContainsKey(name)||name.Equals("game_scarlett.exe",StringComparison.OrdinalIgnoreCase))
     throw new IOException("Close the game and launchers first.");
   }
  }

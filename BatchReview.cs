@@ -1,5 +1,15 @@
 using System.Windows.Media;
 partial class Manager{
+ const long UploadLimit=650_000_000;
+ static string? UploadSizeProblem(long size)=>size>UploadLimit?$"File exceeds the 650 MB VirusTotal upload limit ({size/1000000.0:N1} MB). Hash lookup only.":size==0?"Empty file. Submission unavailable.":null;
+ static string? UploadProblem(string? path){
+  if(path==null)return "Original file unavailable for submission.";
+  try{
+   var f=new FileInfo(path);
+   if(!f.Exists)return "File no longer available for submission.";
+   return UploadSizeProblem(f.Length);
+  }catch{return "Cannot read file size for submission.";}
+ }
  record ScanRow(string Name,string Hash,VtResult Result,string? FilePath=null);
  List<ScanRow> lastBatch=[];
  async Task<bool> CheckBatch(IEnumerable<(string Name,string Hash)> input,bool inspect=false,bool requireReview=false){
@@ -49,7 +59,7 @@ partial class Manager{
   var root=new DockPanel{Margin=new Thickness(20)};w.Content=root;
   int high=rows.Count(r=>r.Result.Review),unknown=rows.Count(r=>r.Result.Flags==null);
   var summary=new TextBlock{Text=$"{rows.Count} files   /   {high} with 3+ flags   /   {unknown} unverified\n"+
-   (unknown>0?"Unverified files may be unsafe. Only a missing report offers submission.":"The threshold applies to each file separately. Low detection counts do not guarantee safety."),
+   (unknown>0?"Unverified files may be unsafe. Files without reports can be submitted if available and within the upload limit.":"The threshold applies to each file separately. Low detection counts do not guarantee safety."),
    FontSize=15,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)};
   DockPanel.SetDock(summary,Dock.Top);root.Children.Add(summary);
   if(vtKey==""){
@@ -75,7 +85,8 @@ partial class Manager{
    var line=new DockPanel{Margin=new Thickness(6)};
    var open=BuildButton("Report",()=>ShowReport(w,r.Hash));open.VerticalAlignment=VerticalAlignment.Top;
    DockPanel.SetDock(open,Dock.Right);line.Children.Add(open);
-   if(r.Result.Missing&&r.FilePath is {} path&&File.Exists(path)){
+   var problem=r.Result.Missing?UploadProblem(r.FilePath):null;
+   if(r.Result.Missing&&r.FilePath is {} path&&problem==null){
     var submit=BuildButton("Submit file…",()=>OfferSubmission(w,path,r.Hash));
     submit.VerticalAlignment=VerticalAlignment.Top;
     DockPanel.SetDock(submit,Dock.Right);line.Children.Add(submit);
@@ -83,6 +94,7 @@ partial class Manager{
    var info=new StackPanel();
    info.Children.Add(new TextBlock{Text=r.Name,ToolTip=r.FilePath,Foreground=Brushes.WhiteSmoke,FontSize=15,TextWrapping=TextWrapping.Wrap});
    info.Children.Add(new TextBlock{Text=r.Result.Text,Foreground=r.Result.Review?Brushes.LightSalmon:r.Result.Flags==0?Brushes.Turquoise:Brushes.Wheat,TextWrapping=TextWrapping.Wrap});
+   if(problem!=null)info.Children.Add(new TextBlock{Text=problem,Foreground=Brushes.Wheat,TextWrapping=TextWrapping.Wrap});
    info.Children.Add(new TextBlock{Text=r.Hash,ToolTip=r.Hash,TextTrimming=TextTrimming.CharacterEllipsis,FontFamily=new FontFamily("Consolas"),FontSize=11,Foreground=Brushes.LightSteelBlue});
    line.Children.Add(info);list.Items.Add(line);
   }

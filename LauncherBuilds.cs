@@ -4,15 +4,25 @@ using System.Reflection.PortableExecutable;
 record BuildReceipt(string Source,string Root,string Version,string Asset,string Hash,Dictionary<string,string> Files);
 partial class Manager{
  record Source(string Name,string Repo,string Family,string Pattern,bool Hub=false,ForkReview? Review=null,bool Unreviewed=false){
-  public string Site=>"https://"+(Hub?"git.gtahub.st":"github.com")+"/"+Repo;
-  public string Api=>(Hub?"https://git.gtahub.st/api/v1/repos/":"https://api.github.com/repos/")+Repo+"/releases/"+(Review==null?"latest":"tags/"+Review.Tag);
+  public string Site=>Repo switch{
+   "larpcity/larp"=>"https://git.larpcity.xyz/larpcity/larp",
+   "ByBogdy/victory-bogdy"=>"https://victorybogdy.xyz/git/victory-bogdy/victory-bogdy",
+   "iceboerg00/larp-amd"=>"https://git.gtahub.st/github/iceboerg00--larp-amd",
+   _=>"https://"+(Hub?"git.gtahub.st":"github.com")+"/"+Repo
+  };
+  public string Api=>(Repo switch{
+   "larpcity/larp"=>"https://git.larpcity.xyz/api/v1/repos/larpcity/larp",
+   "ByBogdy/victory-bogdy"=>"https://victorybogdy.xyz/git/api/v1/repos/victory-bogdy/victory-bogdy",
+   "iceboerg00/larp-amd"=>"https://git.gtahub.st/api/v1/repos/github/iceboerg00--larp-amd",
+   _=>(Hub?"https://git.gtahub.st/api/v1/repos/":"https://api.github.com/repos/")+Repo
+  })+"/releases/"+(Review==null?"latest":"tags/"+Review.Tag);
  }
  static readonly Source[] Sources=[
   new("Vodka Continued","ClemEsBot1/vodka-continued","Vodka Continued",@"vodka-continued.*(?:win|x64).*\.zip",true),
   new("Vodka","skuza/vodka","Vodka",@"vodka.*(?:win|x64).*\.zip",true),
   new("Larp More Better","larp-more-better/larp-more-better","Larp",@"larp.*\.zip"),
-  new("LarpCity","larpcity/larp","Larp",@".*windows.*full\.zip"),
-  new("Larp AMD","iceboerg00/larp-amd","Larp",@".*\.zip"),
+  new("LarpCity","larpcity/larp","Larp",@".*full.*\.zip",Unreviewed:true),
+  new("Larp AMD","iceboerg00/larp-amd","Larp",@".*\.zip",true,Unreviewed:true),
   new("Darner","TrustNo1/Darner","Darner",@"darner(?:.*\.zip|\.exe)",true),
   new("ReVIctory","ReTerryDavis/ReVIctory","ReVIctory",@".*\.zip|revictory\.exe"),
   new("FoxHound","github/readmet3xt-lab--foxhound","FoxHound",@"foxhound-windows-x64\.zip",true,Unreviewed:true),
@@ -20,7 +30,12 @@ partial class Manager{
   new("Tequila","recompdev/tequila","Tequila",@"tequila-win64\.zip",Unreviewed:true),
   new("WingVIn","wingvindev/WingVIn","WingVIn",@"WingVIn-windows-x64\.zip",true,Unreviewed:true),
   new("Original CNF","recklessfish/CNF-Larp","Larp",@"larp\.zip",true,Unreviewed:true),
-  new("VIctory Bogdy","ByBogdy/victory-bogdy","VIctory",@".*\.zip|victory\.exe")
+  new("VIctory Bogdy","ByBogdy/victory-bogdy","VIctory",@".*\.zip|victory\.exe",Unreviewed:true),
+  new("Suspect Classic","DKSus17/Suspect","Suspect Classic",@"Suspect-Classic-3\.\d+\.\d+\.zip",Unreviewed:true),
+  new("Suspect Native","DKSus17/Suspect","Suspect Native",@"Suspect-Native-\d+\.\d+\.\d+\.exe",Unreviewed:true),
+  new("Coroq","InternalEXE/coroq","Coroq",@"Coroq-windows-x64\.zip",true,Unreviewed:true),
+  new("Gimzzy","gimzzy/GimzzyLarp","Larp",@".*\.zip",true,Unreviewed:true),
+  new("Vodka RDNA","VGLALALA/vodka-rdna","Vodka RDNA",@"vodka[-_]rdna.*\.zip",true,Unreviewed:true)
  ];
  static string FieldOf(JsonElement e,string key)=>e.TryGetProperty(key,out var v)?v.ToString():"";
  static ReleaseData BuildRelease(Source s,string json){
@@ -49,6 +64,8 @@ partial class Manager{
     assets.Add(new HubFile(n,link,size,hash,HubId(a),sums));
    }else assets.Add(new(n,link,size,hash));
   }
+  // Suspect publishes both engines on one tag, sometimes at different versions.
+  if(s.Repo=="DKSus17/Suspect"&&assets.Count==1)tag="v"+NumberOf(assets[0].name);
   return new(tag,null,assets.ToArray()){PublisherImage=PublisherImage(s,r)};
  }
  static string Hint(Profile p,string name){
@@ -90,13 +107,20 @@ partial class Manager{
    var set=all||BuildPage.Visibility==Visibility.Visible?RunnerSources:detectedProfiles.Select(p=>Identify(p).source).OfType<Source>().Distinct().ToArray();
    RenderBuilds();
    using var slots=new SemaphoreSlim(3);
-   await Task.WhenAll(set.Where(CanFetch).Select(async s=>{
+   await Task.WhenAll(set.Where(CanFetch).GroupBy(s=>s.Api).Select(async group=>{
     await slots.WaitAsync();
     try{
-     var release=BuildRelease(s,await ReleaseJson(s.Api));
-     releasesByBuild[s]=release;buildErrors.Remove(s);
-    }catch(Exception ex){releasesByBuild.Remove(s);
-     if(Blocked(ex)){blockedSources.Add(s);buildErrors.Remove(s);}else buildErrors[s]=ex.Message;Say(s.Name+" / "+ex.Message);}
+     var json=await ReleaseJson(group.Key);
+     foreach(var s in group){
+      releasesByBuild[s]=BuildRelease(s,json);buildErrors.Remove(s);
+     }
+    }catch(Exception ex){
+     foreach(var s in group){
+      releasesByBuild.Remove(s);
+      if(Blocked(ex)){blockedSources.Add(s);buildErrors.Remove(s);}else buildErrors[s]=ex.Message;
+      Say(s.Name+" / "+ex.Message);
+     }
+    }
     finally{slots.Release();}
    }));
   }catch(Exception ex){Say(ex.Message);}
@@ -143,7 +167,7 @@ partial class Manager{
   void Card(Source? s,Profile? p,string current){
    if(s!=null&&(!Available(s)||p==null&&!CanFetch(s)))return;
    var latest=s==null?null:releasesByBuild.GetValueOrDefault(s);
-   if(s?.Unreviewed==true&&p==null&&latest?.assets.Length is null or 0)return;
+   if(s?.Unreviewed==true&&p==null&&latest==null&&!buildErrors.ContainsKey(s)&&!checkingBuilds)return;
    var tag=latest?.tag_name??"";
    string state=p==null?"Not installed":current==""?"Installed · version unknown":"Installed "+current;
    var comparison=NumberOf(tag)==""?"":Compare(current,NumberOf(tag));
@@ -170,6 +194,7 @@ partial class Manager{
     Line(fit!.Message,fit.Blocked?Brushes.LightSalmon:fit.Match?Brushes.Turquoise:Brushes.Wheat);
    }
    if(s?.Unreviewed==true)Line("UNREVIEWED  /  "+s.Site+"\n"+RunnerWarning,Brushes.Wheat);
+   if(s?.Family=="Suspect Native")Line("Native can generate additional executable files on first launch. The download report covers only the downloaded program.",Brushes.Wheat);
    if(s?.Review is {} review)Line($"Reviewed {review.Reviewed:yyyy-MM-dd}  /  {review.Test}  /  {review.Tag}",Brushes.LightSteelBlue);
    if(p!=null)Line(LaunchTarget(p),Brushes.LightSteelBlue);
    if(p!=null){
@@ -204,7 +229,7 @@ partial class Manager{
    if(s==null||!CanFetch(s)){AddCard();return;}
    var row=new WrapPanel{Margin=new Thickness(0,5,0,0)};panel.Children.Add(row);
    row.Children.Add(BuildButton("Release page",()=>{try{Process.Start(new ProcessStartInfo(s.Site+"/releases"){UseShellExecute=true});}catch(Exception ex){Say(ex.Message);}}));
-   if(latest!=null&&latest.assets.Length==0)Line("No supported Windows ZIP or direct executable in this release.",Brushes.Wheat);
+   if(latest!=null&&latest.assets.Length==0)Line("No supported Windows ZIP or direct executable in this release. Source builds and split archives require manual setup.",Brushes.Wheat);
    if(latest!=null&&latest.assets.Length>0&&fit?.Blocked!=true){
     var pick=new ComboBox{ItemsSource=latest.assets.Select(a=>a.name),Width=240,SelectedIndex=latest.assets.Length==1?0:-1,Margin=new Thickness(0,0,8,0),ToolTip="Select the matching Windows package"};
     row.Children.Add(pick);
@@ -214,7 +239,8 @@ partial class Manager{
      if(pick.SelectedIndex<0){Say("Choose a Windows package first.");return;}
      var asset=latest.assets[pick.SelectedIndex];_=Run(()=>InstallBuild(s,latest.tag_name,asset,target));
     }
-    if(newer)row.Children.Add(BuildButton("Update",()=>Start(p)));
+    if(newer&&s.Family=="Suspect Native"&&p!=null&&(!Paths.Equals(p.Exe,"suspect-native.exe")||!cfg.Builds.Any(b=>Paths.Equals(b.Root,p.Dir)&&b.Source==s.Repo)))Line("Use New copy to keep the externally managed engine and its metadata intact.",Brushes.Wheat);
+    else if(newer)row.Children.Add(BuildButton("Update",()=>Start(p)));
     row.Children.Add(BuildButton(p==null?"Install…":"New copy…",()=>Start(null)));
    }
    void AddCard()=>BuildCards.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(27,34,57)),Child=panel,CornerRadius=new CornerRadius(9),Padding=new Thickness(16,12,16,12),Margin=new Thickness(0,0,8,9)});

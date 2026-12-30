@@ -63,7 +63,9 @@ partial class Manager{
  }
  static HardwareRule RuleFor(Source s)=>s.Review?.Requirements??(s.Repo switch{
   "SandBar-developer/VIctory-SandBar"=>new HardwareRule("Windows",["NVIDIA"],RamGB:32,NeedsAvx2:true,RTX:true),
-  "iceboerg00/larp-amd"=>new HardwareRule("Windows",["AMD"]),
+  "DKSus17/Suspect" when s.Family=="Suspect Classic"=>new HardwareRule("Windows",["NVIDIA"]),
+  "DKSus17/Suspect"=>new HardwareRule("Windows",["NVIDIA","AMD","Intel"]),
+  "iceboerg00/larp-amd" or "VGLALALA/vodka-rdna"=>new HardwareRule("Windows",["AMD"]),
   _ when Regex.IsMatch(s.Name,"^peng?vin$",RegexOptions.IgnoreCase)=>new HardwareRule("Linux"),
   _=>new HardwareRule()
  });

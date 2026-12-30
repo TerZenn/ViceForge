@@ -208,8 +208,10 @@ partial class Manager{
     window.releasesByBuild[Sources[0]]=new ReleaseData("v1.1.4","",[new Asset("fixture.zip","",1,null)]);
     window.BuildMode(true);
     Assert(window.BuildTab.Content.ToString()=="Runners (1)"&&window.BuildCards.Children.Count==Builtins.Length&&window.ModPage.Visibility==Visibility.Collapsed,"startup update badge and launcher cards");
+    Assert(UploadSizeProblem(650_000_000)==null&&UploadSizeProblem(650_000_001)!=null,"VirusTotal submission size boundary");
+    Assert(UploadSizeProblem(0)!=null&&UploadProblem(null)!=null,"empty or unavailable files cannot be submitted");
     foreach(var extra in OptionalRunners){
-     var filename=extra.Name switch{"Tequila"=>"tequila-win64.zip","Original CNF"=>"larp.zip","WingVIn"=>"WingVIn-windows-x64.zip",_=>"foxhound-windows-x64.zip"};
+     var filename=extra.Name switch{"Suspect Classic"=>"Suspect-Classic-3.2.1.zip","Suspect Native"=>"Suspect-Native-3.2.2.exe","Coroq"=>"Coroq-windows-x64.zip","LarpCity"=>"nvidia-FULL.zip","Gimzzy" or "Larp AMD"=>"larp.zip","Vodka RDNA"=>"vodka-rdna-win64.zip","VIctory Bogdy"=>"Bogdy.zip","Tequila"=>"tequila-win64.zip","Original CNF"=>"larp.zip","WingVIn"=>"WingVIn-windows-x64.zip",_=>"foxhound-windows-x64.zip"};
      var link=extra.Site+"/releases/download/v1.0/"+filename;
      var data=JsonSerializer.Serialize(new{tag_name="v1.0",assets=new[]{new{id=123,name=filename,size=120,browser_download_url=link}}});
      var candidate=BuildRelease(extra,data);
@@ -220,6 +222,23 @@ partial class Manager{
      Assert(!window.CanFetch(extra)&&window.BuildCards.Children.Count==Builtins.Length,"blocked unreviewed runner hidden / "+extra.Name);
      window.releasesByBuild.Remove(extra);window.blockedSources.Remove(extra);
     }
+    var engines=window.RunnerSources.Where(x=>x.Repo=="DKSus17/Suspect").ToArray();
+    Assert(engines.Length==2&&engines.All(x=>x.Unreviewed)&&engines.Select(x=>x.Api).Distinct().Count()==1,"two Suspect engines share one API lookup");
+    var engineJson=JsonSerializer.Serialize(new{tag_name="v3.2.2",assets=new[]{"Suspect-Classic-3.2.1.zip","Suspect-Native-3.2.2.exe","Suspect-Launcher.exe","Suspect-Native-3.2.2-source.zip","Suspect-Classic-3.2.1-licenses.zip"}.Select(name=>new{name,size=120,browser_download_url=engines[0].Site+"/releases/download/v3.2.2/"+name})});
+    Assert(engines.All(e=>BuildRelease(e,engineJson).assets.Length==1&&BuildRelease(e,engineJson).tag_name==(e.Family=="Suspect Native"?"v3.2.2":"v3.2.1")),"independent engine versions exclude launcher, source and licenses");
+    var engineTest=Directory.CreateTempSubdirectory("RunnerFixture");
+    try{
+     var testDir=engineTest.FullName;
+     var native=Path.Combine(testDir,"Suspect-Native-3.2.2.exe");
+     File.WriteAllText(native,"fixture");
+     Assert(Profile.Find(testDir).Single().Family=="Suspect Native"&&UploadProblem(native)==null,"versioned Suspect detection and available submission");
+     File.WriteAllText(Path.Combine(testDir,"suspect-native.exe"),"fixture");
+     Assert(Profile.Find(testDir).Single().Exe=="suspect-native.exe","canonical Suspect profile avoids duplicate version entries");
+     var nestedEngine=Directory.CreateDirectory(Path.Combine(testDir,"coroq","native"));
+     File.WriteAllText(Path.Combine(nestedEngine.FullName,"coroq-engine.exe"),"fixture");
+     Assert(Profile.Find(testDir).Single(p=>p.Family=="Coroq").Dir==nestedEngine.Parent!.FullName,"Coroq native subfolder preserves package root");
+     Assert(UploadProblem(null)!=null&&UploadProblem(Path.Combine(testDir,"gone.zip"))!=null,"missing staging files cannot be submitted");
+    }finally{engineTest.Delete(true);}
     window.cfg.Builds[0]=window.cfg.Builds[0] with{Version="v1.1.4"};window.RenderBuilds();
     Assert(window.BuildTab.Content.ToString()=="Runners","updated launcher clears badge");
     Assert(VerifyList("""{"payload":{"Revision":1,"Enabled":["ClemEsBot1/vodka-continued","larp-more-better/larp-more-better","TrustNo1/Darner","SandBar-developer/VIctory-SandBar"],"Forks":[]},"signature":"6xY+rlnkI8dJvIbTJPtF3WKeKIJquEdprryb9Y/sifyJFHgZxCzKCS8Ppkm50T9FkvecWa0n3z8j4VGI4raB9w=="}""",1,out var rev).Length==4&&rev==1,"public catalog signature and active sources");

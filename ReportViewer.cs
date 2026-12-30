@@ -13,8 +13,8 @@ partial class Manager {
  async void OfferSubmission(Window owner,string path,string hash){
   try{
    Guard(path);
-   if(!File.Exists(path))throw new IOException("File no longer available. Run a new check.");
-   if(Notice(owner,$"Submit {Path.GetFileName(path)} for public analysis?\n\n{path}\nSHA-256 {hash}\n\nVirusTotal may share the entire file with security partners and the community. Never submit private files. Choose the file and confirm on VirusTotal, then return and refresh unverified results. Open the upload page?","VirusTotal submission",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   if(UploadProblem(path) is {} problem)throw new IOException(problem);
+   if(Notice(owner,$"Submit {Path.GetFileName(path)} for public analysis?\n\n{path}\nSHA-256 {hash}\n\nVirusTotal may share the entire file with security partners and the community. A report for an archive may not cover every file inside. Never submit private files. Choose the file and confirm on VirusTotal, then return and refresh unverified results. Open the upload page?","VirusTotal submission",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
    using var locked=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
    string actual;
    owner.IsEnabled=false;

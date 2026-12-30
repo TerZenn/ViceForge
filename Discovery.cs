@@ -14,7 +14,7 @@ partial class Manager{
      if(File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))continue;
      foreach(var f in Directory.EnumerateFiles(path,"*.exe",options)){
       var name=Path.GetFileName(f);
-      if(!Markers.Contains(name,StringComparer.OrdinalIgnoreCase))continue;
+      if(!Markers.Contains(name,StringComparer.OrdinalIgnoreCase)&&!Profile.NativeVersion(name))continue;
       hits.Add(Profile.BinRunner(path,name)?Path.GetDirectoryName(path)!:path);
      }
      foreach(var d in Directory.EnumerateDirectories(path,"*",options))

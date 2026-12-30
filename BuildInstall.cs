@@ -4,7 +4,14 @@ partial class Manager{
  static bool UserContent(string key)=>key.Split('\\').Any(x=>Regex.IsMatch(x,@"^(data|saves?|profiles|mods?|scripts|plugins|packages|cache|logs?|bindings|settings|shader-cache|userdata)$",RegexOptions.IgnoreCase));
  static Dictionary<string,string> StageBuild(string package,string stage,Source s){
   Directory.CreateDirectory(stage);
-  if(package.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))File.Copy(package,Path.Combine(stage,Path.GetFileName(package)));
+  if(package.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)){
+   var name=Path.GetFileName(package);
+   if(s.Family=="Suspect Native"){
+    if(!Profile.NativeVersion(name))throw new IOException("Unexpected Suspect Native package.");
+    name="suspect-native.exe";
+   }
+   File.Copy(package,Path.Combine(stage,name));
+  }
   else{
    using var zip=ZipFile.OpenRead(package);
    foreach(var (key,entry) in IndexZip(zip)){

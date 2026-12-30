@@ -36,9 +36,9 @@ partial class Manager{
  readonly HashSet<Source> blockedSources=new();
  int catalogRevision;
  bool catalogOnline;
- const string RunnerWarning="Vice Forge has not reviewed this runner. It may be unsafe. Download at your own risk and check VirusTotal before installing.";
+ const string RunnerWarning="Vice Forge has not verified this runner for malware. Check the VirusTotal results and install only if you trust the publisher. You can cancel and choose another runner.";
  static Source[] OptionalRunners=>Sources.Where(s=>s.Unreviewed).ToArray();
- Source[] RunnerSources=>activeSources.Concat(OptionalRunners).ToArray();
+ Source[] RunnerSources=>activeSources.Concat(OptionalRunners.Where(o=>!activeSources.Any(a=>Paths.Equals(a.Site,o.Site)))).ToArray();
  bool Available(Source s)=>(s.Unreviewed?OptionalRunners.Contains(s):activeSources.Contains(s))&&!blockedSources.Contains(s);
  static bool Blocked(Exception ex)=>ex is System.Net.Http.HttpRequestException{StatusCode:HttpStatusCode.UnavailableForLegalReasons};
  async Task RefreshCatalog(){

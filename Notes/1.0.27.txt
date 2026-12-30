@@ -1,0 +1,8 @@
+More runners
+Suspect Classic and Native have separate hardware filters and version checks. The Runners tab includes additional publishers from the Americas lineup. Signed runner updates and Portwatch hardware reports remain available.
+
+Unreviewed downloads
+Check the publisher and VirusTotal results before installing. An unreviewed listing is not a safety endorsement. Missing Windows packages and failed release checks are identified on the runner card.
+
+VirusTotal
+Oversized files now explain the 650 MB submission limit. Hash checks remain available. Reports on archives do not verify every file inside.

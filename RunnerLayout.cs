@@ -1,5 +1,6 @@
 partial record Profile {
  internal static readonly Dictionary<string,string> Runners=new(StringComparer.OrdinalIgnoreCase){
+  ["suspect-native.exe"]="Suspect Native",["suspect-classic.exe"]="Suspect Classic",["coroq-engine.exe"]="Coroq",
   ["wingvin.exe"]="WingVIn",["foxhound.exe"]="FoxHound",["vodka.exe"]="Vodka",["vodka-continued.exe"]="Vodka Continued",["vodka-rdna.exe"]="Vodka RDNA",
   ["larp.exe"]="Larp",["larp-amd.exe"]="Larp",["victory.exe"]="VIctory",["victory-amd.exe"]="VIctory",
   ["victory-nvidia.exe"]="VIctory",["victory-intel.exe"]="VIctory",["revictory.exe"]="ReVIctory",
@@ -17,10 +18,18 @@ partial record Profile {
   foreach(var suffix in new[]{"-launcher","_launcher","Launcher"," Launcher"})yield return stem+suffix+".exe";
  }
  public static readonly Dictionary<string,string> Frontends=Runners.Keys.SelectMany(n=>FrontNames(n).Select(f=>(f,n))).ToDictionary(x=>x.f,x=>x.n,StringComparer.OrdinalIgnoreCase);
+ public static bool NativeVersion(string name)=>Regex.IsMatch(name,@"\ASuspect-Native-\d+\.\d+\.\d+(?:[-.][a-z0-9]+)*\.exe\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
  public static IEnumerable<Profile> At(string folder){
   if(!Directory.Exists(folder))yield break;
+  if(!File.Exists(Path.Combine(folder,"suspect-native.exe"))){
+   var native=Directory.EnumerateFiles(folder,"Suspect-Native-*.exe",new EnumerationOptions{IgnoreInaccessible=true,AttributesToSkip=FileAttributes.ReparsePoint}).Where(f=>NativeVersion(Path.GetFileName(f))).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+   if(native!=null)yield return new("Suspect Native / "+Path.GetFileName(folder),folder,"Suspect Native",Path.GetFileName(native));
+  }
   foreach(var (name,family) in Runners){
    if(!File.Exists(Path.Combine(folder,name)))continue;
+   if(family=="Coroq"&&Path.GetFileName(folder).Equals("native",StringComparison.OrdinalIgnoreCase)&&Directory.GetParent(folder) is {} parent){
+    yield return new("Coroq / "+parent.Name,parent.FullName,family,Path.Combine("native",name));continue;
+   }
    if(family=="Larp"&&!BinRunner(folder,name)&&File.Exists(Path.Combine(folder,"bin",name)))continue;
    var bin=BinRunner(folder,name);
    var root=bin?Path.GetDirectoryName(folder)!:folder;
@@ -37,7 +46,7 @@ partial record Profile {
  }
  public static IEnumerable<Profile> KnownRunners(){
   var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-  foreach(var path in new[]{"larp-more-better","CNF-Larp-Community","CNF-Larp-AMD","tequila-n","vodka-continued","victory","darner","revictory","minixs","VODKA",@"AmericasLauncher\sources\vodka\target\release"}){
+  foreach(var path in new[]{"larp-more-better","CNF-Larp-Community","CNF-Larp-AMD","tequila-n",@"Suspect\classic",@"Suspect\native",@"Coroq\native","GimzzyLarp","wingvin","vodka-continued","victory","darner","revictory","minixs","VODKA",@"AmericasLauncher\sources\vodka\target\release"}){
    var root=Path.Combine(local,path);
    foreach(var dir in new[]{root,Path.Combine(root,"bin")})foreach(var p in At(dir).Concat(FrontOnly(dir)))yield return p;
   }
