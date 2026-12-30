@@ -19,71 +19,105 @@ partial class Manager{
   }
   BuildCards.Children.Add(section);
  }
- string[] CleanupPlan(Profile p){
-  if(!detectedProfiles.Contains(p)||checkingBuilds)
-   throw new IOException("Check launcher status before cleaning up.");
-  var core=Path.Combine(p.Dir,p.Exe);
-  var files=new[]{core,LaunchTarget(p)}.Distinct(Paths).ToArray();
-  var receipt=cfg.Builds.FirstOrDefault(b=>Paths.Equals(b.Root,p.Dir));
-  foreach(var file in files){
-   Guard(file);
-   var name=Path.GetFileName(file);
-   if(!File.Exists(file)||!(Profile.Runners.ContainsKey(name)||Profile.Frontends.ContainsKey(name)||p.Family=="Custom"&&cfg.CustomExecutables.Contains(file,Paths)&&Paths.Equals(Path.GetExtension(file),".exe"))||
-      !Path.GetFullPath(file).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(p.Dir))+"\\",StringComparison.OrdinalIgnoreCase)||
-
-      detectedProfiles.Any(q=>q!=p&&(Paths.Equals(file,LaunchTarget(q))||Paths.Equals(file,Path.Combine(q.Dir,q.Exe))))||
-      cfg.Resources.Any(x=>Paths.Equals(x.Path,file))||cfg.Data.ContainsKey(file)||SharedSetup(file)||
-      cfg.Builds.Any(b=>b!=receipt&&b.Files.ContainsKey(Path.GetRelativePath(b.Root,file)))||
-      receipt!=null&&(!receipt.Files.TryGetValue(Path.GetRelativePath(p.Dir,file),out var hash)||!Paths.Equals(hash,Digest(file))))
-    throw new IOException("Shared, changed or unavailable launcher file. No changes made.\n"+file);
-  }
-  var plan=files.ToHashSet(Paths);
-  if(receipt!=null&&!detectedProfiles.Any(q=>q!=p&&Paths.Equals(q.Dir,p.Dir))){
-   foreach(var (key,hash) in receipt.Files){
-    var relative=SafeRelative(key);
-    if(UserContent(relative)||ConfigFile(relative)||Protected(Path.GetFileName(relative))||
-       relative.StartsWith(".",StringComparison.Ordinal)||Path.GetExtension(relative).ToLowerInvariant() is ".dat" or ".sav")continue;
-    var path=Path.Combine(p.Dir,relative);Guard(path);
-    if(!File.Exists(path)||cfg.Resources.Any(x=>Paths.Equals(x.Path,path))||cfg.Data.ContainsKey(path)||SharedSetup(path)||
-       cfg.Builds.Any(b=>b!=receipt&&b.Files.Keys.Any(k=>Paths.Equals(Path.Combine(b.Root,k),path)))||
-       detectedProfiles.Any(q=>q!=p&&(Paths.Equals(path,LaunchTarget(q))||Paths.Equals(path,Path.Combine(q.Dir,q.Exe)))))continue;
-    if(Paths.Equals(hash,Digest(path)))plan.Add(path);
-   }
-  }
-  return plan.OrderBy(x=>x,Paths).ToArray();
+ static bool InsideBuild(string root,string path){
+  if(!Path.IsPathFullyQualified(path))return false;
+  var rel=Path.GetRelativePath(root,path);
+  return !Path.IsPathRooted(rel)&&rel!=".."&&!rel.StartsWith(@"..\",StringComparison.Ordinal);
  }
- string TrashBuild(Profile p,string[] files,Action save){
-  var dest=Path.Combine(TrashRoot(p),"Builds",Guid.NewGuid().ToString("N"));
-  var moved=new Stack<(string original,string backup)>();
-  var old=(cfg.Builds,cfg.HiddenProfiles,cfg.CustomExecutables,cfg.Preferred,cfg.LauncherRoots);
+ record BuildRemoval(string Root,string Watch,string[] Entries);
+ BuildRemoval CleanupPlan(Profile p){
+  if(!detectedProfiles.Contains(p)||checkingBuilds)throw new IOException("Wait for launcher checks to finish, then try again.");
+  var root=Path.TrimEndingDirectorySeparator(Path.GetFullPath(p.Dir));
+  bool Inside(string path)=>InsideBuild(root,path);
+  Guard(root);
+  var core=Path.Combine(root,p.Exe);
+  if(!Path.IsPathFullyQualified(p.Dir)||root.StartsWith(@"\\")||Path.GetDirectoryName(root)==null||
+     !Inside(core)||!File.Exists(core)||!Inside(LaunchTarget(p))||
+     !(Profile.Runners.ContainsKey(Path.GetFileName(core))||Profile.Frontends.ContainsKey(Path.GetFileName(core))||
+       p.Family=="Custom"&&cfg.CustomExecutables.Contains(core,Paths)&&Paths.Equals(Path.GetExtension(core),".exe")))
+   throw new IOException("Cannot verify a dedicated local launcher folder.");
+  if(Regex.IsMatch(Path.GetFileName(root),@"^(games?|downloads|desktop|documents|users|program files( \(x86\))?|windows|appdata|temp|steamapps|common)$",RegexOptions.IgnoreCase)||
+     Inside(Settings)||Inside(Environment.ProcessPath??"")||Inside(AppContext.BaseDirectory)||
+     Enum.GetValues<Environment.SpecialFolder>().Any(s=>Inside(Environment.GetFolderPath(s)))||
+     Paths.Equals(root,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads"))||
+     Paths.Equals(root,Path.TrimEndingDirectorySeparator(Path.GetTempPath()))||
+     detectedProfiles.Any(q=>q!=p&&(Inside(q.Dir)||Inside(LaunchTarget(q))||q.Roots.Any(Inside)))||
+     cfg.Builds.Any(b=>!Paths.Equals(root,b.Root)&&Inside(b.Root))||
+     cfg.CustomExecutables.Any(f=>Inside(f)&&!Paths.Equals(f,core)&&!Paths.Equals(f,LaunchTarget(p)))||
+     cfg.SaveDestinations.Any(d=>!Paths.Equals(d.Key,Identity(p))&&Inside(d.Value))||
+     cfg.Resources.Any(r=>Inside(r.Path)&&r.Owners.Any(o=>!Inside(o))))
+   throw new IOException("Shared or protected folder. Nothing was removed. Use Hide launcher to hide this profile.\n"+root);
+  var receipt=cfg.Builds.FirstOrDefault(b=>Paths.Equals(b.Root,root));
+  var allowed=new HashSet<string>(Paths){core,LaunchTarget(p)};
+  var entries=new List<string>();
+  var options=new EnumerationOptions{RecurseSubdirectories=true,AttributesToSkip=0,IgnoreInaccessible=false};
+  foreach(var f in new DirectoryInfo(root).EnumerateFileSystemInfos("*",options)){
+   if(f.Attributes.HasFlag(FileAttributes.ReparsePoint))throw new IOException("Linked folder or file detected. Nothing removed.\n"+f.FullName);
+   var key=Path.GetRelativePath(root,f.FullName);
+   if(!allowed.Contains(f.FullName)&&(Profile.Runners.ContainsKey(f.Name)||Profile.Frontends.ContainsKey(f.Name)||
+      Profile.IsAmericasManager(f.Name)||Paths.Equals(f.Name,"game_scarlett.exe")||
+      (Paths.Equals(f.Extension,".exe")&&Paths.Equals(Path.GetDirectoryName(f.FullName),root)&&
+       receipt?.Files.ContainsKey(key)!=true)))
+    throw new IOException("Another application may share this folder. Nothing removed.\n"+f.FullName);
+   entries.Add(key+(f is FileInfo file?"  ("+file.Length+" bytes)":@"\"));
+  }
+  var watched=Inside(cfg.SaveSource)?SourceRoot(cfg.SaveSource):"";
+  return new(root,watched,entries.OrderBy(x=>x,Paths).ToArray());
+ }
+ void RemoveFolder(Profile p,BuildRemoval plan,string backup,Action save,Action<string> recycle){
+  var current=CleanupPlan(p);
+  if(current.Root!=plan.Root||current.Watch!=plan.Watch||!current.Entries.SequenceEqual(plan.Entries))
+   throw new IOException("Build contents changed. Review the folder again.");
+  var old=cfg;
+  var next=JsonSerializer.Deserialize<Config>(JsonSerializer.Serialize(old))!;
+  bool Inside(string path)=>InsideBuild(plan.Root,path);
+  if(plan.Watch!=""){
+   if(Inside(backup)||Directory.Exists(backup))throw new IOException("Choose a separate save backup location.");
+   Seed(plan.Watch,backup);
+   if(!Snapshot(plan.Watch).SequenceEqual(Snapshot(backup)))throw new IOException("Save backup could not be verified.");
+   next.SaveSource=backup;
+  }
+  next.Builds.RemoveAll(b=>Inside(b.Root));
+  next.LauncherRoots.RemoveAll(Inside);
+  next.Extra.RemoveAll(Inside);
+  if(Inside(next.Root))next.Root="";
+  if(Inside(old.Root))next.Extra=next.Extra.Concat(detectedProfiles.Where(q=>q!=p&&q.Family!="Custom").Select(q=>q.Dir)).Distinct(Paths).ToList();
+  next.HiddenProfiles.RemoveAll(k=>Paths.Equals(k,Identity(p)));
+  next.CustomExecutables.RemoveAll(Inside);
+  next.SaveDestinations.Remove(Identity(p));
+  if(IsPreferred(p))next.Preferred="";
+  next.Working.RemoveAll(k=>k.StartsWith(Identity(p)+"|",StringComparison.OrdinalIgnoreCase)||!k.Contains('|')&&Inside(k));
+  next.Resources.RemoveAll(r=>Inside(r.Path));
+  next.CreatedFolders.RemoveAll(Inside);
+  next.Comparisons.RemoveAll(m=>Inside(m.Key));
+  foreach(var key in next.Data.Keys.Where(Inside).ToArray())next.Data.Remove(key);
+  foreach(var key in next.TrashFiles.Keys.Where(Inside).ToArray())next.TrashFiles.Remove(key);
+  cfg=next;
+  try{save();}catch{cfg=old;throw;}
   try{
-   foreach(var file in files){
-    var backup=Path.Combine(dest,SafeRelative(Path.GetRelativePath(p.Dir,file))+".removed");
-    Guard(file);Guard(backup);Directory.CreateDirectory(Path.GetDirectoryName(backup)!);Guard(backup);
-    File.Move(file,backup);moved.Push((file,backup));
-   }
-   if(!detectedProfiles.Any(q=>q!=p&&Paths.Equals(q.Dir,p.Dir))){
-    cfg.Builds=cfg.Builds.Where(b=>!Paths.Equals(b.Root,p.Dir)).ToList();
-    cfg.LauncherRoots=cfg.LauncherRoots.Where(r=>!Paths.Equals(r,p.Dir)).ToList();
-   }
-   cfg.HiddenProfiles=cfg.HiddenProfiles.Where(k=>!Paths.Equals(k,Identity(p))).ToList();
-   cfg.CustomExecutables=cfg.CustomExecutables.Where(k=>!files.Contains(k,Paths)).ToList();
-   if(IsPreferred(p))cfg.Preferred="";
-   save();return dest;
+   Guard(plan.Root);
+   recycle(plan.Root);
+   if(Directory.Exists(plan.Root))throw new IOException("Folder removal was canceled or incomplete.");
   }catch{
-   (cfg.Builds,cfg.HiddenProfiles,cfg.CustomExecutables,cfg.Preferred,cfg.LauncherRoots)=old;
-   foreach(var (original,backup) in moved)File.Move(backup,original);
-   throw;
+   cfg=old;save();throw;
   }
  }
  async Task RemoveBuild(Profile p){
-  var files=CleanupPlan(p);
-  var hashes=await Task.Run(()=>files.Select(Digest).ToArray());
-  if(!Preview("Remove "+p.Family+"?",p.Dir+"\nOnly the listed launcher files move to .G6-Trash\\Builds. Saves, mods, settings and untracked support files stay in place. To restore manually, move the files back and remove the .removed suffix.",files,"Remove build",false,out _))return;
-  EnsureClosed();
-  if(!CleanupPlan(p).SequenceEqual(files,Paths)||!hashes.SequenceEqual(files.Select(Digest)))throw new IOException("Launcher files changed. Try again.");
-  var backup=TrashBuild(p,files,Save);
-  Say("Build removed / backup in "+backup);
-  Reload();BuildMode(true);RenderBuilds();
+  try{
+   var plan=await Task.Run(()=>CleanupPlan(p));
+   var backup=Path.Combine(Path.GetDirectoryName(Settings)!,"SaveBackups",Guid.NewGuid().ToString("N"),"saves");
+   var warning="Remove the ENTIRE folder and everything inside it?\n"+plan.Root+
+    "\nAll local mods, settings, saves and other files listed below will be removed. External files stay in place. Windows may warn if the folder cannot be recycled."+
+    (plan.Watch==""?"":"\nWatched saves will be copied, verified and watched here first:\n"+backup);
+   if(!Preview("Remove "+p.Family+" folder?",warning,plan.Entries,"Remove entire folder",false,out _))return;
+   EnsureClosed();
+   RemoveFolder(p,plan,backup,Save,root=>Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(root,
+    Microsoft.VisualBasic.FileIO.UIOption.AllDialogs,Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin,
+    Microsoft.VisualBasic.FileIO.UICancelOption.ThrowException));
+   Say("Removed build folder / "+plan.Root);
+   if(plan.Watch!="")Say("Watching verified save backup / "+backup);
+   Reload();BuildMode(true);RenderBuilds();await CheckSource();
+  }catch(OperationCanceledException){Say("Build removal canceled.");}
+  catch(Exception ex){Notice(this,ex.Message);}
  }
 }

@@ -279,15 +279,20 @@ partial class Manager{
     window.GpuFilter.SelectedIndex=0;
     var expander=window.BuildCards.Children.OfType<Expander>().Single();
     Assert(!expander.IsExpanded&&File.Exists(runner)&&File.Exists(front)&&window.BuildCards.Children.Count==Builtins.Length+1,"installed retired launcher remains intact in collapsed list");
-    Assert(window.CleanupPlan(legacy).Length==2&&File.Exists(runner),"preview leaves files untouched");
+    Assert(window.CleanupPlan(legacy).Entries.Length==4&&File.Exists(runner),"preview leaves files untouched");
     window.detectedProfiles.Add(CustomProfile(front));
     bool sharedBlocked=false;try{window.CleanupPlan(legacy);}catch(IOException){sharedBlocked=true;}
     Assert(sharedBlocked,"shared launcher executable protected");
     window.detectedProfiles.RemoveAt(2);
-    try{window.TrashBuild(legacy,window.CleanupPlan(legacy),()=>throw new IOException("mock"));}catch(IOException){}
-    Assert(File.Exists(runner)&&File.Exists(front),"failed removal restores files");
-    var removedDir=window.TrashBuild(legacy,window.CleanupPlan(legacy),()=>{});
-    Assert(!File.Exists(runner)&&!File.Exists(front)&&File.Exists(Path.Combine(removedDir,"vodka.exe.removed"))&&File.ReadAllText(progress)=="fixture","retired launcher removed with saves intact");
+    var legacyPlan=window.CleanupPlan(legacy);
+    var removedDir=Path.Combine(mock.FullName,"recycled-legacy");
+    void RecycleMock(string folder)=>Directory.Move(folder,removedDir);
+    try{window.RemoveFolder(legacy,legacyPlan,"",()=>throw new IOException("mock"),RecycleMock);}catch(IOException){}
+    Assert(File.Exists(runner)&&File.Exists(front),"failed persistence leaves folder untouched");
+    try{window.RemoveFolder(legacy,legacyPlan,"",()=>{},_=>throw new OperationCanceledException());}catch(OperationCanceledException){}
+    Assert(File.Exists(runner)&&File.Exists(progress),"canceling recycle leaves retired build intact");
+    window.RemoveFolder(legacy,legacyPlan,"",()=>{},RecycleMock);
+    Assert(!Directory.Exists(retired)&&File.Exists(Path.Combine(removedDir,"vodka.exe"))&&File.Exists(Path.Combine(removedDir,"save.dat")),"retired build removes whole folder");
     var activeDir=Directory.CreateDirectory(Path.Combine(mock.FullName,"active-build")).FullName;
     var active=new Profile("Continued",activeDir,"Vodka Continued","vodka-continued.exe");
     window.detectedProfiles=[active];
@@ -298,8 +303,28 @@ partial class Manager{
     File.AppendAllText(Path.Combine(activeDir,"changed.dll"),"edit");
     window.cfg.Builds=[new("mock",activeDir,"v1","test.zip","",owned)];
     window.cfg.Preferred=Identity(active);
-    window.TrashBuild(active,window.CleanupPlan(active),()=>{});
-    Assert(window.cfg.Preferred==""&&window.cfg.Builds.Count==0&&!Profile.Find(activeDir).Any()&&!File.Exists(Path.Combine(activeDir,"private.dll"))&&new[]{"options.ini","changed.dll",@"mods\extra.asi"}.All(x=>File.Exists(Path.Combine(activeDir,x))),"active build removal preserves local content");
+    var watched=Path.Combine(activeDir,"data",TitleId,"saves");
+    var slotPath=@"0009000000000001\00000000-0000-0000-0000-00007952987a\SARC0000~1234\v23";
+    Directory.CreateDirectory(Path.Combine(watched,slotPath));
+    File.WriteAllText(Path.Combine(watched,slotPath,"manifest"),"progress");
+    window.cfg.SaveSource=watched;
+    var outside=Path.Combine(mock.FullName,"backup","saves");
+    var plan22=window.CleanupPlan(active);
+    File.WriteAllText(Path.Combine(activeDir,"new.txt"),"new");
+    try{window.RemoveFolder(active,plan22,outside,()=>{},RecycleMock);throw new Exception("changed folder allowed");}catch(IOException){}
+    Assert(Directory.Exists(activeDir),"changed removal preview blocked");
+    var sharedApp=Path.Combine(activeDir,"Vice Forge Launcher.exe");
+    File.WriteAllText(sharedApp,"fixture");
+    try{window.CleanupPlan(active);throw new Exception("shared folder allowed");}catch(IOException){}
+    Assert(File.Exists(sharedApp),"shared application folder protected");
+    File.Delete(sharedApp);
+    var activeBin=Path.Combine(mock.FullName,"recycled-active");
+    window.RemoveFolder(active,window.CleanupPlan(active),outside,()=>{},path=>Directory.Move(path,activeBin));
+    Assert(window.cfg.Preferred==""&&window.cfg.Builds.Count==0&&!Directory.Exists(activeDir)&&owned.Keys.All(x=>File.Exists(Path.Combine(activeBin,x))),"active build removes entire folder including mods and settings");
+    Assert(window.cfg.SaveSource==outside&&File.ReadAllText(Path.Combine(outside,slotPath,"manifest"))=="progress","watched progress moves to verified external backup");
+    // Keep the mock Windows recycle bin out of the subsequent drive discovery test.
+    foreach(var stagedExe in new[]{Path.Combine(removedDir,"vodka.exe"),Path.Combine(removedDir,"vodka-launcher.exe"),Path.Combine(activeBin,active.Exe)})
+     File.Move(stagedExe,stagedExe+".fixture");
     window.cfg=beforeCfg;window.detectedProfiles=beforeProfiles;window.releasesByBuild.Clear();window.BuildMode(false);window.View(false);
    }
    {
