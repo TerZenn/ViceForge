@@ -210,6 +210,7 @@ partial class Manager{
     Assert(window.BuildTab.Content.ToString()=="Runners (1)"&&window.BuildCards.Children.Count==Builtins.Length&&window.ModPage.Visibility==Visibility.Collapsed,"startup update badge and launcher cards");
     Assert(UploadSizeProblem(650_000_000)==null&&UploadSizeProblem(650_000_001)!=null,"VirusTotal submission size boundary");
     Assert(UploadSizeProblem(0)!=null&&UploadProblem(null)!=null,"empty or unavailable files cannot be submitted");
+    Assert(Sources[4].Api=="https://git.gtahub.st/api/v1/repos/iceboerg00/larp-amd/releases/latest"&&Sources[4].Site=="https://git.gtahub.st/iceboerg00/larp-amd","Larp AMD uses canonical GTAHub endpoint");
     foreach(var extra in OptionalRunners){
      var filename=extra.Name switch{"Suspect Classic"=>"Suspect-Classic-3.2.1.zip","Suspect Native"=>"Suspect-Native-3.2.2.exe","Coroq"=>"Coroq-windows-x64.zip","LarpCity"=>"nvidia-FULL.zip","Gimzzy" or "Larp AMD"=>"larp.zip","Vodka RDNA"=>"vodka-rdna-win64.zip","VIctory Bogdy"=>"Bogdy.zip","Tequila"=>"tequila-win64.zip","Original CNF"=>"larp.zip","WingVIn"=>"WingVIn-windows-x64.zip",_=>"foxhound-windows-x64.zip"};
      var link=extra.Site+"/releases/download/v1.0/"+filename;
@@ -1256,15 +1257,23 @@ partial class Manager{
    window.verified=[new RegistryEntry(new Item{Repo="aviary:clear"},new ReleaseData("v2","",[])){Previous=[(Digest(loosePath),"v2")]}];
    Pump(window.AutoLink(false,()=>{}));
    Assert(!window.cfg.Data[loosePath].Inferred&&window.cfg.Data[loosePath].Version=="v2","verified hash supersedes a name match");
+   bool sawPackageReport=false;
    void ClickDialog(string caption){
     window.Dispatcher.InvokeAsync(()=>{
      var dialog=window.OwnedWindows.Cast<Window>().First(w=>w.IsVisible);
      var controls=((Panel)((DockPanel)dialog.Content).Children[1]).Children.OfType<Panel>().SelectMany(panel=>panel.Children.OfType<Button>());
+     sawPackageReport=controls.Any(b=>(string)b.Content=="View package report"&&b.IsVisible&&b.IsEnabled);
      var action=controls.SingleOrDefault(b=>(string)b.Content==caption);
      if(action==null||!action.IsVisible||!action.IsEnabled){dialog.Close();return;}
      action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
    }
+   var published27=new Asset("runner.zip","https://example.com/runner.zip",123,"sha256:"+sha);
+   Assert(PackageHash(published27)==sha&&PackageHash(published27 with{digest="sha256:bad"})==null,"direct runner reports require a full SHA-256");
+   ClickDialog("Download & check VirusTotal");
+   Assert(window.ReviewDownload("Review only",published27 with{digest=null},true)&&!sawPackageReport,"hashless runner has an explicit VirusTotal download action");
+   ClickDialog("Cancel");
+   Assert(!window.ReviewDownload("Review",published27,false)&&sawPackageReport,"runner report available before download and cancellation");
    var scanned23=window.WithProgress("Scanning test folder",(token,progress)=>{
     progress.Report(("Reading test entries",null));
     return Directory.EnumerateFileSystemEntries(dir.FullName).Count();

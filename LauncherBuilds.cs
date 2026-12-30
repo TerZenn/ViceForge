@@ -7,13 +7,11 @@ partial class Manager{
   public string Site=>Repo switch{
    "larpcity/larp"=>"https://git.larpcity.xyz/larpcity/larp",
    "ByBogdy/victory-bogdy"=>"https://victorybogdy.xyz/git/victory-bogdy/victory-bogdy",
-   "iceboerg00/larp-amd"=>"https://git.gtahub.st/github/iceboerg00--larp-amd",
    _=>"https://"+(Hub?"git.gtahub.st":"github.com")+"/"+Repo
   };
   public string Api=>(Repo switch{
    "larpcity/larp"=>"https://git.larpcity.xyz/api/v1/repos/larpcity/larp",
    "ByBogdy/victory-bogdy"=>"https://victorybogdy.xyz/git/api/v1/repos/victory-bogdy/victory-bogdy",
-   "iceboerg00/larp-amd"=>"https://git.gtahub.st/api/v1/repos/github/iceboerg00--larp-amd",
    _=>(Hub?"https://git.gtahub.st/api/v1/repos/":"https://api.github.com/repos/")+Repo
   })+"/releases/"+(Review==null?"latest":"tags/"+Review.Tag);
  }
@@ -234,11 +232,12 @@ partial class Manager{
     var pick=new ComboBox{ItemsSource=latest.assets.Select(a=>a.name),Width=240,SelectedIndex=latest.assets.Length==1?0:-1,Margin=new Thickness(0,0,8,0),ToolTip="Select the matching Windows package"};
     row.Children.Add(pick);
     if(latest.assets.Length>1)Line("Choose a Windows build from the list before continuing.",Brushes.Wheat);
-    void Start(Profile? target){
+    void Start(Profile? target,bool inspectOnly=false){
      if(checkingBuilds){Say("Wait for launcher checks to finish.");return;}
      if(pick.SelectedIndex<0){Say("Choose a Windows package first.");return;}
-     var asset=latest.assets[pick.SelectedIndex];_=Run(()=>InstallBuild(s,latest.tag_name,asset,target));
+     var asset=latest.assets[pick.SelectedIndex];_=Run(()=>InstallBuild(s,latest.tag_name,asset,target,inspectOnly));
     }
+    row.Children.Add(BuildButton("Check VirusTotal",()=>Start(null,true)));
     if(newer&&s.Family=="Suspect Native"&&p!=null&&(!Paths.Equals(p.Exe,"suspect-native.exe")||!cfg.Builds.Any(b=>Paths.Equals(b.Root,p.Dir)&&b.Source==s.Repo)))Line("Use New copy to keep the externally managed engine and its metadata intact.",Brushes.Wheat);
     else if(newer)row.Children.Add(BuildButton("Update",()=>Start(p)));
     row.Children.Add(BuildButton(p==null?"Install…":"New copy…",()=>Start(null)));

@@ -39,7 +39,7 @@ partial class Manager{
   frame.Children.Add(body);win.Content=frame;
   return win.ShowDialog();
  }
- MessageBoxResult Notice(Window owner,string message,string title="Vice Forge Launcher",MessageBoxButton buttons=MessageBoxButton.OK,MessageBoxImage image=MessageBoxImage.None,MessageBoxResult fallback=MessageBoxResult.No){
+ MessageBoxResult Notice(Window owner,string message,string title="Vice Forge Launcher",MessageBoxButton buttons=MessageBoxButton.OK,MessageBoxImage image=MessageBoxImage.None,MessageBoxResult fallback=MessageBoxResult.No,string yes="Yes",string no="No",string? reviewLabel=null,Action<Window>? review=null){
   var win=ToolWindow(owner,title);
   var panel=new StackPanel{Margin=new Thickness(20)};
   win.Content=panel;
@@ -50,7 +50,8 @@ partial class Manager{
    var b=BuildButton(caption,()=>{result=answer;win.Close();});
    b.IsDefault=primary;row.Children.Add(b);
   }
-  if(buttons==MessageBoxButton.YesNo){Choice("Yes",MessageBoxResult.Yes,false);Choice("No",MessageBoxResult.No,true);}
+  if(review!=null&&reviewLabel!=null)row.Children.Add(BuildButton(reviewLabel,()=>review(win)));
+  if(buttons==MessageBoxButton.YesNo){Choice(yes,MessageBoxResult.Yes,false);Choice(no,MessageBoxResult.No,true);}
   else Choice("OK",MessageBoxResult.OK,true);
   ShowPopup(win);return result;
  }

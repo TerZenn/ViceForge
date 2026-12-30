@@ -67,11 +67,20 @@ partial class Manager{
    throw;
   }
  }
- async Task InstallBuild(Source s,string version,Asset asset,Profile? target){
+ static string? PackageHash(Asset asset)=>asset.digest is string d&&Regex.IsMatch(d,@"\Asha256:[a-fA-F0-9]{64}\z")?d[7..]:null;
+ bool ReviewDownload(string details,Asset asset,bool inspectOnly){
+  var hash=PackageHash(asset);
+  var info=hash==null?"No SHA-256 supplied. Download temporarily to check VirusTotal.":"View the package report by publisher SHA-256 without downloading. A package report may not cover its contents.";
+  return Notice(this,details+"\n\n"+info+"\n"+(inspectOnly?"Review only. Nothing will be installed.":"You will see the results before deciding whether to install."),
+   "Runner / VirusTotal review",MessageBoxButton.YesNo,yes:"Download & check VirusTotal",no:"Cancel",
+   reviewLabel:"View package report",review:hash==null?null:w=>ShowReport(w,hash))==MessageBoxResult.Yes;
+ }
+ async Task InstallBuild(Source s,string version,Asset asset,Profile? target,bool inspectOnly=false){
   if(!CanFetch(s)||checkingBuilds)throw new IOException("Launcher source unavailable.");
   var fit=Assess(ThisPC.Value,RuleFor(s),RaceFor(s),asset.name);
   if(fit.Blocked)throw new IOException(fit.Message);
-  string root;
+  var root=string.Empty;
+  if(!inspectOnly){
   if(target==null){
    var parent=PickFolder(this,"Choose the parent folder for "+s.Name);
    if(parent==null)return;
@@ -86,8 +95,10 @@ partial class Manager{
   if(cfg.SaveSource!=""&&target==null&&
     (Paths.Equals(root,cfg.SaveSource)||root.StartsWith(cfg.SaveSource+"\\",StringComparison.OrdinalIgnoreCase)||cfg.SaveSource.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase)))
     throw new IOException("Choose an installation separate from the watched saves.");
+  }
   var warning=s.Unreviewed?"UNREVIEWED\n"+RunnerWarning+"\n\n":"";
-  if(!Confirm($"{warning}{s.Name}  {version}\n{s.Site}\n{asset.name}  ({asset.size/1048576.0:F1} MB)\n\n{fit.Message}\n\nDestination\n{root}\n\nDownload for review?"))return;
+  var destination=inspectOnly?"":"\n\nDestination\n"+root;
+  if(!ReviewDownload($"{warning}{s.Name}  {version}\n{s.Site}\n{asset.name}  ({asset.size/1048576.0:F1} MB)\n\n{fit.Message}{destination}",asset,inspectOnly))return;
   var temp=Directory.CreateTempSubdirectory("ViceForgeBuild-");
   try{
    var path=Path.Combine(temp.FullName,SafeRelative(asset.name));
@@ -104,14 +115,15 @@ partial class Manager{
    CheckExecutables(s,digests.Where(x=>Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>x.Value));
    var checks=new List<(string Name,string Hash)>{(path,hash)};
    checks.AddRange(digests.Where(x=>Binary(x.Key)||Paths.Equals(Path.GetExtension(x.Key),".exe")).Select(x=>(files[x.Key],x.Value)));
-   if(!await CheckBatch(checks.Distinct(),requireReview:s.Unreviewed))return;
+   if(!await CheckBatch(checks.Distinct(),inspect:inspectOnly,requireReview:true)||inspectOnly)return;
+   var reviewed=lastBatch.ToList();
    var prior=cfg.Builds.FirstOrDefault(b=>Paths.Equals(b.Root,root));
    var changes=await Task.Run(()=>Changes(root,files,prior));
    var conflicts=changes.Keys.Where(key=>File.Exists(Path.Combine(root,key))).ToArray();
    if(target==null&&conflicts.Length!=0)throw new IOException("Installation folder changed.");
    var backup=Path.Combine(Path.GetDirectoryName(Settings)!,"BuildBackups",Guid.NewGuid().ToString("N"));
    var details=conflicts.Length==0?"":$"\nBackup folder\n{backup}\nReplacing {conflicts.Length} files\n"+string.Join("\n",conflicts.Take(8));
-   if(!Confirm($"{warning}Install {s.Name} {version} to\n{root}\n\n{changes.Count} files to write. Close the game and launchers first.\n"+(asset.digest==null?"No publisher checksum provided.":"Publisher SHA-256 matched.")+details+"\n\nNo setup scripts will run. Continue?"))return;
+   if(Notice(this,$"{warning}Install {s.Name} {version} to\n{root}\n\n{changes.Count} files to write. Close the game and launchers first.\n"+(asset.digest==null?"No publisher checksum provided.":"Publisher SHA-256 matched.")+details+"\n\nNo setup scripts will run.", "Confirm runner installation",MessageBoxButton.YesNo,yes:"Install",no:"Cancel",reviewLabel:"VirusTotal results",review:w=>BatchWindow(w,reviewed,false))!=MessageBoxResult.Yes)return;
    if(!CanFetch(s)||checkingBuilds)throw new IOException("Launcher source changed. Check updates again.");
    EnsureClosed();
    var roots=cfg.LauncherRoots;var records=cfg.Builds;
