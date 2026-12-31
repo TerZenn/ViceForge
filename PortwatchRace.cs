@@ -1,6 +1,7 @@
 partial class Manager{
  const string RaceBase="https://portwatch-vi.xyz/data/";
  record RaceResult(double Score,int Testers,bool Playable,string[]? Filters=null){
+  public Dictionary<string,Pace>? Speeds {get;init;}
   public bool Supports(string gpu,string os)=>Filters?.Contains(gpu!=""&&os!=""?gpu+"+"+os:gpu+os)==true;
  }
  static string[] PlayableFilters(JsonElement b){
@@ -47,7 +48,7 @@ partial class Manager{
       !b.TryGetProperty("testers",out var testers)||testers.ValueKind!=JsonValueKind.Number||!testers.TryGetInt32(out int count)||count<0)continue;
    repo=RaceKey(repo);
    var item=new RaceResult(score,count,lab.TryGetProperty("playable",out var flag)&&flag.ValueKind==JsonValueKind.True,PlayableFilters(b));
-   if(!results.TryGetValue(repo,out var prior)||prior.Testers<count)results[repo]=item;
+   if(!results.TryGetValue(repo,out var prior)||prior.Testers<count)results[repo]=item with{Speeds=ReadPaces(b)};
   }
   return results;
  }
