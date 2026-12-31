@@ -21,7 +21,7 @@ partial class Manager {
  }
  IEnumerable<SharedMod> CurrentShare(){
   var visited=new HashSet<string>(Paths);
-  foreach(var item in installed.Where(x=>!x.Core)){
+  foreach(var item in installed.Where(x=>!x.Core&&!BundledRunnerPart(x))){
    if(!visited.Add(item.Key))continue;
    visited.UnionWith(Members(item).Select(i=>i.Key));
    yield return ShareEntry(item.DisplayName,item.Repo,item.Version,item.Enabled);
@@ -76,7 +76,7 @@ partial class Manager {
    queue.Add((row.Repo,m.Version));
    Line("Review "+row.Name+" ("+row.Repo+")");
   }
-  foreach(var i in installed.Where(i=>i.Enabled&&!i.Core)){
+  foreach(var i in installed.Where(i=>i.Enabled&&!i.Core&&!BundledRunnerPart(i))){
    if(represented.Contains(i))continue;
    represented.UnionWith(Members(i));
    lines.Add("Extra active mod • unchanged / "+i.DisplayName);

@@ -27,7 +27,7 @@ partial class Manager{
  ModList CaptureList(Profile p,string name,CancellationToken token,IProgress<(string label,double? fraction)>? progress=null){
   var mods=new List<ListMod>();
   var visited=new HashSet<string>(Paths);
-  foreach(var item in installed.Where(i=>!i.Core)){
+  foreach(var item in installed.Where(i=>!i.Core&&!BundledRunnerPart(i))){
    if(visited.Contains(item.Key))continue;
    var group=Members(item);
    var keys=group.Select(i=>i.Key).ToHashSet(Paths);

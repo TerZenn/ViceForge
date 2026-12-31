@@ -15,7 +15,18 @@ partial class Manager {
   var entries=parts.Where(part=>part.Plugin).ToArray();
   return entries.All(part=>part.Previous!="")&&Members(item).Select(m=>m.Key).ToHashSet(Paths).SetEquals(entries.Select(part=>part.Key));
  }
- static bool Updatable(Item item)=>Supported(item.Repo)&&(!item.Core||Paths.Equals(Path.GetFileName(item.Key),"vise_core.dll"));
+ static bool ViseSource(string repo)=>Paths.Equals(repo,"letilav0/VISE")||Paths.Equals(repo,"aviary:vise");
+ static bool ViseLoader(Item item)=>item.Core&&Paths.Equals(Path.GetFileName(item.Key),"vise_core.dll");
+ static bool ViseCompanion(Item item)=>ViseSource(item.Repo)&&!ViseLoader(item);
+ static bool Updatable(Item item)=>Supported(item.Repo)&&!ViseCompanion(item)&&(!item.Core||ViseLoader(item));
+ bool BundledRunnerPart(Item item)=>ViseCompanion(item)&&UpdateTarget(item)!=null;
+ Item? UpdateTarget(Item item){
+  if(!ViseCompanion(item))return Updatable(item)?item:null;
+  if(profile==null)return null;
+  var core=Path.Combine(profile.Runner,"vise_core.dll");
+  var matches=installed.Where(i=>ViseLoader(i)&&i.Enabled&&ViseSource(i.Repo)&&Paths.Equals(i.Key,core)).ToArray();
+  return matches.Length==1?matches[0]:null;
+ }
  static bool Newer(Item item)=>item.Update.StartsWith("Update ",StringComparison.Ordinal);
  List<Item> UpdateQueue(){
   var queue=new List<Item>();
@@ -33,13 +44,14 @@ partial class Manager {
   if(SelectedUpdate==null||Rows==null)return;
   var selection=Rows.SelectedItem as Item;
   ModMenu.IsEnabled=selection!=null&&!online;
-  SelectedUpdate.IsEnabled=!online&&selection!=null&&Updatable(selection);
+  SelectedUpdate.IsEnabled=!online&&selection!=null&&UpdateTarget(selection)!=null;
   var count=UpdateQueue().Count;
   AllUpdates.Content=count==0?"Update all":$"Update all ({count})";
   AllUpdates.IsEnabled=profile!=null&&installed.Any(Updatable);
  }
  async Task ReviewOne(Item target,bool batch=false){
-  if(online||!installed.Contains(target)||!Updatable(target))throw new IOException("Select a linked mod or the VISE runner.");
+  if(online||!installed.Contains(target))throw new IOException("Select a linked mod or the VISE runner.");
+  target=UpdateTarget(target)??throw new IOException("No linked update target. Use Discover Mods to review the runner bundle.");
   if(!target.Core){
    GuardShared(target);
    if(cfg.Data.GetValueOrDefault(target.Key)?.Inferred==true&&!Confirm($"Verify that {target.Repo} is the correct source for {target.Name}. This link was inferred from the filename. Continue?"))return;

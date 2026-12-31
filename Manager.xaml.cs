@@ -185,6 +185,8 @@ partial class Manager:Window{
    Guard(loader);
    var hook=new Item{Core=true,Enabled=true,Name="VISE runner",Key=loader,PathName=loader,Repo=coreInfo.Repo,Version=coreInfo.Version,Hash=coreInfo.Hash,Detail=coreInfo.Version+"   /   Shared loader • updates only"};
    hook.Status();installed.Add(hook);
+   var count=installed.Count(BundledRunnerPart);
+   if(count>0)hook.Detail+=$"   /   {count} bundled · Show components for details";
   }
   installed=installed.OrderBy(x=>x.Core).ThenBy(x=>x.Name).ToList();
   RestoreArchiveGroups(profile);
@@ -254,7 +256,8 @@ partial class Manager:Window{
   if(online&&linking!=null)source=source.OrderByDescending(row=>MatchMod(linking,row)).Select(row=>new Item{Stats=row.Stats,Description=row.Description,AvId=row.AvId,Live=row.Live,Project=row.Project,Alias=row.Alias,ListingId=row.ListingId,Art=row.Art,Hints=row.Hints,Name=row.Name,Repo=row.Repo,Detail=row.Detail,State=MatchMod(linking,row)?"Possible match":row.State});
   var list=source.ToList();
   if(online)foreach(var row in list)row.Warning=Compatibility(row);
-  Rows.ItemsSource=list.Where(i=>Matches(i,Filter.Text)||!online&&!expanded&&Members(i).Any(x=>Matches(x,Filter.Text))).ToList();
+  Rows.ItemsSource=list.Where(i=>Matches(i,Filter.Text)||!online&&!expanded&&(Members(i).Any(x=>Matches(x,Filter.Text))||
+   ViseLoader(i)&&installed.Any(x=>ViseCompanion(x)&&UpdateTarget(x)==i&&Matches(x,Filter.Text)))).ToList();
   if(online&&linking==null)Summary.Text=$"Discover Mods   /   {Rows.Items.Count} of {catalog.Count(Discoverable)} mods"+(cached?" (offline)":"");
   Rows.SelectedItem=Rows.Items.Cast<Item>().FirstOrDefault();if(Rows.SelectedItem!=null)Rows.ScrollIntoView(Rows.SelectedItem);Hero(Rows.SelectedItem as Item);UpdateDetails();UpdateControls();}
  void Search(object s,TextChangedEventArgs e)=>Display();

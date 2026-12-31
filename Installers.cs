@@ -97,7 +97,13 @@ partial class Manager {
     skipSetup=layout.Any(part=>part.Plugin&&Paths.Equals(part.Key,target.Key));
    }catch(InvalidDataException){skipSetup=false;}
   }
-  var choice=choices.Length==0||skipSetup?"":ChooseInstaller(choices,p,managed||retry);
+  bool bundle=AssetPriority(p,Path.GetFileName(path))==10||ViseSource(repo)&&files.Keys.Any(n=>Paths.Equals(Path.GetFileName(n),"vise_core.dll"));
+  if(bundle){
+   choices=choices.Where(n=>Regex.IsMatch(Path.GetFileName(n),@"^Install-VISE\.(cmd|sh|bat|ps1|exe)$",RegexOptions.IgnoreCase))
+    .OrderBy(n=>!Paths.Equals(Path.GetFileName(n),"Install-VISE.cmd")).ToArray();
+   if(choices.Length==0)throw new IOException("No Install-VISE installer found in the runner bundle. Select the full Windows runner ZIP.");
+  }
+  var choice=choices.Length==0||skipSetup&&!bundle?"":ChooseInstaller(choices,p,!bundle&&(managed||retry));
   if(choice==null)return false;
   if(choice==""){
    foreach(var pair in files.Where(x=>Nested(x.Key)))if(!automatic&&!ReviewInner(pair.Value))return false;

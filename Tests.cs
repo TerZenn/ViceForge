@@ -638,6 +638,20 @@ partial class Manager{
     Assert(qNext.Version=="2.0"&&qc.Version=="1.0","refresh queue targets after a successful update");
     Assert(window.LibraryMenu(true).Items.OfType<MenuItem>().Count()==5&&window.LibraryMenu(false).Items.OfType<MenuItem>().Count()==7,"mod and library actions available");
     Assert(LauncherArtwork.Read(Path.Combine(Environment.SystemDirectory,"notepad.exe"))!=null&&LauncherArtwork.Read(Path.Combine(folder,"missing.exe"))==null,"read embedded icon and handle missing launcher");
+    var loader106=MakeUpdate(Path.Combine(fixture.Runner,"vise_core.dll"),"letilav0/VISE");
+    loader106.Core=loader106.Enabled=true;
+    var sample106=MakeUpdate("hello.asi",loader106.Repo);
+    sample106.Enabled=false;
+    var other106=MakeUpdate("other.asi","aviary:vise");other106.Enabled=true;
+    var oldExpanded=window.expanded;window.expanded=false;
+    window.installed=[sample106,other106,loader106,qCurrent];
+    Assert(window.VisibleMods().SequenceEqual([loader106,qCurrent])&&window.UpdateQueue().SequenceEqual([loader106]),"VISE runner owns one listing and one update across component states");
+    Assert(window.UpdateTarget(sample106)==loader106&&!sample106.Enabled&&window.Members(loader106).Count==1,"disabled VISE sample routes to protected loader without changing ownership");
+    window.expanded=true;
+    Assert(window.VisibleMods().Count()==4,"Show components reveals bundled plugins");
+    window.expanded=false;window.installed=[sample106];
+    Assert(window.VisibleMods().Single()==sample106&&window.UpdateTarget(sample106)==null,"missing loader keeps orphan visible without launching setup");
+    window.expanded=oldExpanded;
     window.installed=qItems;window.cfg=qCfg;
    }
    {
@@ -839,6 +853,27 @@ partial class Manager{
    using(var bundle=ZipFile.OpenRead(dummy)){
     var items=IndexZip(bundle,true);
     Assert(InstallerChoices(items.Keys).First()==@"folder\Install-VISE.cmd"&&!CanManage(items.Keys),"loader bundle keeps disabled companions in external staging only");
+   }
+   var zip106=MakeZip("VISE-Runner-Bundle-1.2.5-windows-x64","folder/Install-VISE.cmd","folder/Install-VISE.sh","folder/plugins/.disabled/vise-console.asi","folder/docs/compat-layer.md","folder/vise_core.dll");
+   using(var bundle106=ZipFile.OpenRead(zip106)){
+    var entries106=IndexZip(bundle106,true);
+    var stage106=Directory.CreateTempSubdirectory("ViceForgeTest-");
+    try{
+     var cmd106=StageInstaller(entries106,@"folder\Install-VISE.cmd",stage106);
+     StageSupport(entries106,@"folder\Install-VISE.cmd",stage106);
+     var work106=InstallerStart(cmd106).WorkingDirectory;
+     Assert(File.Exists(Path.Combine(work106,@"plugins\.disabled\vise-console.asi"))&&File.Exists(Path.Combine(work106,@"docs\compat-layer.md"))&&stage106.GetFiles("*",SearchOption.AllDirectories).Length==entries106.Count,"VISE 1.2.5 layout keeps disabled and documentation files beside setup");
+    }finally{stage106.Delete(true);}
+    bool dialog106=false;
+    window.Dispatcher.InvokeAsync(()=>{
+     var dialog=window.OwnedWindows.Cast<Window>().First(w=>w.Title=="Choose installation method");
+     var panel=(DockPanel)((DockPanel)dialog.Content).Children[1];
+     dialog106=panel.Children.OfType<ListBox>().Single().SelectedItem as string==@"folder\Install-VISE.cmd"&&!panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Any(b=>b.Content.ToString()!.StartsWith("Skip"));
+     dialog.Close();
+    },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    var review106=window.ReviewContents(zip106,fixture,"letilav0/VISE","v1.2.5",null,false,[],IndexZip(bundle106,true));
+    Pump(review106);
+    Assert(dialog106&&!review106.Result,"VISE setup cancellation ends review without manual file placement");
    }
    var emotes=Path.Combine("obj","VI-Emotes-v2.0.1.zip");
    if(File.Exists(emotes)){

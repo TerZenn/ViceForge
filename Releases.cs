@@ -169,20 +169,24 @@ partial class Manager{
  readonly Dictionary<string,(string Stamp,string Repo,string Version,string Status)> statuses=new(Paths);
  void RestoreUpdate(Item i){
   if(i.Repo=="")return;
+  if(ViseCompanion(i)){i.Update="Bundled with VISE";i.Status();return;}
   if(statuses.TryGetValue(i.Key,out var prior)&&prior.Repo==i.Repo&&prior.Version==i.Version&&prior.Stamp==Stamp(i.PathName)){
    i.Update=prior.Status;i.Status();
   }
  }
  static string ReleaseStatus(Item i,ReleaseData r)=>Compare(i.Version,r.tag_name)+(r.prerelease?" (prerelease)":"");
  void ApplyReleaseVersions(){
-  foreach(var item in installed.Where(i=>i.Update==""))
+  foreach(var item in installed.Where(i=>i.Update==""&&!ViseCompanion(i)))
    if(knownVersions.TryGetValue(item.Repo,out var release)){
     item.Update=ReleaseStatus(item,release);item.Status();
    }
  }
  async Task Check(string? key=null){
   if(installed.Any(i=>i.Repo.StartsWith("aviary:"))&&DateTime.UtcNow>=freshUntil)await Load();
-  var groups=installed.Where(x=>x.Repo!=""&&(key==null||x.Key==key)).GroupBy(x=>x.Repo,Paths).ToList();
+  if(key!=null&&installed.FirstOrDefault(i=>Paths.Equals(i.Key,key)) is {} selected&&ViseCompanion(selected))
+   key=UpdateTarget(selected)?.Key??key;
+  foreach(var companion in installed.Where(ViseCompanion))RestoreUpdate(companion);
+  var groups=installed.Where(x=>x.Repo!=""&&!ViseCompanion(x)&&(key==null||Paths.Equals(x.Key,key))).GroupBy(x=>x.Repo,Paths).ToList();
   foreach(var group in groups){
    ReleaseData? release=null;
    try{release=await Latest(group.Key);knownVersions[group.Key]=release;}
@@ -300,8 +304,10 @@ partial class Manager{
   if(r.prerelease&&!Confirm($"Install prerelease {r.tag_name} from {repo}? This preview may be unstable."))return;
   var notes=r.body??"";
   var assets=r.assets.Where(a=>Allowed(a,repo)&&!SourceZip(a.name)).OrderByDescending(a=>AssetPriority(p,a.name)).ToArray();
-  if(Paths.Equals(repo,"letilav0/VISE")&&assets.Any(a=>AssetPriority(p,a.name)==10))
+  if(ViseSource(repo)){
    assets=assets.Where(a=>AssetPriority(p,a.name)==10).ToArray();
+   if(assets.Length==0)throw new IOException("No Windows VISE runner bundle in this release. Manager and SDK packages cannot update the loader.");
+  }
   if(assets.Length==0)throw new Exception(GitLab(repo)?"No supported project download matched the GitLab attachments or release notes. See the release page for external links, installers or source archives.":"No supported ZIP, 7z, ASI or DLL release assets.");
   var automatic=upgradingFrom!=null&&target!=null&&!r.prerelease&&SingleBuild(p,assets)&&BatchEligible(p,target);
   (Asset,string)? chosen=automatic?(assets[0],Path.GetDirectoryName(target!.Key)!):Choose(p,repo,r.tag_name,notes,assets,target);
@@ -351,7 +357,8 @@ partial class Manager{
   var packageOnly=target?.PackageId.Length>0||destinations.Length==0;
   var folders=new ComboBox{ItemsSource=packageOnly?new[]{PackageRoot(p)+" (VISE packages only)"}:target!=null?new[]{Path.GetDirectoryName(target.Key)!}:destinations,SelectedIndex=0,Padding=new Thickness(8)};
   panel.Children.Add(files);panel.Children.Add(folders);
-  panel.Children.Add(new TextBlock{Text="VISE packages use the packages folder beside the launcher automatically.",FontSize=12,Margin=new Thickness(0,5,0,0)});
+  var destinationNote=new TextBlock{FontSize=12,Margin=new Thickness(0,5,0,0),TextWrapping=TextWrapping.Wrap};
+  panel.Children.Add(destinationNote);
   var info=new TextBox{Height=195,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=notes,Margin=new Thickness(0,10,0,10)};
   panel.Children.Add(info);
   var hint=new TextBlock{TextWrapping=TextWrapping.Wrap};panel.Children.Add(hint);
@@ -361,6 +368,9 @@ partial class Manager{
    ack.IsChecked=false;
    var family=p.Family=="Vodka"?"Vodka|vise":p.Family;
    var name=((Asset)files.SelectedItem).name;
+   bool bundle=AssetPriority(p,name)==10;
+   folders.Visibility=bundle?Visibility.Collapsed:Visibility.Visible;
+   destinationNote.Text=bundle?"The VISE installer handles file placement. Confirm this runner in setup: "+p.Runner:"VISE packages use the packages folder beside the launcher automatically.";
    var conflict=AssetPriority(p,name)<9&&Regex.IsMatch(name,"vodka|vise|victory|larp|scarlett|americas|pengvin",RegexOptions.IgnoreCase)&&!Regex.IsMatch(name,family,RegexOptions.IgnoreCase);
    hint.Text=conflict?$"Warning • This file targets another launcher and may not work on {p.Family}.":WarningFor(p.Family,name+" "+notes);
    hint.Text=ReviewName(repo,name,local)+"  •  "+(AssetPriority(p,name)==10?"Windows runner bundle. Install-VISE.cmd can call PowerShell. If blocked, choose Install-VISE.sh with Git Bash when offered. Target folder: "+p.Runner:AssetPriority(p,name)==9?"Windows setup uses install.bat. Confirm your runner in setup.":hint.Text);

@@ -1,0 +1,4 @@
+VISE runner updates
+Installed Mods now groups linked VISE plugins under VISE runner. Use Show components to inspect individual files. Saved and shared mod lists omit bundled runner components.
+
+Update all checks the runner once, even with a disabled sample plugin. The Windows bundle opens installer selection. Cancelling setup or encountering an installer error no longer sends you to manual file placement.

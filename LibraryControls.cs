@@ -48,7 +48,7 @@ partial class Manager {
  }
  IEnumerable<Item> VisibleMods(){
   if(expanded)return installed;
-  return installed.Where(i=>Members(i)[0]==i);
+  return installed.Where(i=>!BundledRunnerPart(i)&&Members(i)[0]==i);
  }
  async Task ToggleGroup(Item row){
   var p=Ready();

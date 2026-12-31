@@ -51,7 +51,7 @@ partial class Manager{
   while(true){
    if(Ready()!=p)throw new IOException("Profile changed.");
    var stage=Path.Combine(temp,"extracted");
-   bool commit=false,extracting=false;
+   bool commit=false,extracting=false,reviewingInstaller=false;
    try{
     List<Part>? layout=null;
     if(failure!=null){
@@ -60,7 +60,9 @@ partial class Manager{
      if(layout==null)return;
     }
     if(layout==null||layout.Count==0){
+     reviewingInstaller=true;
      if(!await ReviewContents(path,p,repo,tag,target,automatic,new(checks),files,failure!=null))return;
+     reviewingInstaller=false;
      foreach(var name in files.Keys)SafeRelative(name);
      layout=await Task.Run(()=>ArchiveLayout(new(files,Paths),p,folder,stage,target?.Key,true));
     }
@@ -75,7 +77,7 @@ partial class Manager{
      await Task.Run(()=>ExtractParts(files,stage,layout));
     await FinishParts(path,checks[0].Hash,p,repo,tag,target,automatic,new(checks),parts,()=>commit=true);
     return;
-   }catch(Exception ex)when(!commit&&ex is InvalidDataException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
+   }catch(Exception ex)when(!commit&&!reviewingInstaller&&ex is InvalidDataException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
     Say("Install review / "+p.Runner+" / "+Failure(ex));
     failure=ex;
     if(extracting&&Directory.Exists(stage)){
