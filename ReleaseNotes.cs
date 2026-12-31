@@ -24,7 +24,7 @@ partial class Manager {
   autoReady=true;StartWatching();QueueLinks();_ = CheckBuilds(false);
   try{if(History().Contains(AppVersion))ShowOnce(NotesFolder,AppVersion,()=>ShowNotes(false));}
   catch(Exception ex){Say("Release notes / "+ex.Message);}
-  if(IsVisible&&cfg.Root=="")Folder(this,new());
+  if(IsVisible&&detectedProfiles.Count==0)Say("Select Find launchers or Add unlisted runner to get started.");
   if(IsVisible)_ = CheckLauncherUpdate(false);
  }
  bool CanOpenHistory()=>!checkingLauncher&&History().Any()&&!OwnedWindows.Cast<Window>().Any(w=>w.IsVisible);

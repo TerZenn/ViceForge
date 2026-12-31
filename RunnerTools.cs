@@ -42,7 +42,12 @@ partial class Manager{
   }finally{File.Delete(temp);}
  }
  static string? BindingPath(Profile p)=>new[]{p.Runner,p.Dir}.Distinct(Paths).Select(x=>Path.Combine(x,"bindings.ini")).FirstOrDefault(File.Exists);
- void RunnerTools(object sender,RoutedEventArgs e)=>ShowPopup(ToolsPanel(detectedProfiles.ToArray(),profile));
+ async void RunnerTools(object sender,RoutedEventArgs e){
+  if(busy)return;
+  var panel=ToolsPanel(detectedProfiles.ToArray(),profile);
+  ShowPopup(panel);
+  if(panel.Tag is Profile request)await Run(()=>OfferTrueKeys(request));
+ }
  Window ToolsPanel(Profile[] installed,Profile? selected){
   var win=ToolWindow(this,"Runner stats & controls");
   win.Width=740;win.Height=610;win.SizeToContent=SizeToContent.Manual;
@@ -104,13 +109,19 @@ partial class Manager{
    pick.SelectionChanged+=(_,_)=>{selected=(Profile)pick.SelectedItem;Controls();};
    var p=(Profile)pick.SelectedItem;
    try{
+    var tools=new WrapPanel{Margin=new Thickness(0,6,0,0)};
+    tools.Children.Add(BuildButton("TrueKeys…",()=>{
+     if(!Ask("Review TrueKeys for "+p.Label+"?\n\nIt adds native keyboard and mouse input to a supported game folder and can affect every runner sharing that folder. It is separate from controller mappings. You will choose the game folder and approve the download and installation separately."))return;
+     win.Tag=p;win.Close();
+    }));
+    list.Children.Add(tools);
     var file=BindingPath(p);
     Line(file??p.Dir);
-    if(file==null){Line("No bindings.ini found. Start the runner once. If it uses a different layout, use its own settings.");return;}
+    if(file==null){list.Children.Add(PadPreview(new(Paths)));Line("No bindings.ini found. Start the runner once. If it uses a different layout, use its own settings.");return;}
     var original=BindText(file);
     var fields=new Dictionary<string,TextBox>(Paths);
     var grid=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
-    foreach(Match m in BindLine.Matches(original.TrimStart('\uFEFF'))){
+    foreach(Match m in BindLine.Matches(original.TrimStart('\uFEFF')).OrderBy(m=>PadKeys.Contains(m.Groups["key"].Value)?0:1)){
      var key=m.Groups["key"].Value;if(!CanBind(key))continue;
      var input=new TextBox{Text=m.Groups["value"].Value,MaxLength=64};
      if(!fields.TryAdd(key,input))throw new IOException("Duplicate action: "+key);
@@ -118,7 +129,9 @@ partial class Manager{
      row.Children.Add(new TextBlock{Text=key,Width=148,VerticalAlignment=VerticalAlignment.Center,Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap});
      row.Children.Add(input);grid.Children.Add(row);
     }
+    list.Children.Add(PadPreview(fields));
     if(fields.Count==0){Line("No supported actions found. Use the runner’s settings.");return;}
+    Line("Controller action    →    Keyboard or mouse",true);
     Line("Type keys like W, Shift, Space, Mouse1, F2 or none. Separate alternatives with commas where supported. Close the game before saving. Switching runners or tabs discards unsaved edits.");
     list.Children.Add(grid);
     void Apply(bool undo){
@@ -126,12 +139,14 @@ partial class Manager{
       var edits=fields.ToDictionary(x=>x.Key,x=>x.Value.Text,Paths);
       var updated=undo?BindText(file+PreviousKeys):RewriteKeys(original,edits);
       if(updated==original){Notice(win,"No changes to save.");return;}
-      if(!Ask((undo?"Restore the previous bindings?":"Save controls for "+p.Label+"?")+"\n"+file+"\nThe current file will become the backup."))return;
+      var shared=installed.Where(other=>other!=p&&Paths.Equals(BindingPath(other),file)).Select(other=>other.Label).ToArray();
+      var warning=shared.Length==0?"":"\nShared file. Also affects "+string.Join(", ",shared)+".";
+      if(!Ask((undo?"Restore the previous bindings?":"Save controls for "+p.Label+"?")+"\n"+file+warning+"\nThe current file will become the backup."))return;
       ReplaceKeys(file,original,updated);Controls();Notice(win,"Bindings saved. Restart the runner to use them.");
      }catch(Exception ex){Notice(win,ex.Message,"Controls");}
     }
     var actions=new WrapPanel{Margin=new Thickness(0,12,0,0)};
-    actions.Children.Add(BuildButton("Save controls",()=>Apply(false)));
+    actions.Children.Add(BuildButton("Apply to selected runner",()=>Apply(false)));
     if(File.Exists(file+PreviousKeys))actions.Children.Add(BuildButton("Restore previous",()=>Apply(true)));
     list.Children.Add(actions);
    }catch(Exception ex){Line(ex.Message);}

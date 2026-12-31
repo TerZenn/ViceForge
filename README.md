@@ -9,7 +9,7 @@ Created by **TerZenn** and **ChatGPT (OpenAI)**. TerZenn designed the launcher, 
 
 1. Open [Releases](https://github.com/TerZenn/ViceForge/releases) and choose **Vice.Forge.Launcher.exe** under **Assets** on the latest release. The source archives are for developers.
 2. Save the EXE in its own folder and double-click it. The standalone build includes .NET 10. There is no setup wizard or separate runtime to install to open the app.
-3. Choose your game folder. Use **Find launchers** to search selected drives, or **Choose EXE** for a custom location. Select a profile and choose **Set as default**.
+3. Use **Find launchers** to search selected drives or **Add unlisted runner** under Launcher Profiles to register an EXE directly. Select a profile and choose **Set as default**.
 4. If you want to reuse saves, choose **Save source** before installing a runner. Back up your saves first. Then open **Discover Mods** or **Runners**.
 
 The download contains the manager only. You supply the game files. Runners are the programs that launch the game. Each runner can have its own hardware requirements, mods, hooks and save locations.
@@ -53,7 +53,7 @@ Internet access is needed for live catalogs, downloads, update checks and report
 
 ### Manage runners and saves
 
-- See rough FPS estimates on runner cards. Open **Runners → Stats & controls** to compare locally recorded FPS, manage recording and edit supported keyboard and mouse actions with a reversible backup.
+- Compare personal FPS, hardware-matched community sessions and Portwatch reports. **Runners → Stats & controls** includes a live XInput controller view, per-runner keyboard and mouse bindings with backup, and optional [TrueKeys](https://github.com/FiveNine/truekeys) setup for supported game folders. Nothing is installed or rebound automatically.
 - No extra software is required for runners that report FPS in a window title or supported log. [PresentMon Console](https://github.com/GameTechDev/PresentMon/releases) is optional. See [recording and controls](Guide.md#performance-and-controls) for limitations.
 
 - Detect, launch, hide and restore profiles. Choose a default, open its mod folder or pick a custom executable.

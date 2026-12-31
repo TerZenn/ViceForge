@@ -100,7 +100,7 @@ partial class Manager{
   if(checkingBuilds){queuedFullCheck|=all;return;}
   checkingBuilds=true;
   try{
-   await Task.WhenAll(RefreshCatalog(),RefreshRace(),Task.Run(()=>ThisPC.Value));
+   await Task.WhenAll(RefreshCatalog(),RefreshRace(),RefreshGameplay(),Task.Run(()=>ThisPC.Value));
    foreach(var item in activeSources.Where(s=>!CanFetch(s))){releasesByBuild.Remove(item);buildErrors.Remove(item);}
    var set=all||BuildPage.Visibility==Visibility.Visible?RunnerSources:detectedProfiles.Select(p=>Identify(p).source).OfType<Source>().Distinct().ToArray();
    RenderBuilds();
@@ -138,18 +138,26 @@ partial class Manager{
   try{Reload();_ = CheckBuilds(true);}catch(Exception ex){Say(ex.Message);}
  }
  void ChooseExe(object sender,RoutedEventArgs e){
-  var dlg=new Microsoft.Win32.OpenFileDialog{Title="Choose the launcher you trust",Filter="Windows launcher|*.exe"};
+  if(busy)return;
+  var dlg=new Microsoft.Win32.OpenFileDialog{Title="Add an unlisted runner • select its executable",Filter="Windows runner|*.exe"};
   if(dlg.ShowDialog(this)!=true)return;
   try{
-   var path=dlg.FileName;Guard(path);
-   if(Profile.IsAmericasManager(path))throw new IOException("Choose a game launcher inside Americas Launcher instead of the manager itself.");
+   var chosen=RegisterRunner(dlg.FileName,cfg);
+   SetHidden(chosen,false,Save);Reload();
+   Profiles.SelectedItem=detectedProfiles.FirstOrDefault(p=>Paths.Equals(Identity(p),Identity(chosen)));
+   if(Profiles.SelectedItem!=null)Profiles.ScrollIntoView(Profiles.SelectedItem);
+   _=CheckBuilds(false);
+  }catch(Exception ex){Say(ex.Message);Notice(this,ex.Message,"Cannot add runner");}
+ }
+ static Profile RegisterRunner(string path,Config cfg){
+   Guard(path);
+   if(!File.Exists(path)||!Paths.Equals(Path.GetExtension(path),".exe"))throw new IOException("Choose an existing Windows executable.");
+   if(Profile.IsAmericasManager(path))throw new IOException("Select a game runner executable instead of a manager.");
    var dir=Path.GetDirectoryName(path)!;
-   var found=Profile.At(dir).Concat(Profile.FrontOnly(dir)).Concat(Profile.At(Path.Combine(dir,"bin"))).FirstOrDefault(p=>Paths.Equals(LaunchTarget(p),path));
+   var found=Profile.At(dir).Concat(Profile.FrontOnly(dir)).Concat(Profile.At(Path.Combine(dir,"bin"))).FirstOrDefault(p=>Paths.Equals(LaunchTarget(p),path)||Paths.Equals(Path.Combine(p.Dir,p.Exe),path));
    if(found!=null)cfg.LauncherRoots=cfg.LauncherRoots.Append(found.Dir).Distinct(Paths).ToList();
    else cfg.CustomExecutables=cfg.CustomExecutables.Append(path).Distinct(Paths).ToList();
-   Save();Reload();Profiles.SelectedItem=detectedProfiles.FirstOrDefault(p=>Paths.Equals(LaunchTarget(p),path)&&!IsHidden(p));
-   _=CheckBuilds(false);
-  }catch(Exception ex){Say(ex.Message);}
+   return found??CustomProfile(path);
  }
  static Button BuildButton(string title,Action act){
   var b=new Button{Content=title,Padding=new Thickness(12,8,12,8)};

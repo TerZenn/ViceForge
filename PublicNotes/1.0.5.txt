@@ -1,0 +1,7 @@
+Runner setup and controls
+Add unlisted runner now sits below Launcher Profiles. Choose an EXE directly or use Find launchers to scan selected drives.
+
+Open Runners → Stats & controls → Controls for a live XInput preview. Select a controller button to edit its keyboard or mouse mapping. Changes apply only after confirmation. Optional TrueKeys setup has separate download and installation prompts and affects the selected game folder.
+
+Performance reports
+Runner cards separate your own FPS, community sessions and Portwatch figures. Similar PC estimates require a matching GPU model, CPU model and comparable RAM. Broader groups and historical reports are labeled.

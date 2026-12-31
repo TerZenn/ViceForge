@@ -2,6 +2,7 @@
 partial class Manager{
  void TestRunnerTools(string root,Action<bool,string> check){
   var dir=Directory.CreateDirectory(Path.Combine(root,"tools")).FullName;
+  TestControlsUpdate(dir,check);
   var p=new Profile("Test",dir,"Larp",@"bin\larp.exe");
   Directory.CreateDirectory(p.Runner);
   using var json=JsonDocument.Parse("""{"filters":{"AMD+Windows":{"testers":15,"gta":{"fps":52}}},"byVendor":{"AMD":{"reports":34,"fps":40},"Intel":{"reports":0,"fps":66}}}""");
@@ -42,7 +43,9 @@ partial class Manager{
   ReplaceKeys(ini,after,BindText(ini+PreviousKeys));
   check(BindText(ini)==before&&BindText(ini+PreviousKeys)==after,"restore and preserve undo");
   var prior=metrics;metrics=new([]);
-  var win=ToolsPanel([p],p);
+  var other=new Profile("Other",Directory.CreateDirectory(Path.Combine(dir,"other")).FullName,"Custom","other.exe");
+  var otherFile=Path.Combine(other.Dir,"bindings.ini");File.WriteAllText(otherFile,before);
+  var win=ToolsPanel([p,other],p);
   var dock=(DockPanel)win.Content;var tabs=(WrapPanel)dock.Children[0];var list=(StackPanel)((ScrollViewer)dock.Children[1]).Content;
   void Click(int i)=>((Button)tabs.Children[i]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Click(1);
@@ -71,10 +74,20 @@ partial class Manager{
    if(confirm)Respond("OK");
    ((Button)list.Children.OfType<WrapPanel>().Last().Children[index]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   }
+  Respond("No");
+  ((Button)list.Children.OfType<WrapPanel>().First().Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  check(win.Tag==null&&win.IsVisible&&BindText(ini)==before,"declining TrueKeys stays in Controls without changing bindings");
   Apply(0,false);check(BindText(ini)==before,"decline binding save");
   Apply(0,true);check(BindText(ini)==before.Replace("Shift, Enter","F2"),"confirm save and refresh actions");
   Apply(1,true);check(BindText(ini)==before,"restore from controls and return to editor");
-  win.Close();metrics=prior;
+  list.Children.OfType<ComboBox>().Single().SelectedItem=other;
+  var another=list.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().Single();
+  ((TextBox)((DockPanel)another.Children[0]).Children[1]).Text="F3";
+  Apply(0,true);check(BindText(ini)==before&&BindText(otherFile)==before.Replace("Shift, Enter","F3"),"only selected runner changes after switching controls");
+  Respond("Yes");
+  ((Button)list.Children.OfType<WrapPanel>().First().Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  check(!win.IsVisible&&Equals(win.Tag,other),"TrueKeys handoff targets selected runner only after consent");
+  metrics=prior;
  }
 }
 #endif

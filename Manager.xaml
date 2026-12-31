@@ -75,7 +75,7 @@
    <Path Stroke="#D1E4F8" StrokeThickness="1.4" Data="M1,1 L12,12 M12,1 L1,12" Width="13" Height="13"/>
   </Button>
  </StackPanel>
- <Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Click="Folder" Content="Game folder…"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Name="Detect" Click="Discover" Content="Find launchers"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Name="VtButton" Content="VirusTotal &amp; keys" Click="VirusTotal" ToolTip="Reports, GitHub and GitLab tokens, and VirusTotal API key"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Click="Refresh" Content="Refresh"/>
+ <Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Name="Detect" Click="Discover" Content="Find launchers"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Name="VtButton" Content="VirusTotal &amp; keys" Click="VirusTotal" ToolTip="Reports, GitHub and GitLab tokens, and VirusTotal API key"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Click="Refresh" Content="Refresh"/>
  <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
   <StackPanel Name="Brand" Orientation="Horizontal" Background="Transparent" WindowChrome.IsHitTestVisibleInChrome="True" MouseLeftButtonDown="BrandClick"><Image Source="ViceForge.png" Height="50" Width="50" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,9,0"/>
   <TextBlock FontFamily="Segoe UI" VerticalAlignment="Center" FontStyle="Italic" FontSize="29" FontWeight="Black" Padding="0,0,6,2"><Run Foreground="#FF69AF">Vice </Run><Run Foreground="#52F1E4">Forge</Run></TextBlock>
@@ -86,6 +86,7 @@
 <Grid Grid.Row="1" Name="Body"><Grid.ColumnDefinitions><ColumnDefinition Width="225"/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
 <DockPanel>
  <TextBlock DockPanel.Dock="Top" Foreground="#61E5DE" Margin="0,0,0,12" Text="LAUNCHER PROFILES" FontWeight="SemiBold" FontSize="12"/>
+ <Button DockPanel.Dock="Top" Content="+  Add unlisted runner" ToolTip="Select the runner executable" Padding="6,6" Margin="0,0,0,10" Foreground="#8EDDDC" Click="ChooseExe"/>
  <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
   <Button Name="HiddenButton" Content="Hidden launchers" Visibility="Collapsed" Click="ShowHidden" ToolTip="Restore a hidden launcher" Margin="0,0,0,8" Padding="6,6" Foreground="#8EDDDC"/>
   <Button Name="SaveButton" Content="Save source · Choose folder" Click="SaveSettings" Margin="0,0,0,5" Padding="5,7" Foreground="#63EBDD"/>
@@ -118,7 +119,6 @@
  <WrapPanel DockPanel.Dock="Top">
   <Button Content="Check updates" Click="RefreshBuilds"/>
   <Button Content="Stats &amp; controls" Click="RunnerTools"/>
-  <Button Content="Choose EXE…" Click="ChooseExe"/>
   <Button Content="Save source…" Click="SaveSettings"/>
  </WrapPanel>
  <WrapPanel DockPanel.Dock="Top" Margin="0,9,0,5">

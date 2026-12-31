@@ -19,14 +19,19 @@ partial class Manager{
  Dictionary<string,RaceResult> race=new(Paths);
  static string RacePublisher(Source source)=>source.Repo switch{
   "ClemEsBot1/vodka-continued"=>"codefloe.com/ClemEsBot1/vodka-continued",
-  "TrustNo1/Darner"=>"rad:z3ULDktgDAGeQZNxJa1e6gfoNzFzt@oak.radicle.garden",
+  "TrustNo1/Darner"=>"rad:z3ULDktgDAGeQZNxJa1e6gfoNzFzt",
+  "InternalEXE/coroq"=>"rad:z4UZCHMaBaq3yLXwHoG1q5DXVQL5U",
+  "wingvindev/WingVIn"=>"rad:z3LpR11DDTA6XyYrPfBAXGt4DGCho",
+  "ByBogdy/victory-bogdy"=>"rad:zAcnoYcDAjaT2pVwiEwrtdHZ2DRk",
   _=>source.Hub?"git.gtahub.st/"+source.Repo:source.Repo
  };
  // Combine known alternate publisher IDs without changing the approved download URL.
  static string RaceKey(string repo){
-  foreach(var s in Builtins.Where(s=>s.Hub)){
+  // Radicle repository IDs remain stable when the relay changes.
+  if(repo.StartsWith("rad:",StringComparison.Ordinal))repo=repo.Split('@')[0];
+  foreach(var s in Builtins){
    var key=RacePublisher(s);
-   if(Paths.Equals(repo,"git.gtahub.st/"+s.Repo)||StringComparer.Ordinal.Equals(repo,key))return key;
+   if((s.Hub&&Paths.Equals(repo,"git.gtahub.st/"+s.Repo))||Paths.Equals(repo,s.Repo)||StringComparer.Ordinal.Equals(repo,key))return key;
   }
   return repo;
  }
@@ -58,7 +63,7 @@ partial class Manager{
   try{
    using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
    var data=await Task.WhenAll(Http.GetStringAsync(RaceBase+"community.json",timeout.Token),Http.GetStringAsync(RaceBase+"tracker.json",timeout.Token));
-   race=await Task.Run(()=>ReadRace(data[0],data[1]));
-  }catch(Exception ex){race.Clear();Say("Portwatch Race unavailable / "+ex.Message);}
+   (race,archivedSpeeds)=await Task.Run(()=>(ReadRace(data[0],data[1]),HistoricalPaces(data[0])));
+  }catch(Exception ex){race.Clear();archivedSpeeds.Clear();Say("Portwatch Race unavailable / "+ex.Message);}
  }
 }

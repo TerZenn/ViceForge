@@ -55,13 +55,26 @@ partial class Manager{
   if(own.Length>0)return $"This PC  /  {MeanFps(own):0.#} FPS average  ·  {own.Length} recorded session(s)";
   var gpu=pc.Cards.Where(g=>rule?.Vendors==null||rule.Vendors.Contains(g.Vendor)).OrderByDescending(g=>g.Memory).FirstOrDefault()?.Vendor;
   foreach(var key in new[]{gpu+" + Windows",gpu??"","Windows","All systems"})
-   if(speeds?.TryGetValue(key,out var v)==true)return $"Estimated ~{v.Fps:0.#} FPS  ·  {key} community data (n={v.Reports})";
+   if(speeds?.TryGetValue(key,out var v)==true)return $"{v.Fps:0.#} FPS  ·  {key} (n={v.Reports})";
   return "FPS estimate unavailable";
  }
  string CardSpeed(Profile? p,string version,Source? source,HardwareRule? rule,RaceResult? reports){
   var pc=ThisPC.Value;
   var own=p==null?[]:HistoryData.Runs.Where(r=>r.Id==RunId(p)&&r.PC==Rig(pc)&&r.Version==version).ToArray();
-  return Prediction(pc,rule,source?.Repo=="DKSus17/Suspect"?null:reports?.Speeds,own);
+  List<string> lines=[];
+  if(own.Length>0)lines.Add(Prediction(pc,rule,null,own));
+  if(source!=null){
+   var port=BoardPort(source);
+   var card=pc.Cards.Where(c=>rule?.Vendors==null||rule.Vendors.Contains(c.Vendor)).OrderByDescending(c=>c.Memory).FirstOrDefault();
+   var sessions=SessionEstimate(sharedRuns,port,card,CpuName.Value,pc.Ram);
+   if(sessions!="")lines.Add(sessions);
+   var speeds=reports?.Speeds??archivedSpeeds.GetValueOrDefault(port);
+   if(speeds?.Count>0){
+    var extra=source.Repo=="DKSus17/Suspect"?" (variant unspecified)":reports==null?" (historical)":"";
+    lines.Add("Portwatch"+extra+"  /  "+Prediction(pc,rule,speeds,[]));
+   }
+  }
+  return lines.Count==0?"FPS estimate unavailable":string.Join("\n",lines);
  }
  static double TitleRate(string title){
   var m=Regex.Match(title,@"(?i)(?:\bFPS\s*[:=]\s*(?<r>\d{1,4}(?:[.,]\d+)?)|(?<![\d.,])(?<r>\d{1,4}(?:[.,]\d+)?)\s*FPS\b)");

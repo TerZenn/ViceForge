@@ -113,11 +113,6 @@ partial class Manager:Window{
   try{await work();}catch(Exception e){Say("Stopped / "+Failure(e));}
   finally{busy=Busy.IsIndeterminate=false;Body.IsHitTestVisible=true;System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,System.Windows.Input.KeyboardNavigationMode.Continue);if(linkPending){linkPending=false;QueueLinks();}}
  }
- void Folder(object s,RoutedEventArgs e){
-  if(busy)return;
-  var chosen=PickFolder(this,"Choose the game folder or launcher folder");
-  if(chosen!=null)try{cfg.Root=chosen;cfg.Extra.Clear();Reload();Save();_ = CheckBuilds(false);if(detectedProfiles.Count==0&&Confirm("No active plugin layout found nearby. Review options for a wider launcher search?"))Discover(this,new());}catch(Exception ex){Say(ex.Message);}
- }
  void Refresh(object s,RoutedEventArgs e){if(!busy)try{Reload();}catch(Exception ex){Say(ex.Message);}}
  void Reload(){
   var old=profile;var list=Profile.Find(cfg.Root).Concat(cfg.Extra.Concat(cfg.LauncherRoots).Distinct(Paths).SelectMany(d=>Profile.Find(d).Where(p=>Paths.Equals(p.Dir,d)||Paths.Equals(p.Runner,d)))).Distinct().OrderBy(p=>p.Label).ToList();
@@ -136,7 +131,7 @@ partial class Manager:Window{
   Profiles.ItemsSource=list;Profiles.SelectedItem=requireSelection?null:list.FirstOrDefault(p=>p==old)??(cfg.Preferred!=""?list.FirstOrDefault(IsPreferred):list.FirstOrDefault(p=>p.Folders.Any(f=>Directory.Exists(Path.Combine(p.Dir,f)) && Directory.EnumerateFiles(Path.Combine(p.Dir,f)).Any(n=>Binary(n)&&!Protected(Path.GetFileName(n)))))??list.FirstOrDefault());
   if(Profiles.SelectedItem!=null)Profiles.ScrollIntoView(Profiles.SelectedItem);
   if(list.Count>0&&Profiles.SelectedItem==null){RootLabel.Text=requireSelection?"Choose a launcher.":"Default unavailable. Choose a launcher.";Say(RootLabel.Text);}
-  if(list.Count==0){profile=null;installed=[];View(false);if(count>0)RootLabel.Text="Restore a hidden launcher to get started.";else if(cfg.Root!="")Say("No supported launcher detected. Choose a game folder.");}
+  if(list.Count==0){profile=null;installed=[];View(false);if(count>0)RootLabel.Text="Restore a hidden launcher to get started.";else if(cfg.Root!="")Say("No supported launcher detected. Use Find launchers or Add unlisted runner.");}
  }
  void SelectProfile(object s,SelectionChangedEventArgs e){
   profile=Profiles.SelectedItem as Profile;
@@ -234,7 +229,7 @@ partial class Manager:Window{
   else Rows.ScrollIntoView(current);
  }
  string LibrarySummary(){
-  if(profile==null)return "Choose a game folder";
+  if(profile==null)return "Use Find launchers or Add unlisted runner";
   var rows=VisibleMods().ToList();
   int active=rows.Count(i=>!i.Core&&i.Enabled),disabled=rows.Count(i=>!i.Core&&!i.Enabled);
   int shared=rows.Count(i=>i.Core),off=rows.Count(i=>i.Core&&!i.Enabled);
