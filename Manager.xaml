@@ -85,7 +85,7 @@
 </DockPanel><Border Height="2" Margin="0,0,0,8" VerticalAlignment="Bottom" IsHitTestVisible="False"><Border.Background><LinearGradientBrush EndPoint="1,0"><GradientStop Color="#FF529E"/><GradientStop Color="#A16BE9" Offset=".34"/><GradientStop Color="#386AA1" Offset=".65"/><GradientStop Color="#38DACE" Offset="1"/></LinearGradientBrush></Border.Background></Border>
 <Grid Grid.Row="1" Name="Body"><Grid.ColumnDefinitions><ColumnDefinition Width="225"/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
 <DockPanel>
- <TextBlock DockPanel.Dock="Top" Foreground="#61E5DE" Margin="0,0,0,12" Text="LAUNCHER PROFILES" FontWeight="SemiBold" FontSize="12"/>
+ <TextBlock DockPanel.Dock="Top" Foreground="#61E5DE" Margin="0,0,0,12" Text="RUNNER PROFILES" FontWeight="SemiBold" FontSize="12"/>
  <Button DockPanel.Dock="Top" Content="+  Add unlisted runner" ToolTip="Select the runner executable" Padding="6,6" Margin="0,0,0,10" Foreground="#8EDDDC" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="ChooseExe"/>
  <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
   <Button Name="HiddenButton" Content="Hidden launchers" Visibility="Collapsed" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="ShowHidden" ToolTip="Restore a hidden launcher" Margin="0,0,0,8" Padding="6,6" Foreground="#8EDDDC"/>
@@ -95,7 +95,17 @@
   <Button Content="Open mod folder" Click="OpenModFolder" Margin="0" Padding="10,7"/>
   <TextBlock Name="RootLabel" TextWrapping="Wrap" Foreground="#A8BAD0" FontSize="12" Margin="2,9,0,0"/>
  </StackPanel>
- <ListBox IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Name="Profiles" SelectionChanged="SelectProfile"><ListBox.ItemTemplate><DataTemplate>
+ <ListBox IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Name="Profiles" SelectionChanged="SelectProfile">
+  <ListBox.Template>
+   <ControlTemplate TargetType="ListBox">
+    <Border x:Name="ProfileSurface" Background="{TemplateBinding Background}">
+     <ScrollViewer Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <ItemsPresenter/>
+     </ScrollViewer>
+    </Border>
+   </ControlTemplate>
+  </ListBox.Template>
+  <ListBox.ItemTemplate><DataTemplate>
   <DockPanel ToolTip="{Binding Dir}">
    <Button DockPanel.Dock="Right" Content="&#x2212;" ToolTip="Hide this launcher" AutomationProperties.Name="Hide launcher" Click="HideProfile" Foreground="#B7C7DC" Background="Transparent" Padding="5,0" Width="23" Height="23" Margin="3,0,0,0" VerticalAlignment="Center"/>
    <Grid Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center">

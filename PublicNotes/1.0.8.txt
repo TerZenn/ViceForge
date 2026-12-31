@@ -1,0 +1,2 @@
+Runner Profiles
+The sidebar now says Runner Profiles and keeps its dark background while an external installer locks the runner selection.

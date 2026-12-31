@@ -653,6 +653,12 @@ partial class Manager{
     Assert(window.VisibleMods().Single()==sample106&&window.UpdateTarget(sample106)==null,"missing loader keeps orphan visible without launching setup");
     window.expanded=oldExpanded;
     window.installed=qItems;window.cfg=qCfg;
+    void CheckProfileSurface(){
+     window.Profiles.ApplyTemplate();
+     var surface=window.Profiles.Template.FindName("ProfileSurface",window.Profiles) as Border;
+     Assert(surface?.Background is System.Windows.Media.SolidColorBrush brush && brush.Color==System.Windows.Media.Color.FromRgb(16,22,37),"dark runner profile surface, enabled="+window.Profiles.IsEnabled);
+    }
+    CheckProfileSurface();
     var wait107=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
     var run107=window.Run(async()=>{
      try{
@@ -662,6 +668,7 @@ partial class Manager{
       await Task.Yield();
      }finally{window.EndSetup();}
     });
+    CheckProfileSurface();
     var action107=window.SetupAction("Remove build",()=>{});
     window.ShowOnline(window,new RoutedEventArgs());
     window.Filter.Text="test";
@@ -675,12 +682,14 @@ partial class Manager{
     bool nested107=false;
     Pump(window.Run(()=>{nested107=true;return Task.CompletedTask;}));
     wait107.SetResult(true);Pump(run107);
+    CheckProfileSurface();
     Assert(!nested107&&window.SetupIdle&&window.SetupStatus.Visibility==Visibility.Collapsed&&window.Profiles.IsEnabled&&window.ToolsMenu.IsEnabled&&action107.IsEnabled&&!window.busy,"restore controls after tracking and reject concurrent edits");
     Pump(window.Run(async()=>{
      try{window.SetupPhase(fixture,"Preparing installer");await Task.Yield();throw new IOException("expected test failure");}
      finally{window.EndSetup();}
     }));
     Assert(window.SetupIdle&&window.Body.IsHitTestVisible&&window.ImportButton.IsEnabled&&!window.Busy.IsIndeterminate,"installer failure restores navigation and actions");
+    CheckProfileSurface();
    }
    {
     var priorRows15=window.installed;
