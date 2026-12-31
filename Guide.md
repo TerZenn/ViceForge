@@ -56,6 +56,16 @@ For a new or updated fork, verify publisher identity and provenance, examine the
 
 Save only the payload object locally under obj and run `./Sign-LauncherCatalog.ps1 -InputFile obj/list.json`. Validate the signature and test the new list before publishing only obj/launchers.json to the catalog repository as launchers.json on main. Restore a prior list by signing it with a higher revision.
 
+## Performance and controls
+
+Open **Runners → Stats & controls**. The runner cards prefer your measured average for the same profile, version and detected hardware. Without measurements, the first matching community group supplies a rough estimate, starting with Windows and GPU vendor, then vendor, Windows, or all systems. The launcher uses the compatible adapter with most dedicated memory for this estimate. Model, CPU, resolution, mods and graphics settings can all affect actual results. Unknown versions can span multiple builds.
+
+Start the game through Vice Forge and keep the launcher open until the game exits. After 15 seconds it samples FPS once a second from the game window or new lines in common runner logs. Missing samples are skipped. A session needs at least five seconds of readings. Menus and loading may affect the result. Performance shows up to 20 sessions per installation on this hardware, across versions, weighted by recorded time. Click Performance again to refresh. Use Stop recording or Clear history to manage local data. No logs or measurements are uploaded.
+
+For games without built-in readings, optionally select a trusted [PresentMon console executable](https://github.com/GameTechDev/PresentMon/releases). Check its publisher and hash before approving. Vice Forge stores the path and SHA-256 locally, refuses a changed executable and reads presentation intervals for the game process. This measures application presents, not necessarily displayed frames. If Windows denies tracing, native readings still work. Vice Forge does not elevate, install drivers or change group membership. Disconnect the counter before replacing it.
+
+Close the game and select Controls, then choose the installation and check the folder shown. Edit actions in an existing flat UTF-8 bindings.ini alongside the game or in its installation root. Supported inputs include letters, digits, F1–F12, arrows, Ctrl, Shift, Space, Mouse1–Mouse5 and none. Click Save controls and confirm. Restore previous swaps back to the last backup. Switching tabs or closing discards unsaved edits. Runners with other layouts need their own settings.
+
 ## Runner downloads and updates
 
 The Runners tab supplements signed discovery and Portwatch hardware reports with additional unreviewed runner publishers. These include Suspect Classic and Native, Coroq, Gimzzy, LarpCity, Larp AMD, Bogdy, Vodka RDNA, Tequila, WingVIn, Original CNF and FoxHound. The launcher checks those publishers for updates and tracks each Suspect engine independently. Only matching stable Windows packages are offered. Source-only and unsupported packages may be listed without a download. These are separate from signed reviews. Review the warning and VirusTotal results before installing or updating. Missing results remain unknown. HTTP 451 blocks a source. No catalog commands or build scripts are executed.

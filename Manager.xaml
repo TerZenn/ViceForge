@@ -117,6 +117,7 @@
 <Grid><DockPanel Name="BuildPage" Visibility="Collapsed" Margin="0,14,0,0">
  <WrapPanel DockPanel.Dock="Top">
   <Button Content="Check updates" Click="RefreshBuilds"/>
+  <Button Content="Stats &amp; controls" Click="RunnerTools"/>
   <Button Content="Choose EXE…" Click="ChooseExe"/>
   <Button Content="Save source…" Click="SaveSettings"/>
  </WrapPanel>

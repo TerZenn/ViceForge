@@ -130,6 +130,8 @@ partial class Manager{
    TestLauncherUpdates(dir.FullName,Assert);
    new Application(); SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
    var window=new Manager{promptVT=false};
+   new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+   window.TestRunnerTools(dir.FullName,Assert);
    Assert(window.VersionLabel.Text=="v"+AppVersion && (AppVersion!="1.0"||window.VersionLabel.Text=="v1.0"),"header shows running version");
    {
     Assert(window.Title=="Vice Forge Launcher"&&window.LogGrip.ResizeDirection==GridResizeDirection.Rows,"launcher title and resizable log");
@@ -460,6 +462,7 @@ partial class Manager{
     }
     window.Profiles.SelectedItem=profiles.FirstOrDefault(p=>p.Family=="Vodka")??profiles.First();
     Pump(window.GetArt(window.installed.First()));foreach(var i in window.installed.Where(i=>i.LocalArt!=""))Pump(window.GetArt(i));window.Hero(window.Rows.SelectedItem as Item);window.ShowActivated=false;window.ShowInTaskbar=false;window.Left=-5000;window.WindowStartupLocation=WindowStartupLocation.Manual;window.Show();window.Measure(new Size(1210,865));window.Arrange(new Rect(0,0,1210,865));window.UpdateLayout();
+
     window.Rows.ScrollIntoView(window.Rows.SelectedItem);window.UpdateLayout();System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);Assert(window.HeroImage.Source!=null&&((Item)window.Rows.SelectedItem).Picture!=null,"local cover and thumbnail");
     var bmp=new RenderTargetBitmap(1210,865,96,96,System.Windows.Media.PixelFormats.Pbgra32);
     bmp.Render(window);

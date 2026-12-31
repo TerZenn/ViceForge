@@ -184,6 +184,7 @@ partial class Manager{
    heading.Children.Add(BuildIcon(p,title,latest?.PublisherImage));
    heading.Children.Add(new TextBlock{Text=title+(p!=null&&IsHidden(p)?" · Hidden":""),FontSize=17,VerticalAlignment=VerticalAlignment.Center,Foreground=Brushes.WhiteSmoke,TextWrapping=TextWrapping.Wrap});
    panel.Children.Add(heading);
+   if(fit?.Blocked!=true)Line(CardSpeed(p,current,s,rule,reports),Brushes.LightSkyBlue);
    Line(state+"    /    "+(s==null?"No verified release source":!CanFetch(s)?"Awaiting signed catalog confirmation":latest==null?(buildErrors.ContainsKey(s)?"Check failed · see log":"Checking releases…"):"Latest "+tag+(newer?" · Update available":comparison=="Current"?" · Current":"")),newer?Brushes.HotPink:Brushes.Turquoise);
    if(s!=null&&RaceFor(s) is {Testers:>0} lab)
     Line($"Portwatch Race  /  {lab.Score:0.#}%  /  {lab.Testers} testers  /  {(lab.Playable?"Playable":"In testing")}"+(s.Hub?"  /  Download via GTAHub":""),Brushes.LightSteelBlue);

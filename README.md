@@ -53,6 +53,9 @@ Internet access is needed for live catalogs, downloads, update checks and report
 
 ### Manage runners and saves
 
+- See rough FPS estimates on runner cards. Open **Runners → Stats & controls** to compare locally recorded FPS, manage recording and edit supported keyboard and mouse actions with a reversible backup.
+- No extra software is required for runners that report FPS in a window title or supported log. [PresentMon Console](https://github.com/GameTechDev/PresentMon/releases) is optional. See [recording and controls](Guide.md#performance-and-controls) for limitations.
+
 - Detect, launch, hide and restore profiles. Choose a default, open its mod folder or pick a custom executable.
 - Browse runner builds with hardware filters, community compatibility reports and separate warnings for unreviewed sources. Check for updates, verify installed files and review the download before installing.
 - Choose an installation folder and seed an empty save directory from a watched source. Existing saves are skipped. Each new installation gets an independent copy. Later progress does not sync between runners.

@@ -1,0 +1,4 @@
+Runner performance and controls
+Runner cards show your recorded average for the installed version or a rough community estimate when available. Stats & controls compares sessions saved on this PC. Leave Vice Forge open during play. For games without FPS in the title you can optionally connect a trusted PresentMon console executable.
+
+Open Controls to edit supported actions in a runner’s existing bindings.ini. Vice Forge keeps a backup and lets you restore the previous settings.
