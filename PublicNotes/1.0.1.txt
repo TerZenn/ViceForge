@@ -1,0 +1,5 @@
+Launcher updates
+Vice Forge checks for a newer stable version when it opens. Click the version number and choose Check for updates to check again. Choose Download & restart to update in place, or Later to keep working.
+
+Verified downloads
+The launcher checks the signed version, file size and SHA-256 before replacement. Canceling leaves your current copy in place. A backup of the previous EXE stays beside the launcher for recovery.

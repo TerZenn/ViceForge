@@ -25,8 +25,10 @@ partial class Manager {
   try{if(History().Contains(AppVersion))ShowOnce(NotesFolder,AppVersion,()=>ShowNotes(false));}
   catch(Exception ex){Say("Release notes / "+ex.Message);}
   if(IsVisible&&cfg.Root=="")Folder(this,new());
+  if(IsVisible)_ = CheckLauncherUpdate(false);
  }
- void OpenNotes(object sender,RoutedEventArgs e){if(History().Any())ShowNotes(true);}
+ bool CanOpenHistory()=>!checkingLauncher&&History().Any()&&!OwnedWindows.Cast<Window>().Any(w=>w.IsVisible);
+ void OpenNotes(object sender,RoutedEventArgs e){if(CanOpenHistory())ShowNotes(true);}
  void ShowNotes(bool history){
   var dialog=new Window{
    Owner=this,Title="Vice Forge Launcher "+AppVersion+" — Release notes",ShowInTaskbar=false,
@@ -56,7 +58,15 @@ partial class Manager {
    try{Process.Start(new ProcessStartInfo("windowsdefender://history"){UseShellExecute=true});}
    catch(Exception ex){Notice(dialog,ex.Message);}
   };
-  buttons.Children.Add(security);buttons.Children.Add(done);panel.Children.Add(buttons);
+  buttons.Children.Add(security);
+  bool requested=false;
+  var check=BuildButton("Check for updates",()=>{requested=true;dialog.Close();});
+  check.Style=(Style)FindResource(typeof(Button));
+  check.Margin=new Thickness(0,22,10,0);
+  check.IsEnabled=!checkingLauncher;
+  if(history)buttons.Children.Add(check);
+  buttons.Children.Add(done);panel.Children.Add(buttons);
   ShowPopup(dialog);
+  if(requested)_ = CheckLauncherUpdate(true);
  }
 }

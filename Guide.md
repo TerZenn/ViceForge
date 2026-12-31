@@ -133,3 +133,15 @@ The manager moves the entire package between packages/.disabled and packages bes
 ## Release history for contributors
 
 The public series starts at 1.0 with no release notes. For each later version create `PublicNotes/<version>.txt` before building. Separate entries with a blank line and put the heading on the first line of each entry. Include the same changes in the GitHub release. The older `Notes/` directory documents development builds and is excluded from the app.
+
+## Launcher updates
+
+The startup check uses the latest stable release of TerZenn/ViceForge. The app waits for other work to finish before offering an update. An offline check logs the reason without preventing startup. Click the version number and choose **Check for updates** to retry. Mods and runners have separate update controls.
+
+Choose **Later** to defer. **Download & restart** downloads to a temporary file beside the current executable. Cancel during download to keep the original version. Vice Forge checks the signed metadata and file contents before restarting. A missing signature, wrong version or modified download stops the update. The launcher runs with the same Windows permissions as before.
+
+When updating, Vice Forge renames the original to a versioned .bak file, puts the new EXE under the original name and waits for the new process to signal startup. If that fails, it attempts to restore the original. If Windows prevents recovery or the new app fails after startup, close both copies, move the new EXE aside and rename the backup to the original EXE name. After verifying the new version, you can remove old backups. This backup covers the app only.
+
+### Publishing signed updates
+
+On the signing PC run `./Sign-Update.ps1` with PowerShell 7 against the verified standalone build. Include its exact HTML comment on its own line in the GitHub release description. Use the tag matching the product version with a v prefix, and keep GitHub’s asset name `Vice.Forge.Launcher.exe`. The signature covers the platform, version, asset name, byte length and SHA-256. Changing the EXE requires a new scan and signature. Keep the signing key private.

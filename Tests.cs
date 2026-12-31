@@ -127,6 +127,7 @@ partial class Manager{
   var dir=Directory.CreateDirectory(Path.GetFullPath("G6Tests-"+Guid.NewGuid()));
   try{
    void Assert(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
+   TestLauncherUpdates(dir.FullName,Assert);
    new Application(); SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
    var window=new Manager{promptVT=false};
    Assert(window.VersionLabel.Text=="v"+AppVersion && (AppVersion!="1.0"||window.VersionLabel.Text=="v1.0"),"header shows running version");
@@ -1268,6 +1269,15 @@ partial class Manager{
      action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
    }
+   var demoLauncher=new LauncherUpdate("v2.0.0",100,"");
+   window.checkingLauncher=true;
+   Assert(!window.CanOpenHistory(),"launcher update result prevents opening a second history dialog");
+   window.checkingLauncher=false;
+   Assert(window.CanOpenHistory(),"release history reopens after the check");
+   ClickDialog("Later");
+   Assert(!window.OfferLauncherUpdate(demoLauncher),"launcher update can be deferred");
+   ClickDialog("Download & restart");
+   Assert(window.OfferLauncherUpdate(demoLauncher),"launcher update confirmation accepts download and restart");
    var published27=new Asset("runner.zip","https://example.com/runner.zip",123,"sha256:"+sha);
    Assert(PackageHash(published27)==sha&&PackageHash(published27 with{digest="sha256:bad"})==null,"direct runner reports require a full SHA-256");
    ClickDialog("Download & check VirusTotal");

@@ -14,6 +14,8 @@ Verify the completed report matches the release hash. Include the VirusTotal rep
 
 ## Automatic GitHub releases
 
+Debug builds and restart probes are local-only. Never upload them to GitHub or VirusTotal. Distribute only the verified standalone Release EXE from Builds/<version>/.
+
 The owner authorizes publishing each completed ViceForge application update to the public TerZenn/ViceForge repository without a separate request or confirmation. Skip documentation-only edits and intermediate test builds. Respect any explicit request to hold a release.
 
 Choose the next unused version (patch by default), update the version and build paths, run the regression suite, and build the final standalone Windows x64 executable. Complete the source sync and VirusTotal checks above. Pause publication and report any failed checks, unresolved detections or missing verification.
@@ -23,3 +25,6 @@ Publish a stable GitHub release marked Latest with tag v<version> at the verifie
 ## Public series
 Public 1.0 has no in-app notes and a blank GitHub release body. Verify its scan and digest and provide the report separately. Starting with 1.0.1, include notes in the app and GitHub again. Use Builds/<version>/Vice Forge Launcher.exe and Publish.ps1. Keep pre-public EXEs under Portable and consult Portable/History/History.md and index.csv for earlier fixes. Never publish the local archive.
 Keep Notes/ as pre-public history. Add new release notes to PublicNotes/<version>.txt starting with 1.0.1.
+
+## Signed launcher updates
+Starting at 1.0.1, run ./Sign-Update.ps1 under PowerShell 7 on the signing PC against the final verified EXE. Include its exact HTML comment on its own line in the GitHub release body. Verify the tag, Vice.Forge.Launcher.exe asset name, byte length, digest and signature against the public release metadata. Never publish an unsigned update or commit private signing material.

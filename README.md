@@ -14,6 +14,14 @@ Created by **TerZenn** and **ChatGPT (OpenAI)**. TerZenn designed the launcher, 
 
 The download contains the manager only. You supply the game files. Runners are the programs that launch the game. Each runner can have its own hardware requirements, mods, hooks and save locations.
 
+## Update Vice Forge Launcher
+
+**Using public 1.0?** Close it and replace the EXE once with the [latest Windows build](https://github.com/TerZenn/ViceForge/releases/latest/download/Vice.Forge.Launcher.exe). Version 1.0 predates the updater.
+
+Starting with 1.0.1, Vice Forge checks for newer stable versions on startup. Choose **Download & restart** to update in place or **Later** to keep working. For a manual check, click the version beside the logo and choose **Check for updates**. No GitHub account is required.
+
+The launcher verifies the publisher signature, file size, SHA-256 and product version. Keep the EXE in a writable folder with room for both copies. The previous version stays beside it as a `.bak` file. See [update recovery](Guide.md#launcher-updates) for details.
+
 ## Optional components
 
 | If you want to… | What you need |

@@ -49,6 +49,7 @@ partial class Manager{
   void Choice(string caption,MessageBoxResult answer,bool primary){
    var b=BuildButton(caption,()=>{result=answer;win.Close();});
    b.IsDefault=primary;row.Children.Add(b);
+   if(primary)win.ContentRendered+=(_,_)=>b.Focus();
   }
   if(review!=null&&reviewLabel!=null)row.Children.Add(BuildButton(reviewLabel,()=>review(win)));
   if(buttons==MessageBoxButton.YesNo){Choice(yes,MessageBoxResult.Yes,false);Choice(no,MessageBoxResult.No,true);}

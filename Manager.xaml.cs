@@ -73,7 +73,10 @@ partial class Manager:Window{
  [STAThread] public static int Main(string[] args){
   #if DEBUG
   if(args.Contains("--test"))return Test();
+  if(Environment.GetEnvironmentVariable("VF_RESTART_TEST")==Environment.ProcessPath)
+   return ProbeLauncherRestart(args);
   #endif
+  if(!CompleteLauncherRestart(args))return 1;
   using var mutex=new System.Threading.Mutex(true,"Local\\G6ProfileManager",out var first);
   if(!first)return 0;
   var application=new Application();
