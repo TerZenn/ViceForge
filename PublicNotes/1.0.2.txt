@@ -1,0 +1,11 @@
+Share mod profiles
+Open Installed → Library tools → Mod lists to share your current profile or a saved list. Send the .vfprofile file to friends. Your mod files and settings stay on your PC.
+
+Compare before playing
+Import a shared profile to review missing active mods from the live catalogs. Check for version differences, disabled mods and extra active mods before joining a game.
+
+aVIary catalog recovery
+If the catalog and its signature arrive from different updates, Vice Forge retries both files from the same revision. If GitHub limits revision lookups, it requests a fresh pair instead.
+
+Verified listings
+Every retry still requires a valid signature. If verification fails, Vice Forge keeps the last verified catalog available for browsing.

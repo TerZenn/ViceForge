@@ -288,11 +288,13 @@ partial class Manager{
   if(name.Contains("-hotfix",StringComparison.OrdinalIgnoreCase))return 0;
   return name.Contains(p.Family,StringComparison.OrdinalIgnoreCase)?2:1;
  }
- async Task Deploy(string repo,Item? target,string? upgradingFrom=null){
+ async Task Deploy(string repo,Item? target,string? upgradingFrom=null,string? sharedVersion=null){
   if(!Supported(repo))throw new Exception("Automatic installation is unavailable for this host.");
   var p=Ready();if(cached||DateTime.UtcNow>=freshUntil)await Load();
   if(cached||!catalog.Any(i=>i.Live&&i.Tracks(repo)))throw new Exception("Download blocked. No current listing for "+repo);
   var r=await Latest(repo,true);
+  if(sharedVersion!=null&&(sharedVersion==""||Compare(sharedVersion,r.tag_name)!="Current")&&
+     !Confirm($"{repo}\nShared version / {(sharedVersion==""?"unknown":sharedVersion)}\nAvailable version / {r.tag_name}\nMatching versions may be required for multiplayer. Review this release anyway?"))return;
   if(upgradingFrom!=null&&!Compare(upgradingFrom,r.tag_name).StartsWith("Update "))throw new IOException("No newer release confirmed for "+repo);
   knownVersions[repo]=r;
   if(r.prerelease&&!Confirm($"Install prerelease {r.tag_name} from {repo}? This preview may be unstable."))return;

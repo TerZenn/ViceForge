@@ -157,6 +157,11 @@ partial class Manager{
    win.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
    void Label(string text)=>panel.Children.Add(new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,10)});
    Label("Current profile / "+p.Label+"\n"+p.Runner);
+   bool import=false,share=false;ModList? export=null;
+   Label("Play with friends • Share a .vfprofile with mod names, sources, versions and on/off states. No mod files or settings are included.");
+   var sharing=new WrapPanel();panel.Children.Add(sharing);
+   sharing.Children.Add(BuildButton("Share current profile",()=>{share=true;win.DialogResult=true;}));
+   sharing.Children.Add(BuildButton("Import shared profile",()=>{import=true;win.DialogResult=true;}));
    Label("Save a named list here, then select a different launcher and apply it there. Keep the original files available. Only verified local files and tracked resources are copied. Install shared loaders separately. Untracked dependencies may be missing.");
    var name=new TextBox{MaxLength=64,Text=p.Label+" "+DateTime.Now.ToString("yyyy-MM-dd HHmm")};
    panel.Children.Add(name);
@@ -174,6 +179,7 @@ partial class Manager{
    panel.Children.Add(list);panel.Children.Add(rows);
    var bar=new WrapPanel();panel.Children.Add(bar);
    bar.Children.Add(BuildButton("Review and apply",()=>{if(list.SelectedItem is ModList item){apply=item;win.DialogResult=true;}}));
+   bar.Children.Add(BuildButton("Share saved list",()=>{if(list.SelectedItem is ModList item){export=item;win.DialogResult=true;}else Notice(win,"Select a saved list first.");}));
    bar.Children.Add(BuildButton("Forget list",()=>{
     if(list.SelectedItem is ModList item&&Notice(win,"Forget this list? Installed files stay in place.","Forget list",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes){
      cfg.Lists.Remove(item);Save();RefreshLists();
@@ -181,6 +187,11 @@ partial class Manager{
    }));
    bar.Children.Add(BuildButton("Close",win.Close));
    if(ShowPopup(win)!=true)return;
+   try{
+    if(import){await ImportShare(p);return;}
+    if(share){ReadLocal(false);ExportShare(CurrentShare());return;}
+    if(export!=null){ExportShare(export.Mods.Select(m=>ShareEntry(m.Name,m.Repo,m.Version,m.Enabled)));return;}
+   }catch(Exception ex){Notice(this,ex is JsonException?"This file is not a valid Vice Forge profile.":Failure(ex),"Mod profile");return;}
    if(saveName!=null){
     ReadLocal(false);
     var snapshot=WithProgress("Saving mod list",(token,progress)=>CaptureList(p,saveName,token,progress));

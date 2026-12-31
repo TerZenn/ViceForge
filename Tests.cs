@@ -397,6 +397,35 @@ partial class Manager{
     var bytes=File.ReadAllBytes("obj/index.json");
     var signature=File.ReadAllText("obj/index.json.sig");
     var av=VerifyIndex(bytes,signature);
+    {
+     const string revision="0123456789abcdef0123456789abcdef01234567";
+     var fresh=File.Exists("obj/av102index.json")?File.ReadAllBytes("obj/av102index.json"):bytes;
+     var valid=File.Exists("obj/av102index.json")?File.ReadAllText("obj/av102index.json.sig"):signature;
+     var stale=valid==signature?Convert.ToBase64String(new byte[64]):signature;
+     var oldHttp=Http;var oldCache=window.Cache;
+     window.Cache=Path.Combine(dir.FullName,"registry-test");
+     try{
+      foreach(var mode in new[]{"normal","mismatch","quota","tampered","bad-ref","offline"}){
+       var calls=new List<string>();
+       using var client=new HttpClient(new TestServer{simulate=url=>{
+        calls.Add(url);
+        if(mode=="offline")throw new HttpRequestException();
+        if(url==RegistryRef){
+         if(mode=="quota")return new(System.Net.HttpStatusCode.TooManyRequests);
+         return new(){Content=new StringContent(JsonSerializer.Serialize(new{@object=new{sha=mode=="bad-ref"?"../evil":revision}}))};
+        }
+        var retry=url.Contains(revision)||url.Contains("?refresh=");
+        return new(){Content=url.Contains(".sig")?new StringContent(mode=="normal"||retry&&mode!="tampered"?valid:stale):new ByteArrayContent(fresh)};
+       }});
+       Http=client;
+       var task=window.ReadRegistry();Pump(task);
+       bool live=mode is "normal" or "mismatch" or "quota";
+       Assert(task.Result.Count>0&&task.Result.All(e=>e.Row.Live==live)&&calls.Count==(mode switch{"normal" or "offline"=>2,"bad-ref"=>3,_=>5}),"signed aVIary catalog / "+mode);
+       if(mode=="mismatch")Assert(calls.Skip(3).SequenceEqual(new[]{RegistryRoot+revision+"/index.json",RegistryRoot+revision+"/index.json.sig"}),"both files pinned to one revision");
+       if(mode=="quota")Assert(calls[3].Contains("?refresh=")&&calls[4]==calls[3].Replace(".json?",".json.sig?"),"shared refresh token after quota");
+      }
+     }finally{Http=oldHttp;window.Cache=oldCache;}
+    }
     var pw=ParseFeed(File.ReadAllText("obj/portwatch-fixture.json"));
     foreach(var entry in av)entry.Row.Live=true;
     foreach(var entry in pw)entry.Live=true;
@@ -897,6 +926,47 @@ partial class Manager{
     transfer.ReadLocal(false);
     var saved=JsonSerializer.Deserialize<ModList>(JsonSerializer.Serialize(transfer.CaptureList(src,"Test",default)))!;
     var savedMod=saved.Mods.Single();
+    {
+     var shareBytes=JsonSerializer.SerializeToUtf8Bytes(new SharedProfile(1,transfer.CurrentShare().ToArray()),ShareOptions);
+     var share=ParseShare(shareBytes);
+     var text=System.Text.Encoding.UTF8.GetString(shareBytes);
+     Assert(share.Mods.Single() is {Enabled:false,Repo:"demo/mod",Version:"v1"}&&!text.Contains("Source")&&!text.Contains(savedMod.Files[0].Hash)&&!text.Contains("Origin")&&!text.Contains("Files"),"share excludes paths, resources and hashes");
+     Assert(ShareEntry(@"C:\private\example.asi","https://example.org/x","C:/private",true)==new SharedMod("example.asi","","",true),"share strips paths and URLs");
+     void InvalidShare(byte[] bad){
+      try{ParseShare(bad);throw new Exception("invalid profile accepted");}catch(Exception ex)when(ex is JsonException or InvalidDataException){}
+     }
+     InvalidShare(new byte[ShareLimit+1]);
+     foreach(var invalid in new[]{"""{"Format":1,"Mods":[null]}""","""{"Format":1,"Mods":[]}""",text.Replace("demo/mod","https://example.org/bad"),text.Replace("demo/mod","../bad"),text.Replace("\"Format\": 1","\"Format\": 2"),text.Replace("\"Mods\"","\"Path\": \"x\", \"Mods\"")})
+      InvalidShare(System.Text.Encoding.UTF8.GetBytes(invalid));
+     Assert(true,"reject oversized, null, unknown, URL and traversal profiles");
+     var recipient=new Manager{profile=dst,cfg=new()};
+     var row=new Item{Repo="demo/mod",AvId="demo",Name="Demo",Live=true};
+     recipient.catalog=[row];
+     Assert(recipient.PlanShare(share).Queue.Count==0,"disabled shares skip download");
+     var active=share.Mods[0] with{Enabled=true};
+     var request=new SharedProfile(1,[active,active,active with{Repo="aviary:demo"},active with{Repo="other/unknown"}]);
+     Assert(recipient.PlanShare(request).Queue.Single()==("demo/mod","v1"),"shared profile resolves only unique live catalog downloads");
+     row.Live=false;Assert(recipient.PlanShare(request).Queue.Count==0,"no shared downloads from cache");row.Live=true;
+     recipient.catalog.Add(new(){Repo=row.Repo,Name="Second",Live=true});
+     Assert(recipient.PlanShare(new(1,[active])).Queue.Count==0,"skip ambiguous profile matches");
+     recipient.catalog=[row];
+     recipient.installed=[new(){Repo="demo/mod",Version="v2",Enabled=false},new(){Repo="other/extra",Enabled=true}];
+     var compared=recipient.PlanShare(request);
+     Assert(compared.Queue.Count==0&&compared.Lines.Any(x=>x.Contains("different on/off state")&&x.Contains("v2"))&&compared.Lines.Any(x=>x.Contains("Extra active")),"show version, state and extra mods without changing existing installs");
+     recipient.installed=[];
+     recipient.catalog.Add(new(){Repo="other/unknown",Name="Extra",Live=true});
+     var queue=recipient.PlanShare(request);
+     int attempts=0,refreshes=0;
+     Pump(recipient.ReviewSharedQueue(dst,request,queue,()=>dst,(repo,v)=>{attempts++;return Task.CompletedTask;},()=>refreshes++,_=>false));
+     Assert(attempts==1&&refreshes==1&&recipient.installed.Count==0,"cancel shared queue without installing");
+     Pump(recipient.ReviewSharedQueue(dst,request,queue,()=>dst,(repo,v)=>{
+      if(repo=="demo/mod")throw new IOException("test failure");
+      recipient.installed.Add(new(){Repo=repo,Version=v,Enabled=true});return Task.CompletedTask;
+     },()=>refreshes++,_=>true));
+     Assert(recipient.installed.Single() is {Repo:"other/unknown",Version:"v1"}&&refreshes==3&&recipient.PlanShare(request).Queue.Single().Repo=="demo/mod","shared queue continues after failure and reports remaining mod");
+     try{Pump(recipient.ReviewSharedQueue(dst,request,queue,()=>src,(_,_)=>throw new Exception(),()=>{},_=>true));throw new Exception("profile switch allowed");}
+     catch(IOException){Assert(true,"profile switch stops shared queue");}
+    }
     Assert(!savedMod.Enabled&&savedMod.Files.Count==2,"mod list saves disabled state with tracked resources");
     var copy=TransferParts(src,dst,savedMod,default);
     transfer.profile=dst;transfer.ReadLocal(false);

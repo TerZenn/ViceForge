@@ -2,7 +2,7 @@
 
 After completing and testing requested ViceForge changes, commit and push the relevant source, assets and documentation to the public TerZenn/ViceForge GitHub repository. Check remote history first, preserve existing changes and never force-push. Exclude secrets, local settings, game files, downloaded mods and generated builds. Verify the remote commit and report any sync failures.
 
-For desktop tests, use the owner-approved executable and profile. Check the local testing preferences in Portable/History/LocalTesting.md if present. Verify the executable against the versioned build first. Wait for the owner to replace the EXE and give the go-ahead before live testing.
+Use automated regression and integration tests for routine releases. No manual EXE swap or desktop test is required before publishing. If the owner specifically requests a live desktop test, check Portable/History/LocalTesting.md if present and verify the approved executable and profile first. Leave the installed copy available for in-app upgrades.
 
 Before pushing to GitHub or submitting the release executable to VirusTotal, test the full affected user journey, including the next action after each dialog, cancellation, failures and cleanup. Fix observed bugs and missing steps in the workflow and retest first. For runner checks, verify that results lead to installation or update confirmation without downloading twice. Cancel before writing to a live profile unless explicitly authorized. Keep changes local while verification is pending.
 

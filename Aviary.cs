@@ -7,7 +7,8 @@ partial class Item {
  public bool Tracks(string key)=>Repo==key||AvId!=""&&key=="aviary:"+AvId;
 }
 partial class Manager {
- const string IndexUrl="https://raw.githubusercontent.com/CrumbleCode/aVIary-registry/published/index.json";
+ const string RegistryRoot="https://raw.githubusercontent.com/CrumbleCode/aVIary-registry/";
+ const string RegistryRef="https://api.github.com/repos/CrumbleCode/aVIary-registry/git/ref/heads/published";
  const string RegistryKey="KKw72u6HhVBbzhwQ3R2Joe+0QqtFpDpha4jct1qmIPM=";
  record RegistryEntry(Item Row,ReleaseData Release){
   public List<(string Hash,string Tag)> Previous=[];
@@ -108,12 +109,38 @@ partial class Manager {
   }
   return result.OrderBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).ToList();
  }
+ // Branch URLs can be cached independently. Never mix files across attempts.
+ static async Task<(byte[] Bytes,string Signature,List<RegistryEntry> Entries)> RegistryPair(System.Net.Http.HttpClient client,string revision,string suffix=""){
+  var url=RegistryRoot+revision+"/index.json";
+  var index=client.GetByteArrayAsync(url+suffix);
+  var signature=client.GetStringAsync(url+".sig"+suffix);
+  await Task.WhenAll(index,signature).ConfigureAwait(false);
+  var bytes=await index;
+  var sig=await signature;
+  var entries=await Task.Run(()=>VerifyIndex(bytes,sig)).ConfigureAwait(false);
+  return (bytes,sig,entries);
+ }
+ static async Task<(byte[] Bytes,string Signature,List<RegistryEntry> Entries)> FetchRegistry(System.Net.Http.HttpClient client,Action<string> log){
+  try{return await RegistryPair(client,"published");}
+  catch(Exception ex) when(ex is InvalidDataException or FormatException){
+   log("aVIary verification failed. Retrying both files from one revision.");
+  }
+  string revision;
+  try{
+   using var doc=JsonDocument.Parse(await client.GetByteArrayAsync(RegistryRef));
+   revision=doc.RootElement.GetProperty("object").GetProperty("sha").GetString()??"";
+   if(!Regex.IsMatch(revision,@"\A[0-9a-f]{40}(?:[0-9a-f]{24})?\z"))
+    throw new InvalidDataException("Invalid aVIary revision.");
+  }catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or TaskCanceledException){
+   log("aVIary revision lookup unavailable. Requesting a fresh signed pair.");
+   return await RegistryPair(client,"published","?refresh="+Guid.NewGuid().ToString("N"));
+  }
+  return await RegistryPair(client,revision);
+ }
  async Task<List<RegistryEntry>> ReadRegistry(){
   var path=Cache+".aviary";
   try{
-   var bytes=await Http.GetByteArrayAsync(IndexUrl);
-   var sig=await Http.GetStringAsync(IndexUrl+".sig");
-   var entries=await Task.Run(()=>VerifyIndex(bytes,sig));
+   var (bytes,sig,entries)=await FetchRegistry(Http,message=>Say(message));
    foreach(var e in entries)e.Row.Live=true;
    try{
     Directory.CreateDirectory(Path.GetDirectoryName(path)!);

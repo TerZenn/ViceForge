@@ -49,6 +49,7 @@ Internet access is needed for live catalogs, downloads, update checks and report
 - Enable or disable mods, open their folder, review associated files and setup history, and move mods to Trash. Review optional config cleanup and restore tracked files when needed. Shared or uncertain files are protected from automatic cleanup.
 - Check installed versions and updates at startup. Use **Update selected** or **Update all**. Mark a mod as working locally to remember compatibility for that profile. Eligible updates can proceed together. Unverified results, higher detection counts and external installers can require review.
 - Save a mod list and apply it to another profile using the original local files. Enabled and disabled states travel with the list. Keep the source installation available and check the destination for missing dependencies.
+- Share a multiplayer mod list from **Installed → Library tools → Mod lists → Share current profile**. Send the `.vfprofile` to friends. They can choose **Import shared profile** to compare versions and review missing active mods from the live catalogs. No game files, settings or credentials travel with the list.
 
 ### Manage runners and saves
 

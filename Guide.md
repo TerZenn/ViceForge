@@ -8,6 +8,14 @@ The results window distinguishes missing reports from failed checks. **Submit fi
 
 Identical hashes share one lookup per batch. Completed reports stay in memory for up to one hour. HTTP 429 triggers up to two retries for waits of two minutes or less. Longer waits are shown for later retry. A missing report or zero detections cannot establish safety.
 
+## Share mods with friends
+
+Open **Installed → Library tools → Mod lists**. Choose **Share current profile**, or select a saved list and choose **Share saved list**. Review the details and send the saved `.vfprofile` file to your friends. It contains names, catalog identifiers, versions and on/off states. It excludes files, paths, settings, saves, loaders and credentials.
+
+Select the destination runner and choose **Import shared profile** from the same menu. Compare the list before you download. Vice Forge offers missing active mods from live catalog listings and keeps the usual review and VirusTotal checks. If the latest release differs from the shared version, you can decline it. Skipping a mod lets you stop the queue. Completed installations remain in place.
+
+Check the final comparison for version differences, disabled entries and extra active mods. Resolve those separately. Unlinked, ambiguous and unavailable entries need manual review. Matching the list alone does not verify identical builds, settings or multiplayer compatibility.
+
 ## Copy installed mods between profiles
 
 On the source profile open **Installed → Library tools → Mod lists**, name a list and choose **Save current mod list**. Switch to the destination profile, open **Mod lists**, select the list, then **Review and apply**. Review compatibility and install required hooks separately before loading a save. Lists reference the original local files by path and SHA-256. Keep the original installation available and save a new list after changing files.
