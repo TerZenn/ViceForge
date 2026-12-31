@@ -16,7 +16,7 @@ partial class Manager{
   Guard(file);
   if(new FileInfo(file).Length>262144)throw new IOException("Unexpected bindings file size.");
   var text=new UTF8Encoding(false,true).GetString(File.ReadAllBytes(file));
-  if(text.Contains('\0')||text.Contains("\n[")||text.TrimStart('\uFEFF',' ','\t').StartsWith('['))throw new IOException("This bindings format is unsupported.");
+  if(text.Contains('\0')||Regex.IsMatch(text,@"(?:\A|[\r\n])[\uFEFF \t]*\["))throw new IOException("This bindings format is unsupported.");
   return text;
  }
  static string RewriteKeys(string original,Dictionary<string,string> edits){

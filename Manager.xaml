@@ -133,6 +133,7 @@
  </WrapPanel>
  <WrapPanel DockPanel.Dock="Top" Margin="0,9,0,5">
   <CheckBox Name="OnlyMine" VerticalAlignment="Center" Foreground="#67E3DB" Margin="2,0,18,0" Content="My PC" Click="HardwareChanged" ToolTip="Show matches for this PC. Unknown results are hidden."/>
+  <CheckBox Name="FeaturedOnly" VerticalAlignment="Center" Foreground="#67E3DB" Margin="2,0,18,0" Content="Top 10 + essentials" Click="HardwareChanged" ToolTip="Keep installed runners, the Portwatch top ten, Coroq and Vodka editions. Clear to show the full catalog."/>
   <ComboBox Name="GpuFilter" Width="132" SelectedIndex="0" SelectionChanged="HardwareChanged" Margin="0,0,8,0" ToolTip="Graphics vendor">
    <ComboBoxItem>All GPUs</ComboBoxItem><ComboBoxItem>AMD</ComboBoxItem><ComboBoxItem>NVIDIA</ComboBoxItem><ComboBoxItem>Intel</ComboBoxItem>
   </ComboBox>

@@ -1,6 +1,7 @@
 partial class Manager{
  const string RaceBase="https://portwatch-vi.xyz/data/";
  record RaceResult(double Score,int Testers,bool Playable,string[]? Filters=null){
+  public string Title {get;init;}="";
   public Dictionary<string,Pace>? Speeds {get;init;}
   public bool Supports(string gpu,string os)=>Filters?.Contains(gpu!=""&&os!=""?gpu+"+"+os:gpu+os)==true;
  }
@@ -29,7 +30,7 @@ partial class Manager{
  static string RaceKey(string repo){
   // Radicle repository IDs remain stable when the relay changes.
   if(repo.StartsWith("rad:",StringComparison.Ordinal))repo=repo.Split('@')[0];
-  foreach(var s in Builtins){
+  foreach(var s in Sources){
    var key=RacePublisher(s);
    if((s.Hub&&Paths.Equals(repo,"git.gtahub.st/"+s.Repo))||Paths.Equals(repo,s.Repo)||StringComparer.Ordinal.Equals(repo,key))return key;
   }
@@ -41,24 +42,28 @@ partial class Manager{
   var removed=new HashSet<string>(Paths);
   var retiredRepos=new HashSet<string>(Paths);
   foreach(var row in history.RootElement.GetProperty("nukedBuilds").EnumerateArray()){
-   removed.Add(FieldOf(row,"lab"));retiredRepos.Add(FieldOf(row,"repo"));
+   removed.Add(FieldOf(row,"lab"));retiredRepos.Add(RaceKey(FieldOf(row,"repo")));
   }
   var results=new Dictionary<string,RaceResult>(Paths);
   foreach(var pair in scores.RootElement.GetProperty("builds").EnumerateObject()){
    var b=pair.Value;
    if(b.ValueKind!=JsonValueKind.Object||removed.Contains(pair.Name)||FieldOf(b,"status")!="testing")continue;
    var repo=FieldOf(b,"repo");
-   if(repo.Length is 0 or >200||retiredRepos.Contains(repo)||!b.TryGetProperty("lab",out var lab)||lab.ValueKind!=JsonValueKind.Object||
+   if(repo.Length is 0 or >200||retiredRepos.Contains(RaceKey(repo))||!b.TryGetProperty("lab",out var lab)||lab.ValueKind!=JsonValueKind.Object||
       !lab.TryGetProperty("score",out var points)||points.ValueKind!=JsonValueKind.Number||!points.TryGetDouble(out var score)||score is <0 or >100||
       !b.TryGetProperty("testers",out var testers)||testers.ValueKind!=JsonValueKind.Number||!testers.TryGetInt32(out int count)||count<0)continue;
    repo=RaceKey(repo);
    var item=new RaceResult(score,count,lab.TryGetProperty("playable",out var flag)&&flag.ValueKind==JsonValueKind.True,PlayableFilters(b));
-   if(!results.TryGetValue(repo,out var prior)||prior.Testers<count)results[repo]=item with{Speeds=ReadPaces(b)};
+   string title=FieldOf(b,"name");
+   if(!Regex.IsMatch(title,@"\A[\p{L}\p{N} ._()+-]{1,70}\z"))title="";
+   if(!results.TryGetValue(repo,out var prior)||prior.Testers<count)results[repo]=item with{Speeds=ReadPaces(b),Title=title};
   }
   return results;
  }
  bool CanFetch(Source s)=>Available(s)&&(s.Review==null||catalogOnline);
  RaceResult? RaceFor(Source s)=>race.GetValueOrDefault(RacePublisher(s));
+ KeyValuePair<string,RaceResult>[] TopRunners()=>race.Where(p=>p.Value.Testers>0&&p.Value.Score>0)
+  .OrderByDescending(p=>p.Value.Score).ThenByDescending(p=>p.Value.Testers).ThenBy(p=>p.Key,Paths).Take(10).ToArray();
  async Task RefreshRace(){
   try{
    using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));

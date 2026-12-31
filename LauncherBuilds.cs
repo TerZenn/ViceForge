@@ -28,14 +28,30 @@ partial class Manager{
   new("Tequila","recompdev/tequila","Tequila",@"tequila-win64\.zip",Unreviewed:true),
   new("WingVIn","wingvindev/WingVIn","WingVIn",@"WingVIn-windows-x64\.zip",true,Unreviewed:true),
   new("Original CNF","recklessfish/CNF-Larp","Larp",@"larp\.zip",true,Unreviewed:true),
-  new("VIctory Bogdy","ByBogdy/victory-bogdy","VIctory",@".*\.zip|victory\.exe",Unreviewed:true),
+  new("VIctory Bogdy","ByBogdy/victory-bogdy","VIctory",@".*\.zip|victory(?:-amd)?\.exe",Unreviewed:true),
   new("Suspect Classic","DKSus17/Suspect","Suspect Classic",@"Suspect-Classic-3\.\d+\.\d+\.zip",Unreviewed:true),
   new("Suspect Native","DKSus17/Suspect","Suspect Native",@"Suspect-Native-\d+\.\d+\.\d+\.exe",Unreviewed:true),
   new("Coroq","InternalEXE/coroq","Coroq",@"Coroq-windows-x64\.zip",true,Unreviewed:true),
   new("Gimzzy","gimzzy/GimzzyLarp","Larp",@".*\.zip",true,Unreviewed:true),
-  new("Vodka RDNA","VGLALALA/vodka-rdna","Vodka RDNA",@"vodka[-_]rdna.*\.zip",true,Unreviewed:true)
+  new("Vodka RDNA","VGLALALA/vodka-rdna","Vodka RDNA",@"vodka[-_]rdna.*\.zip",true,Unreviewed:true),
+  new("Vodka (archive)","AlphaJack/vodka_backup","Vodka",@"vodka-win64\.zip",true,Unreviewed:true)
  ];
  static string FieldOf(JsonElement e,string key)=>e.TryGetProperty(key,out var v)?v.ToString():"";
+ static string RunnerFeed(Source s)=>s.Review!=null?s.Api:s.Api[..^"/latest".Length]+(s.Api.StartsWith("https://api.github.com/")?"?per_page=40":"?limit=50");
+ static ReleaseData RunnerRelease(Source source,string json){
+  if(source.Review!=null)return BuildRelease(source,json);
+  using var doc=JsonDocument.Parse(json);
+  ReleaseData? first=null;
+  foreach(var row in doc.RootElement.EnumerateArray().Take(50)){
+   if(row.ValueKind!=JsonValueKind.Object||!row.TryGetProperty("assets",out var files)||files.ValueKind!=JsonValueKind.Array||
+      FieldOf(row,"draft")=="True"||FieldOf(row,"prerelease")=="True"||
+      Regex.IsMatch(FieldOf(row,"tag_name"),@"(?:^|[._-])(?:alpha|beta|rc|nightly|preview|dev)\d*(?:$|[._-])",RegexOptions.IgnoreCase))continue;
+   var release=BuildRelease(source,row.GetRawText());
+   first??=release;
+   if(release.assets.Length>0)return release;
+  }
+  return first??throw new IOException("No stable runner release found.");
+ }
  static ReleaseData BuildRelease(Source s,string json){
   using var doc=JsonDocument.Parse(json);
   var r=doc.RootElement;var tag=FieldOf(r,"tag_name");
@@ -85,6 +101,7 @@ partial class Manager{
    else if(build.StartsWith("LarpCity",StringComparison.OrdinalIgnoreCase))match=Sources[3];
    else if(Path.GetFileName(p.Exe).Equals("larp-amd.exe",StringComparison.OrdinalIgnoreCase))match=Sources[4];
   }
+  if(match==null&&Read("url")==""&&p.Family=="Vodka")match=Sources[1];
   if(match==null&&Read("url")==""&&Sources.Count(s=>s.Family==p.Family)==1)match=Sources.First(s=>s.Family==p.Family);
   if(match==null)return(null,"");
   string tag=receipt?.Version??Read("tag");
@@ -95,22 +112,26 @@ partial class Manager{
  }
  readonly Dictionary<Source,ReleaseData> releasesByBuild=new();
  readonly Dictionary<Source,string> buildErrors=new();
- bool checkingBuilds,queuedFullCheck;
+ bool checkingBuilds,queuedFullCheck,checkingAll;
  async Task CheckBuilds(bool all){
-  if(checkingBuilds){queuedFullCheck|=all;return;}
+  if(checkingBuilds){queuedFullCheck|=all&&!checkingAll;return;}
   checkingBuilds=true;
+  checkingAll=all;
   try{
    await Task.WhenAll(RefreshCatalog(),RefreshRace(),RefreshGameplay(),Task.Run(()=>ThisPC.Value));
    foreach(var item in activeSources.Where(s=>!CanFetch(s))){releasesByBuild.Remove(item);buildErrors.Remove(item);}
-   var set=all||BuildPage.Visibility==Visibility.Visible?RunnerSources:detectedProfiles.Select(p=>Identify(p).source).OfType<Source>().Distinct().ToArray();
+   checkingAll|=BuildPage.Visibility==Visibility.Visible||queuedFullCheck;
+   queuedFullCheck=false;
+   var set=checkingAll?RunnerSources:detectedProfiles.Select(p=>Identify(p).source).OfType<Source>().Distinct().ToArray();
    RenderBuilds();
    using var slots=new SemaphoreSlim(3);
-   await Task.WhenAll(set.Where(CanFetch).GroupBy(s=>s.Api).Select(async group=>{
+   await Task.WhenAll(set.Where(CanFetch).GroupBy(RunnerFeed).Select(async group=>{
     await slots.WaitAsync();
     try{
      var json=await ReleaseJson(group.Key);
      foreach(var s in group){
-      releasesByBuild[s]=BuildRelease(s,json);buildErrors.Remove(s);
+      try{releasesByBuild[s]=RunnerRelease(s,json);buildErrors.Remove(s);}
+      catch(Exception ex){releasesByBuild.Remove(s);buildErrors[s]=ex.Message;Say(s.Name+" / "+ex.Message);}
      }
     }catch(Exception ex){
      foreach(var s in group){
@@ -133,7 +154,13 @@ partial class Manager{
   BuildTab.Background=show?Brushes.DarkMagenta:new SolidColorBrush(Color.FromRgb(36,44,69));
   if(show){Local.Background=Online.Background=new SolidColorBrush(Color.FromRgb(36,44,69));RenderBuilds();}
  }
- void ShowBuilds(object sender,RoutedEventArgs e){BuildMode(true);if(!busy&&!checkingBuilds&&RunnerSources.Any(s=>CanFetch(s)&&!releasesByBuild.ContainsKey(s)))_ = CheckBuilds(true);}
+ bool deferredRunnerCheck;
+ void ShowBuilds(object sender,RoutedEventArgs e){
+  BuildMode(true);
+  if(!RunnerSources.Any(s=>CanFetch(s)&&!releasesByBuild.ContainsKey(s)))return;
+  if(busy)deferredRunnerCheck=true;
+  else _=CheckBuilds(true);
+ }
  void RefreshBuilds(object sender,RoutedEventArgs e){
   try{Reload();_ = CheckBuilds(true);}catch(Exception ex){Say(ex.Message);}
  }
@@ -175,6 +202,8 @@ partial class Manager{
   var pc=ThisPC.Value;PcSpecs.Text="This PC  /  "+pc.Summary;
   BuildCards.Children.Clear();int updates=0;
   var local=detectedProfiles.Select(p=>(p,id:Identify(p))).ToArray();
+  var top=TopRunners();
+  int Rank(Source s)=>Array.FindIndex(top,x=>Paths.Equals(x.Key,RacePublisher(s)))+1;
   void Card(Source? s,Profile? p,string current){
    if(s!=null&&(!Available(s)||p==null&&!CanFetch(s)))return;
    var latest=s==null?null:releasesByBuild.GetValueOrDefault(s);
@@ -197,8 +226,9 @@ partial class Manager{
    heading.Children.Add(BuildIcon(p,title,latest?.PublisherImage));
    heading.Children.Add(new TextBlock{Text=title+(p!=null&&IsHidden(p)?" · Hidden":""),FontSize=17,VerticalAlignment=VerticalAlignment.Center,Foreground=Brushes.WhiteSmoke,TextWrapping=TextWrapping.Wrap});
    panel.Children.Add(heading);
+   if(s!=null&&Rank(s)>0)Line($"Portwatch #{Rank(s)}",Brushes.Turquoise);
    if(fit?.Blocked!=true)Line(CardSpeed(p,current,s,rule,reports),Brushes.LightSkyBlue);
-   Line(state+"    /    "+(s==null?"No verified release source":!CanFetch(s)?"Awaiting signed catalog confirmation":latest==null?(buildErrors.ContainsKey(s)?"Check failed · see log":"Checking releases…"):"Latest "+tag+(newer?" · Update available":comparison=="Current"?" · Current":"")),newer?Brushes.HotPink:Brushes.Turquoise);
+   Line(state+"    /    "+(s==null?"No verified release source":!CanFetch(s)?"Awaiting signed catalog confirmation":latest==null?(buildErrors.ContainsKey(s)?"Check failed · see log":"Checking releases…"):"Latest supported "+tag+(newer?" · Update available":comparison=="Current"?" · Current":"")),newer?Brushes.HotPink:Brushes.Turquoise);
    if(s!=null&&RaceFor(s) is {Testers:>0} lab)
     Line($"Portwatch Race  /  {lab.Score:0.#}%  /  {lab.Testers} testers  /  {(lab.Playable?"Playable":"In testing")}"+(s.Hub?"  /  Download via GTAHub":""),Brushes.LightSteelBlue);
    if(rule!=null){
@@ -241,7 +271,7 @@ partial class Manager{
    if(s==null||!CanFetch(s)){AddCard();return;}
    var row=new WrapPanel{Margin=new Thickness(0,5,0,0)};panel.Children.Add(row);
    row.Children.Add(BuildButton("Release page",()=>{try{Process.Start(new ProcessStartInfo(s.Site+"/releases"){UseShellExecute=true});}catch(Exception ex){Say(ex.Message);}}));
-   if(latest!=null&&latest.assets.Length==0)Line("No supported Windows ZIP or direct executable in this release. Source builds and split archives require manual setup.",Brushes.Wheat);
+   if(latest!=null&&latest.assets.Length==0)Line("No supported Windows package with a valid download URL and file size. Check the release page for details.",Brushes.Wheat);
    if(latest!=null&&latest.assets.Length>0&&fit?.Blocked!=true){
     var pick=new ComboBox{ItemsSource=latest.assets.Select(a=>a.name),Width=240,SelectedIndex=latest.assets.Length==1?0:-1,Margin=new Thickness(0,0,8,0),ToolTip="Select the matching Windows package"};
     row.Children.Add(pick);
@@ -261,7 +291,18 @@ partial class Manager{
    AddCard();
   }
   foreach(var row in local.OrderBy(x=>x.p.Family))Card(row.id.source,row.p,row.id.version);
-  foreach(var s in RunnerSources.Where(s=>!local.Any(x=>x.id.source==s)))Card(s,null,"");
+  var sources=RunnerSources;
+  foreach(var s in sources.Where(s=>!local.Any(x=>x.id.source==s))
+    .OrderBy(s=>Rank(s)==0?11:Rank(s))){
+   if(FeaturedOnly.IsChecked==true&&top.Length>0&&Rank(s)==0&&s.Family is not ("Coroq" or "Vodka" or "Vodka Continued"))continue;
+   Card(s,null,"");
+  }
+  if(BuildPage.Visibility==Visibility.Visible&&gpu==""&&os==""&&OnlyMine.IsChecked!=true){
+   var missing=top.Select((p,i)=>(p,i)).Where(x=>x.p.Value.Title!=""&&!sources.Any(s=>Paths.Equals(RacePublisher(s),x.p.Key)))
+    .Select(x=>$"#{x.i+1} {x.p.Value.Title}").ToArray();
+   if(missing.Length>0)BuildCards.Children.Add(new TextBlock{Text="No supported download  /  "+string.Join("   ·   ",missing),Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(8)});
+   if(top.Length==0&&FeaturedOnly.IsChecked==true&&!checkingBuilds)BuildCards.Children.Insert(0,new TextBlock{Text="Rankings unavailable. Showing the full catalog.",Foreground=Brushes.Wheat});
+  }
   if(BuildPage.Visibility==Visibility.Visible&&BuildCards.Children.Count==0)
    BuildCards.Children.Add(new TextBlock{Text="No matching runners. Try all GPUs and platforms or clear My PC to include unknown results.",Foreground=Brushes.Wheat,TextWrapping=TextWrapping.Wrap});
   if(BuildPage.Visibility==Visibility.Visible)RenderRetired(local.Where(x=>x.id.source!=null&&!Available(x.id.source)).Select(x=>(x.p,x.id.source!.Name,x.id.version)).ToArray());

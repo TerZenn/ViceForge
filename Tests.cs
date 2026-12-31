@@ -132,6 +132,52 @@ partial class Manager{
    var window=new Manager{promptVT=false};
    new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
    window.TestRunnerTools(dir.FullName,Assert);
+   if(Environment.GetEnvironmentVariable("VF_SWEEP_FIXTURES") is string fixtures){
+    var sampleIni=Path.Combine(dir.FullName,"bindings.ini");
+    File.Copy(Path.Combine(fixtures,"bindings.ini"),sampleIni);
+    var contents=BindText(sampleIni);
+    var fields=BindLine.Matches(contents.TrimStart('\uFEFF')).Where(m=>CanBind(m.Groups["key"].Value)).ToDictionary(m=>m.Groups["key"].Value,m=>m.Groups["value"].Value,Paths);
+    Assert(PadLayout.All(p=>fields.ContainsKey(p.Key))&&RewriteKeys(contents,fields)==contents,"runner bindings cover gamepad and round-trip unchanged");
+    foreach(var key in fields.Keys.ToArray()){
+     var next=RewriteKeys(contents,new(Paths){{key,fields[key]=="F2"?"F3":"F2"}});
+     Assert(next!=contents&&RewriteKeys(next,fields)==contents,"isolated binding round-trip / "+key);
+    }
+    var sweepFeed=Path.Combine(fixtures,"portwatch.json");
+    var listings=ParseFeed(File.ReadAllText(sweepFeed));
+    var registry=VerifyIndex(File.ReadAllBytes(sweepFeed+".aviary"),File.ReadAllText(sweepFeed+".aviary.sig"));
+    using var raw=JsonDocument.Parse(File.ReadAllText(sweepFeed));
+    var allIds=raw.RootElement.GetProperty("mods").EnumerateArray().Select(x=>x.GetProperty("id").ToString()).ToHashSet();
+    foreach(var item in listings)item.Live=true;
+    foreach(var entry in registry)entry.Row.Live=true;
+    var combined=Merge(listings,registry);
+    var raceWindow=new Manager{promptVT=false};
+    raceWindow.race=ReadRace(File.ReadAllText(Path.Combine(fixtures,"community.json")),File.ReadAllText(Path.Combine(fixtures,"tracker.json")));
+    var leaders=raceWindow.TopRunners();
+    Assert(leaders.Length==10&&leaders.Select(x=>x.Value.Score).SequenceEqual(leaders.Select(x=>x.Value.Score).OrderDescending()),"rank ten active publishers by score");
+    foreach(var runner in raceWindow.RunnerSources){
+     string snapshot=Path.Combine(fixtures,runner.Name+".json");
+     if(!File.Exists(snapshot))continue;
+     var payload109=File.ReadAllText(snapshot);
+     var found=RunnerRelease(runner,payload109);
+     if(runner.Repo=="AlphaJack/vodka_backup"&&found.assets.Length==0){
+      using var mirror=JsonDocument.Parse(payload109);
+      Assert(mirror.RootElement[0].GetProperty("assets").EnumerateArray().Any(a=>FieldOf(a,"name")=="vodka-win64.zip"&&FieldOf(a,"size")=="0"),"reject zero-length archive listing");
+      continue;
+     }
+     Assert(found.assets.Length>0&&found.assets.All(a=>a.browser_download_url.StartsWith(runner.Site+"/releases/download/",StringComparison.Ordinal)),"publisher history / "+runner.Name+" / "+found.tag_name);
+     raceWindow.releasesByBuild[runner]=found;
+    }
+    raceWindow.BuildMode(true);
+    int beforeFilter=raceWindow.BuildCards.Children.OfType<Border>().Count();
+    raceWindow.FeaturedOnly.IsChecked=true;raceWindow.RenderBuilds();
+    int featured=raceWindow.BuildCards.Children.OfType<Border>().Count();
+    Assert(featured>0&&featured<beforeFilter,"top runners filter narrows the catalog");
+    raceWindow.race.Clear();raceWindow.RenderBuilds();
+    Assert(raceWindow.BuildCards.Children.OfType<Border>().Count()==beforeFilter,"offline ranking fallback restores all runner cards");
+    Assert(allIds.SetEquals(combined.Select(i=>i.ListingId).Where(id=>id!=""))&&combined.Count(i=>i.AvId!="")==registry.Count,$"catalog sweep / {allIds.Count} Portwatch / {registry.Count} aVIary / {combined.Count} merged");
+    foreach(var sort in new[]{"Popular","Newest","Recently updated","Most downloaded"})
+     Assert(Ranked(combined,sort,"All sites","All categories").Count()==combined.Count(Discoverable),"catalog sort retains discoverable entries / "+sort);
+   }
    Assert(window.VersionLabel.Text=="v"+AppVersion && (AppVersion!="1.0"||window.VersionLabel.Text=="v1.0"),"header shows running version");
    {
     Assert(window.Title=="Vice Forge Launcher"&&window.LogGrip.ResizeDirection==GridResizeDirection.Rows,"launcher title and resizable log");
@@ -215,7 +261,7 @@ partial class Manager{
     Assert(UploadSizeProblem(0)!=null&&UploadProblem(null)!=null,"empty or unavailable files cannot be submitted");
     Assert(Sources[4].Api=="https://git.gtahub.st/api/v1/repos/iceboerg00/larp-amd/releases/latest"&&Sources[4].Site=="https://git.gtahub.st/iceboerg00/larp-amd","Larp AMD uses canonical GTAHub endpoint");
     foreach(var extra in OptionalRunners){
-     var filename=extra.Name switch{"Suspect Classic"=>"Suspect-Classic-3.2.1.zip","Suspect Native"=>"Suspect-Native-3.2.2.exe","Coroq"=>"Coroq-windows-x64.zip","LarpCity"=>"nvidia-FULL.zip","Gimzzy" or "Larp AMD"=>"larp.zip","Vodka RDNA"=>"vodka-rdna-win64.zip","VIctory Bogdy"=>"Bogdy.zip","Tequila"=>"tequila-win64.zip","Original CNF"=>"larp.zip","WingVIn"=>"WingVIn-windows-x64.zip",_=>"foxhound-windows-x64.zip"};
+     var filename=extra.Name switch{"Vodka (archive)"=>"vodka-win64.zip","Suspect Classic"=>"Suspect-Classic-3.2.1.zip","Suspect Native"=>"Suspect-Native-3.2.2.exe","Coroq"=>"Coroq-windows-x64.zip","LarpCity"=>"nvidia-FULL.zip","Gimzzy" or "Larp AMD"=>"larp.zip","Vodka RDNA"=>"vodka-rdna-win64.zip","VIctory Bogdy"=>"Bogdy.zip","Tequila"=>"tequila-win64.zip","Original CNF"=>"larp.zip","WingVIn"=>"WingVIn-windows-x64.zip",_=>"foxhound-windows-x64.zip"};
      var link=extra.Site+"/releases/download/v1.0/"+filename;
      var data=JsonSerializer.Serialize(new{tag_name="v1.0",assets=new[]{new{id=123,name=filename,size=120,browser_download_url=link}}});
      var candidate=BuildRelease(extra,data);
@@ -227,9 +273,12 @@ partial class Manager{
      window.releasesByBuild.Remove(extra);window.blockedSources.Remove(extra);
     }
     var engines=window.RunnerSources.Where(x=>x.Repo=="DKSus17/Suspect").ToArray();
+    Assert(RunnerFeed(engines[0])=="https://api.github.com/repos/DKSus17/Suspect/releases?per_page=40"&&RunnerFeed(Sources[0]).EndsWith("/releases?limit=50"),"release history endpoints");
     Assert(engines.Length==2&&engines.All(x=>x.Unreviewed)&&engines.Select(x=>x.Api).Distinct().Count()==1,"two Suspect engines share one API lookup");
     var engineJson=JsonSerializer.Serialize(new{tag_name="v3.2.2",assets=new[]{"Suspect-Classic-3.2.1.zip","Suspect-Native-3.2.2.exe","Suspect-Launcher.exe","Suspect-Native-3.2.2-source.zip","Suspect-Classic-3.2.1-licenses.zip"}.Select(name=>new{name,size=120,browser_download_url=engines[0].Site+"/releases/download/v3.2.2/"+name})});
     Assert(engines.All(e=>BuildRelease(e,engineJson).assets.Length==1&&BuildRelease(e,engineJson).tag_name==(e.Family=="Suspect Native"?"v3.2.2":"v3.2.1")),"independent engine versions exclude launcher, source and licenses");
+    var history109="""[{"tag_name":"v4.0","draft":true,"assets":[]},{"tag_name":"v3.9","prerelease":true,"assets":[]},{"tag_name":"v3.8-beta.1","assets":[]},{"tag_name":"v3.7","assets":[]},"""+engineJson+"]";
+    Assert(engines.All(e=>RunnerRelease(e,history109).assets.Length==1),"skip draft, prerelease and launcher-only releases independently");
     var engineTest=Directory.CreateTempSubdirectory("RunnerFixture");
     try{
      var testDir=engineTest.FullName;
@@ -259,6 +308,7 @@ partial class Manager{
      var signed=Signed(fork);
      var item=VerifyList(signed,1,out _,key).Single();
      Assert(item.Api.EndsWith("/tags/v1.2.0"),"approved fork uses reviewed version only");
+     Assert(RunnerFeed(item)==item.Api,"pinned fork never switches to release history");
      bool Reject(string message,int minimum=1){try{VerifyList(message,minimum,out _,key);return false;}catch(IOException){return true;}}
      Assert(Reject(signed.Replace("Example Fork","Other"))&&Reject(signed,3)&&Reject(Signed(fork with{StartupPassed=false}))&&Reject(Signed(fork with{ReportsClear=false})),"reject tampering, rollback, untested and flagged forks");
      string RaceSample(string repo,string status="testing",int testers=5,bool playable=true)=>JsonSerializer.Serialize(new{builds=new{sample=new{repo,status,testers,lab=new{score=91.2,playable}}}});
@@ -676,12 +726,14 @@ partial class Manager{
     Assert(window.online&&window.Body.IsHitTestVisible&&window.Filter.IsEnabled&&window.Rows.IsEnabled&&window.Log.IsEnabled&&window.Busy.IsIndeterminate&&window.SetupStatus.Text.Contains("Waiting for external installer"),"browse and filter while installer waits");
     Assert(!window.Profiles.IsEnabled&&!window.InstallButton.IsEnabled&&!window.LaunchButton.IsEnabled&&!window.ImportButton.IsEnabled&&!action107.IsEnabled&&!window.Detect.IsEnabled,"profile and conflicting installer actions guarded");
     window.ShowBuilds(window,new RoutedEventArgs());
+    Assert(window.deferredRunnerCheck,"defer missing runner checks during external setup");
     Assert(window.BuildPage.Visibility==Visibility.Visible&&window.GpuFilter.IsEnabled&&window.profile==fixture,"browse runners without changing install target");
     window.ShowLocal(window,new RoutedEventArgs());
     Assert(!window.online&&window.installed==qItems&&!window.SelectedUpdate.IsEnabled&&!window.AllUpdates.IsEnabled&&window.Rows.IsEnabled&&window.LibraryMenu(false).Items.OfType<MenuItem>().Count(x=>x.IsEnabled)==2,"installed snapshot browsable without rescanning");
     bool nested107=false;
     Pump(window.Run(()=>{nested107=true;return Task.CompletedTask;}));
     wait107.SetResult(true);Pump(run107);
+    Assert(!window.deferredRunnerCheck,"leaving Runners clears the pending check after setup");
     CheckProfileSurface();
     Assert(!nested107&&window.SetupIdle&&window.SetupStatus.Visibility==Visibility.Collapsed&&window.Profiles.IsEnabled&&window.ToolsMenu.IsEnabled&&action107.IsEnabled&&!window.busy,"restore controls after tracking and reject concurrent edits");
     Pump(window.Run(async()=>{

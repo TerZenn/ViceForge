@@ -138,7 +138,13 @@ partial class Manager:Window{
   if(busy)return;
   busy=Busy.IsIndeterminate=true;Body.IsHitTestVisible=false;System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,System.Windows.Input.KeyboardNavigationMode.None);System.Windows.Input.Keyboard.ClearFocus();
   try{await work();}catch(Exception e){Say("Stopped / "+Failure(e));}
-  finally{busy=Busy.IsIndeterminate=false;Body.IsHitTestVisible=true;System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,System.Windows.Input.KeyboardNavigationMode.Continue);if(linkPending){linkPending=false;QueueLinks();}}
+  finally{
+   busy=Busy.IsIndeterminate=false;Body.IsHitTestVisible=true;
+   System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,System.Windows.Input.KeyboardNavigationMode.Continue);
+   if(linkPending){linkPending=false;QueueLinks();}
+   if(deferredRunnerCheck&&BuildPage.Visibility==Visibility.Visible)_=CheckBuilds(true);
+   deferredRunnerCheck=false;
+  }
  }
  void Refresh(object s,RoutedEventArgs e){if(!busy)try{Reload();}catch(Exception ex){Say(ex.Message);}}
  void Reload(){

@@ -1,0 +1,9 @@
+Controller preview
+Controls now shows a shaped gamepad with offset thumbsticks, shoulder buttons, a D-pad and outlined face buttons. Select a control to jump to its binding. XInput highlights live presses and moves both sticks within their sockets.
+
+The binding editor now follows mixed-case action names and refuses unsupported INI files with indented sections.
+
+Runner discovery
+Runners now shows Portwatch rankings. Choose Top 10 + essentials to narrow the list and keep installed runners visible. If rankings are unavailable, the full catalog stays accessible.
+
+Release checks now look through recent stable releases for a compatible Windows package, including when the newest entry only updates a launcher. Opening Runners during setup queues missing checks until setup ends.

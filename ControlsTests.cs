@@ -17,6 +17,37 @@ partial class Manager{
   drawing.Children.OfType<Button>().Single(b=>Equals(b.Content,"A")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   input.Text="Enter";
   check(((TextBlock)preview.Children[2]).Text.Contains("Enter"),"select controller button and update preview live");
+  var keys=PadKeys.ToDictionary(k=>k.ToLowerInvariant(),k=>new TextBox{Text="Space"},Paths);
+  var live=(StackPanel)PadPreview(keys);
+  var canvas=(Canvas)((Viewbox)live.Children[1]).Child;
+  var update=(Action<PadState>)live.Tag;
+  var caption=(TextBlock)live.Children[2];
+  var caps=canvas.Children.OfType<Button>().ToDictionary(System.Windows.Automation.AutomationProperties.GetName,Paths);
+  check(caps.Count==16,"all controller hit targets available");
+  foreach(var (key,_,x,y,mask) in PadLayout){
+   var button=caps[key];
+   button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   keys[key].Text="F4";
+   check(caption.Text.Contains("F4")&&caps.Values.Count(b=>Math.Abs(Canvas.GetLeft(b)+b.Width/2-x)<b.Width/2&&Math.Abs(Canvas.GetTop(b)+b.Height/2-y)<b.Height/2)==1,"unique control and case-insensitive caption / "+key);
+   update(new PadState{Buttons=(ushort)mask,LT=(byte)(key=="LT"?31:0),RT=(byte)(key=="RT"?31:0)});
+   check(button.Background==System.Windows.Media.Brushes.Turquoise&&caps.Values.Count(b=>b.Background==System.Windows.Media.Brushes.Turquoise)==1,"live press / "+key);
+   update(default);
+  }
+  update(new PadState{LX=short.MinValue,LY=short.MaxValue,RT=30});
+  var offset=(System.Windows.Media.TranslateTransform)caps["LS"].RenderTransform;
+  check(caption.Text.StartsWith("MoveLeft")&&offset.X<0&&offset.Y<0&&Math.Sqrt(offset.X*offset.X+offset.Y*offset.Y)<12.01&&caps["RT"].Background!=System.Windows.Media.Brushes.Turquoise,"diagonal stick range and trigger dead zone");
+  update(new PadState{RY=short.MinValue,Buttons=4097});
+  check(caption.Text.StartsWith("A ")&&caps["DpadUp"].Background==System.Windows.Media.Brushes.Turquoise,"simultaneous input");
+  update(default);
+  check(caps.Values.All(b=>b.Background!=System.Windows.Media.Brushes.Turquoise)&&((System.Windows.Media.TranslateTransform)caps["RS"].RenderTransform).Y==0,"disconnect clears live presses and recenters sticks");
+  canvas.Measure(new Size(640,405));canvas.Arrange(new Rect(0,0,640,405));canvas.UpdateLayout();
+  var frame=new System.Windows.Media.Imaging.RenderTargetBitmap(640,405,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+  frame.Render(canvas);
+  if(Environment.GetEnvironmentVariable("VF_PREVIEW")=="1"){
+   var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
+   png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(frame));
+   using var file=File.Create("obj/controller109.png");png.Save(file);
+  }
   var asset=new Asset("truekeys-0.6.3-windows.zip","https://github.com/FiveNine/truekeys/releases/download/v0.6.3/truekeys-0.6.3-windows.zip",100,"sha256:"+new string('a',64));
   var release=new ReleaseData("v0.6.3",null,[asset]);
   check(KeysAsset(release)==asset,"official TrueKeys Windows ZIP only");

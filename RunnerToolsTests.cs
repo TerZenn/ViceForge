@@ -31,6 +31,9 @@ partial class Manager{
   File.WriteAllText(log,"35 fps\n");check(watcher.Read()==35,"rotated logs");
   check(BindingPath(p)==null,"no configuration invented");
   var ini=Path.Combine(p.Runner,"bindings.ini");var before="\uFEFF# keep\r\nA = Shift, Enter   # jump\r\nSensitivity = 0.135\r\nHorn = N\r\n";
+  File.WriteAllText(ini,"A = Shift\r\n  \t[Car]\r\nB = Space");
+  try{BindText(ini);check(false,"indented section allowed");}
+  catch(IOException){check(File.ReadAllText(ini).Contains("[Car]"),"indented sections refused without changing bindings");}
   File.WriteAllText(ini,before);
   var after=RewriteKeys(before,new(){{"A","Space, F2"}});
   check(after==before.Replace("Shift, Enter","Space, F2")&&BindingPath(p)==ini,"retain BOM, whitespace, comments and unrelated settings");
