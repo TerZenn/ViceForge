@@ -16,3 +16,20 @@
 *.key
 profiles.json
 portwatch.json
+
+# Per-user data and private credentials
+*.dpapi
+*.dpapi.*
+*.p12
+*.ppk
+*.kdbx
+*.dmp
+*.log
+*.binlog
+*.pdb
+*.exe
+*.7z
+*.asi
+*.local.json
+.vscode/
+.idea/
