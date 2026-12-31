@@ -2,7 +2,54 @@ using System.IO.Compression;
 
 record ComparedFile(string Key,string Hash,string State,bool Entry);
 record ArchiveMatch(string Key,string Repo,string Tag,string Archive,string Digest,List<ComparedFile> Files);
+partial class Item {
+ public ArchiveMatch? VerifiedBundle;
+}
 partial class Manager {
+ // A single comparison covers the whole archive. Rebuild links for this scan only.
+ // Never add cleanup ownership or local trust for the other entry points.
+ void RestoreArchiveGroups(Profile p){
+  if(cfg.Comparisons.Count==0)return;
+  var entries=installed.GroupBy(i=>i.Key,Paths).Where(g=>g.Count()==1)
+   .Select(g=>g.Single()).Where(i=>!i.Core&&i.PackageId=="").ToDictionary(i=>i.Key,Paths);
+  var records=cfg.Comparisons.Where(m=>entries.ContainsKey(m.Key)&&m.Digest!=""&&m.Repo!="").ToList();
+  var claims=new Dictionary<string,HashSet<string>>(Paths);
+  foreach(var m in records)foreach(var f in m.Files.Where(f=>f.Entry)){
+   if(!claims.TryGetValue(f.Key,out var ids))claims[f.Key]=ids=new(Paths);
+   ids.Add(m.Digest);
+  }
+  List<string>? foreign=null;
+  foreach(var m in records.OrderByDescending(m=>m.Files.Count(f=>f.Entry&&f.State=="Matched"))){
+   var anchor=entries[m.Key];
+   if(anchor.VerifiedBundle!=null||anchor.Hash==""||anchor.Version!=""&&!SameTag(anchor.Version,m.Tag))continue;
+   var files=m.Files.Where(f=>f.Entry&&f.State=="Matched").ToList();
+   if(files.Count<2||files.Select(f=>f.Key).Distinct(Paths).Count()!=files.Count)continue;
+   var repo=anchor.Repo==""?m.Repo:anchor.Repo;
+   var group=new List<(Item Item,string Hash)>();
+   foreach(var f in files){
+    if(!entries.TryGetValue(f.Key,out var i)||i.VerifiedBundle!=null||claims[f.Key].Count!=1||
+       i.Hash!=""&&!Paths.Equals(i.Hash,f.Hash)||i.Version!=""&&!SameTag(i.Version,m.Tag)||
+       i.Repo!=""&&!Paths.Equals(i.Repo,repo)&&!Paths.Equals(i.Repo,m.Repo))continue;
+    try{
+     foreign??=ForeignClaims(p).ToList();
+     if(Claim(i.Key,foreign)||Claim(i.PathName,foreign))continue;
+     GuardShared(i);Guard(i.PathName);
+     if(Paths.Equals(Digest(i.PathName),f.Hash))group.Add((i,f.Hash));
+    }catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or JsonException){
+     Say("Component kept separate / "+i.Name+" / "+ex.Message);
+    }
+   }
+   if(group.Count<2||!group.Any(x=>x.Item==anchor))continue;
+   var batches=group.Select(x=>InstallGroup(x.Item)).Where(b=>b!="").Distinct().ToList();
+   if(batches.Count>1||batches.Count==1&&installed.Any(i=>InstallGroup(i)==batches[0]&&!group.Any(x=>x.Item==i)))continue;
+   foreach(var (i,hash) in group){
+    i.VerifiedBundle=m;
+    i.Hash=hash;
+    i.Repo=repo;
+    if(i.Version=="")i.Version=anchor.Version;
+   }
+  }
+ }
  static bool SameTag(string left,string right)=>Paths.Equals(left.TrimStart('v','V'),right.TrimStart('v','V'));
  static string ZipHash(ZipArchiveEntry entry){
   using var data=entry.Open();
@@ -169,7 +216,7 @@ partial class Manager {
  }
  void ShowAssociated(object sender,RoutedEventArgs args){
   if(busy||online||Rows.SelectedItem is not Item mod)return;
-  var match=cfg.Comparisons.FirstOrDefault(x=>Paths.Equals(x.Key,mod.Key));
+  var match=mod.VerifiedBundle??cfg.Comparisons.FirstOrDefault(x=>Paths.Equals(x.Key,mod.Key));
   if(match==null){Say("No matching ZIP recorded. Use Compare ZIPs to check published builds.");return;}
   var lines=match.Files.Select(x=>$"{x.State}   /   {x.Key}").ToArray();
   Preview("Associated files",mod.Name+"   /   "+match.Archive+"\n"+match.Repo+"   /   "+match.Tag+"\nSHA-256 "+match.Digest+"\nResults from the last comparison. Paths show enabled locations. Matching files can be shared. Run Compare ZIPs to refresh.",lines,"Done",false,out _);

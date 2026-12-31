@@ -1,0 +1,4 @@
+One entry per verified mod
+Vice Forge now recognizes multi-component mods when a ZIP comparison was saved for just one component. This fixes split ViceHustling entries on original Vodka and applies across runner layouts.
+
+Open Library tools → Show components to inspect individual files. Changed or shared files and mixed on/off states stay separate. If a mod has no saved comparison, run Compare ZIPs to check it against the original archive.

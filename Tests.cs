@@ -664,7 +664,7 @@ partial class Manager{
     var componentItem=new Item{Key=secondPath,PathName=secondPath,Name="SecondPart.asi",Enabled=true,Hash=Digest(secondPath)};
     var oldHash=plugin.Hash;
     plugin.Hash=Digest(mod);
-    var bundleMatch=new ArchiveMatch(plugin.Key,"demo/test","v1","both.zip","abc",[new(plugin.Key,plugin.Hash,"Matched",true),new(componentItem.Key,componentItem.Hash,"Matched",true)]);
+    var bundleMatch=new ArchiveMatch(plugin.Key,plugin.Repo,plugin.Version,"both.zip","abc",[new(plugin.Key,plugin.Hash,"Matched",true),new(componentItem.Key,componentItem.Hash,"Matched",true)]);
     var savedConfig=window.cfg;
     window.cfg=new();
     window.cfg.Data[plugin.Key]=new("demo/bundle","1",plugin.Hash);
@@ -694,6 +694,7 @@ partial class Manager{
     var savedRecords=window.cfg.Comparisons;
     window.cfg.Comparisons=[bundleMatch,bundleMatch with{Key=componentItem.Key}];
     window.installed.Add(componentItem);
+    window.RestoreArchiveGroups(fixture);
     Assert(window.VisibleMods().Count()==1,"one row for matching components");
     componentItem.Enabled=false;
     Assert(window.VisibleMods().Count()==2,"mixed component states remain accessible");
@@ -1228,6 +1229,61 @@ partial class Manager{
     var runner15=new Profile("Vodka Continued",dir.FullName,"Vodka Continued","vodka-continued.exe");
     var plan15=Unpack(copy15,runner15,runner15.Plugins,Path.Combine(runner15.Runner,"scripts","drug_cook.luau"),true);
     Assert(plan15.Count==55&&plan15.Count(x=>x.Plugin)==14&&!plan15.Any(x=>Paths.Equals(Path.GetFileName(x.Source),"ViseLoader.dll")),"ViceHustling managed update extracts 55 runtime files and 14 entries without loader utility");
+    var original103=new Profile("Original",Path.Combine(dir.FullName,"original-layout"),"Vodka","vodka.exe");
+    var files103=new List<ComparedFile>();
+    foreach(var part in plan15){
+     var dest=Path.Combine(original103.Runner,Path.GetRelativePath(runner15.Runner,part.Key));
+     if(!Within(original103.Runner,dest))throw new Exception("Unexpected test path");
+     Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+     File.Copy(part.Source,dest);
+     files103.Add(new(dest,Digest(dest),"Matched",part.Plugin));
+    }
+    var primary103=files103.Single(f=>f.Entry&&Binary(f.Key));
+    var legacy=new Manager{cfg=new(),profile=original103};
+    legacy.cfg.Comparisons.Add(new(primary103.Key,"aviary:vicehustling","1.7.1","bundle.zip",Digest(copy15),files103));
+    legacy.cfg.Data[primary103.Key]=new("Sylvester404/VICEHUSTLING","1.7.1",primary103.Hash);
+    var before103=JsonSerializer.Serialize(legacy.cfg);
+    legacy.ReadLocal(false);legacy.Display();
+    var row103=legacy.Rows.Items.Cast<Item>().Single();
+    Assert(legacy.Members(row103).Count==14&&row103.DisplayName=="VICEHUSTLING"&&row103.Detail.Contains("14 components")&&legacy.LibrarySummary().Contains("1 active"),"original Vodka / one stored ZIP record recovers all 14 ViceHustling entries");
+    legacy.SwitchComponents(legacy,new());Assert(legacy.Rows.Items.Count==14,"expand recovered ViceHustling group");
+    legacy.SwitchComponents(legacy,new());Assert(legacy.Rows.Items.Count==1,"collapse recovered ViceHustling group");
+    foreach(var i in legacy.installed)i.Update="Update 2.0";
+    Assert(legacy.UpdateQueue().Count==1&&legacy.CurrentShare().Count()==1&&legacy.CaptureList(original103,"test",default).Mods.Count==1,"one update, share and saved list entry per recovered bundle");
+    Assert(before103==JsonSerializer.Serialize(legacy.cfg),"recovery adds no permanent claims or confirmations");
+    legacy.Close();
+   }
+   {
+    var bundles=new Manager{cfg=new()};
+    foreach(var (exe,family) in Profile.Runners){
+     var p103=new Profile(family,Path.Combine(dir.FullName,"bundle-"+exe),family,family=="Larp"?Path.Combine("bin",exe):exe);
+     bundles.profile=p103;
+     var a103=Path.Combine(p103.Plugins,"z-example.asi");
+     var b103=Path.Combine(p103.Runner,"scripts","companion.luau");
+     Directory.CreateDirectory(p103.Plugins);Directory.CreateDirectory(Path.GetDirectoryName(b103)!);
+     File.WriteAllText(a103,"anchor");File.WriteAllText(b103,"script");
+     var entry103=new ComparedFile(a103,Digest(a103),"Matched",true);
+     var peer103=new ComparedFile(b103,Digest(b103),"Matched",true);
+     bundles.cfg.Data[a103]=new("demo/group","1.0",entry103.Hash);
+     var match103=new ArchiveMatch(a103,"demo/group","v1.0","example.zip","archive",[entry103,peer103]);
+     bundles.cfg.Comparisons.Add(match103);
+     bundles.ReadLocal(false);
+     var group103=bundles.VisibleMods().Single();
+     Assert(bundles.Members(group103).Count==2&&group103.Repo=="demo/group"&&group103.Version=="1.0","single-anchor archive recovery / "+exe);
+     if(exe!="vodka.exe")continue;
+     File.WriteAllText(b103,"edited");bundles.ReadLocal(false);
+     Assert(bundles.VisibleMods().Count()==2,"changed companion stays separate");
+     File.WriteAllText(b103,"script");
+     bundles.cfg.Resources.Add(new(b103,peer103.Hash,true,["other"]));bundles.ReadLocal(false);
+     Assert(bundles.VisibleMods().Count()==2,"shared companion stays separate");bundles.cfg.Resources.Clear();
+     bundles.cfg.Comparisons.Add(match103 with{Digest="other"});bundles.ReadLocal(false);
+     Assert(bundles.VisibleMods().Count()==2,"competing archive claims kept separate");bundles.cfg.Comparisons.RemoveAt(bundles.cfg.Comparisons.Count-1);
+     File.Move(b103,b103+".disabled");bundles.ReadLocal(false);
+     Assert(bundles.VisibleMods().Count()==2,"mixed recovered states stay visible");
+     File.Move(a103,a103+".disabled");bundles.ReadLocal(false);
+     Assert(!bundles.VisibleMods().Single().Enabled,"recover disabled bundle after refresh");
+    }
+    bundles.Close();
    }
    if(!string.IsNullOrEmpty(installedFixture)&&File.Exists(hustlingZip)){
     var testWindow=new Manager{promptVT=false,cfg=new(),profile=new("Vodka Continued",installedFixture,"Vodka Continued","vodka-continued.exe")};

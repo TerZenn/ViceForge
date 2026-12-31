@@ -35,19 +35,16 @@ partial class Manager {
  }
  List<Item> Members(Item row){
   if(row.Core||row.PackageId!=""||row.Hash=="")return [row];
+  if(row.VerifiedBundle!=null){
+   var members=installed.Where(i=>ReferenceEquals(i.VerifiedBundle,row.VerifiedBundle)&&i.Enabled==row.Enabled).ToList();
+   return members.Contains(row)?members:[row];
+  }
   var batch=InstallGroup(row);
   if(batch!=""){
    var peers=installed.Where(i=>!i.Core&&i.PackageId==""&&i.Enabled==row.Enabled&&InstallGroup(i)==batch).ToList();
    if(peers.Count>1&&peers.DistinctBy(i=>i.Key,Paths).Count()==peers.Count)return peers;
   }
-  var m=cfg.Comparisons.FirstOrDefault(x=>Paths.Equals(x.Key,row.Key));
-  if(m==null)return [row];
-  var entries=m.Files.Where(f=>f.Entry&&f.State=="Matched").ToList();
-  if(entries.Count<2)return [row];
-  var group=installed.Where(i=>!i.Core&&i.PackageId==""&&i.Enabled==row.Enabled&&
-   entries.Any(f=>Paths.Equals(f.Key,i.Key)&&Paths.Equals(f.Hash,i.Hash))&&
-   cfg.Comparisons.Any(x=>Paths.Equals(x.Key,i.Key)&&Paths.Equals(x.Digest,m.Digest)&&Paths.Equals(x.Repo,m.Repo)&&x.Files.SequenceEqual(m.Files))).ToList();
-  return group.Contains(row)&&group.DistinctBy(x=>x.Key,Paths).Count()==group.Count?group:[row];
+  return [row];
  }
  IEnumerable<Item> VisibleMods(){
   if(expanded)return installed;

@@ -8,6 +8,12 @@ The results window distinguishes missing reports from failed checks. **Submit fi
 
 Identical hashes share one lookup per batch. Completed reports stay in memory for up to one hour. HTTP 429 triggers up to two retries for waits of two minutes or less. Longer waits are shown for later retry. A missing report or zero detections cannot establish safety.
 
+## Multi-component mods
+
+Vice Forge groups entries from the same managed installation. It can also rebuild a group from a single saved ZIP comparison when the component paths and SHA-256 hashes match the selected runner. If an older installation has no comparison, choose **Installed → Library tools → Compare ZIPs**. A shared repository or similar filename alone is insufficient.
+
+Choose **Show components** to inspect individual files and **Group components** to collapse them again. Enabled and disabled components stay separate so you can see mixed states. Recovering a group does not grant permission to clean up shared files.
+
 ## Share mods with friends
 
 Open **Installed → Library tools → Mod lists**. Choose **Share current profile**, or select a saved list and choose **Share saved list**. Review the details and send the saved `.vfprofile` file to your friends. It contains names, catalog identifiers, versions and on/off states. It excludes files, paths, settings, saves, loaders and credentials.
