@@ -653,6 +653,34 @@ partial class Manager{
     Assert(window.VisibleMods().Single()==sample106&&window.UpdateTarget(sample106)==null,"missing loader keeps orphan visible without launching setup");
     window.expanded=oldExpanded;
     window.installed=qItems;window.cfg=qCfg;
+    var wait107=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var run107=window.Run(async()=>{
+     try{
+      window.SetupPhase(fixture,"Waiting for external installer");
+      await wait107.Task;
+      window.SetupPhase(fixture,"Recording installed files");
+      await Task.Yield();
+     }finally{window.EndSetup();}
+    });
+    var action107=window.SetupAction("Remove build",()=>{});
+    window.ShowOnline(window,new RoutedEventArgs());
+    window.Filter.Text="test";
+    Pump(window.Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.Background).Task);
+    Assert(window.online&&window.Body.IsHitTestVisible&&window.Filter.IsEnabled&&window.Rows.IsEnabled&&window.Log.IsEnabled&&window.Busy.IsIndeterminate&&window.SetupStatus.Text.Contains("Waiting for external installer"),"browse and filter while installer waits");
+    Assert(!window.Profiles.IsEnabled&&!window.InstallButton.IsEnabled&&!window.LaunchButton.IsEnabled&&!window.ImportButton.IsEnabled&&!action107.IsEnabled&&!window.Detect.IsEnabled,"profile and conflicting installer actions guarded");
+    window.ShowBuilds(window,new RoutedEventArgs());
+    Assert(window.BuildPage.Visibility==Visibility.Visible&&window.GpuFilter.IsEnabled&&window.profile==fixture,"browse runners without changing install target");
+    window.ShowLocal(window,new RoutedEventArgs());
+    Assert(!window.online&&window.installed==qItems&&!window.SelectedUpdate.IsEnabled&&!window.AllUpdates.IsEnabled&&window.Rows.IsEnabled&&window.LibraryMenu(false).Items.OfType<MenuItem>().Count(x=>x.IsEnabled)==2,"installed snapshot browsable without rescanning");
+    bool nested107=false;
+    Pump(window.Run(()=>{nested107=true;return Task.CompletedTask;}));
+    wait107.SetResult(true);Pump(run107);
+    Assert(!nested107&&window.SetupIdle&&window.SetupStatus.Visibility==Visibility.Collapsed&&window.Profiles.IsEnabled&&window.ToolsMenu.IsEnabled&&action107.IsEnabled&&!window.busy,"restore controls after tracking and reject concurrent edits");
+    Pump(window.Run(async()=>{
+     try{window.SetupPhase(fixture,"Preparing installer");await Task.Yield();throw new IOException("expected test failure");}
+     finally{window.EndSetup();}
+    }));
+    Assert(window.SetupIdle&&window.Body.IsHitTestVisible&&window.ImportButton.IsEnabled&&!window.Busy.IsIndeterminate,"installer failure restores navigation and actions");
    }
    {
     var priorRows15=window.installed;

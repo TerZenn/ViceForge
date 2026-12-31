@@ -215,7 +215,7 @@ partial class Manager {
   }finally{cancel.Dispose();cancel=null;Detect.Content="Find launchers";CleanupImport(temp);}
  }
  void ShowAssociated(object sender,RoutedEventArgs args){
-  if(busy||online||Rows.SelectedItem is not Item mod)return;
+  if((busy&&SetupIdle)||online||Rows.SelectedItem is not Item mod)return;
   var match=mod.VerifiedBundle??cfg.Comparisons.FirstOrDefault(x=>Paths.Equals(x.Key,mod.Key));
   if(match==null){Say("No matching ZIP recorded. Use Compare ZIPs to check published builds.");return;}
   var lines=match.Files.Select(x=>$"{x.State}   /   {x.Key}").ToArray();

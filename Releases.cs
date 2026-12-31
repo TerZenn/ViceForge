@@ -155,7 +155,7 @@ partial class Manager{
   Say(repo+" • "+r.tag_name+" • "+string.Join(", ",r.assets.Select(a=>a.name)));
   return r;
  }
- async void Release(object s,RoutedEventArgs e)=>await Run(async()=>{
+ async void Release(object s,RoutedEventArgs e)=>await ReadOnlyAction(async()=>{
   var it=Pick();if(!Supported(it.Repo)){Say("Listing only • "+it.Detail);return;}var r=await Latest(it.Repo);it.State=(r.prerelease?"Prerelease ":"")+r.tag_name;Say((r.body??"No release notes.")[..Math.Min(1800,(r.body??"No release notes.").Length)]);
  });
  static string Compare(string a,string b){

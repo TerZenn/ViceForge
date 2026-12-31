@@ -1,0 +1,4 @@
+Browse while setup runs
+Switch between Installed, Discover Mods and Runners, filter listings and read the log while an external installer runs. The selected runner stays locked until tracking finishes.
+
+An animated bar and status line show when Vice Forge is preparing setup, waiting for the installer and recording files. Update all continues on the original runner even if you change tabs.

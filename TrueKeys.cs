@@ -92,13 +92,15 @@ partial class Manager{
     Guard(target);
     if(!remove&&!Paths.Equals(await Task.Run(()=>Digest(target)),KeysGameHash))throw new IOException("Game changed after review.");
     using var process=Process.Start(KeysCommand(checks[0].Name,game,remove))??throw new IOException("Could not start TrueKeys.");
+    SetupPhase(runner,"Waiting for external installer · TrueKeys");
     Say("Waiting for TrueKeys / "+action);await process.WaitForExitAsync();
+    SetupPhase(runner,"Verifying TrueKeys files");
     if(process.ExitCode!=0||KeysInstalled(game)==remove)throw new IOException($"TrueKeys exit {process.ExitCode}. Could not verify the resulting game files. Check {game} before retrying.");
    });
    if(done){Say("TrueKeys / "+action+" complete");Notice(this,remove?"TrueKeys removed from "+game:"TrueKeys is installed in "+game+". Restart the game to use it.","TrueKeys");}
    else Say("TrueKeys canceled before installation.");
   }catch(ProgressCanceled){Say("TrueKeys canceled.");}
   catch(Exception ex){Say("TrueKeys / "+Failure(ex));Notice(this,Failure(ex),"TrueKeys stopped");}
-  finally{if(temp!=null)CleanupImport(temp);}
+  finally{try{if(temp!=null)await Task.Run(()=>CleanupImport(temp));}finally{EndSetup();}}
  }
 }

@@ -125,7 +125,7 @@ partial class Manager{
   HeroDetail.Text=i==null?"Select a profile or change your search.":online?i.Warning:i.Detail;
   HeroDetail.Foreground=online?Brushes.Wheat:Brushes.LightSteelBlue;
   HeroTag.Text=(profile?.Family??"VF").ToUpperInvariant()+(online?"    /    DISCOVER":"    /    LIBRARY");
-  CoverButton.IsEnabled=i!=null;
+  CoverButton.IsEnabled=SetupIdle&&i!=null;
   if(i!=null){var art=await GetArt(i);await Dispatcher.InvokeAsync(()=>{i.Picture=art;if(Rows.SelectedItem==i)HeroImage.Source=art;});}
  }
  async void SetCover(object sender,RoutedEventArgs e)=>await Run(async()=>{

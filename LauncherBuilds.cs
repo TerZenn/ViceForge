@@ -133,7 +133,7 @@ partial class Manager{
   BuildTab.Background=show?Brushes.DarkMagenta:new SolidColorBrush(Color.FromRgb(36,44,69));
   if(show){Local.Background=Online.Background=new SolidColorBrush(Color.FromRgb(36,44,69));RenderBuilds();}
  }
- void ShowBuilds(object sender,RoutedEventArgs e){BuildMode(true);if(!checkingBuilds&&RunnerSources.Any(s=>CanFetch(s)&&!releasesByBuild.ContainsKey(s)))_ = CheckBuilds(true);}
+ void ShowBuilds(object sender,RoutedEventArgs e){BuildMode(true);if(!busy&&!checkingBuilds&&RunnerSources.Any(s=>CanFetch(s)&&!releasesByBuild.ContainsKey(s)))_ = CheckBuilds(true);}
  void RefreshBuilds(object sender,RoutedEventArgs e){
   try{Reload();_ = CheckBuilds(true);}catch(Exception ex){Say(ex.Message);}
  }
@@ -162,6 +162,11 @@ partial class Manager{
  static Button BuildButton(string title,Action act){
   var b=new Button{Content=title,Padding=new Thickness(12,8,12,8)};
   b.Click+=(_,_)=>act();return b;
+ }
+ Button SetupAction(string title,Action act){
+  var button=BuildButton(title,act);
+  button.SetBinding(IsEnabledProperty,new System.Windows.Data.Binding(nameof(SetupIdle)){Source=this});
+  return button;
  }
  void RenderBuilds(){
   if(BuildCards==null)return;
@@ -206,9 +211,9 @@ partial class Manager{
    if(p!=null)Line(LaunchTarget(p),Brushes.LightSteelBlue);
    if(p!=null){
     var actions=new WrapPanel{Margin=new Thickness(0,4,0,2)};panel.Children.Add(actions);
-    if(!IsHidden(p))actions.Children.Add(BuildButton("Select profile",()=>{Profiles.SelectedItem=p;Profiles.ScrollIntoView(p);}));
+    if(!IsHidden(p))actions.Children.Add(SetupAction("Select profile",()=>{Profiles.SelectedItem=p;Profiles.ScrollIntoView(p);}));
     var receipt=cfg.Builds.FirstOrDefault(x=>Paths.Equals(x.Root,p.Dir));
-    actions.Children.Add(BuildButton("VirusTotal results",()=>_ = Run(async()=>{
+    actions.Children.Add(SetupAction("VirusTotal results",()=>_ = Run(async()=>{
      var files=new HashSet<string>(Paths){LaunchTarget(p),Path.Combine(p.Dir,p.Exe)};
      List<(string Name,string Hash)> checks=[];
      if(receipt!=null){
@@ -222,9 +227,9 @@ partial class Manager{
      }
      await CheckBatch(checks,true);
     })));
-    actions.Children.Add(BuildButton("Remove build",()=>_ = Run(()=>RemoveBuild(p))));
+    actions.Children.Add(SetupAction("Remove build",()=>_ = Run(()=>RemoveBuild(p))));
     if(receipt!=null){
-     actions.Children.Add(BuildButton("Verify files",()=>_ = Run(async()=>{
+     actions.Children.Add(SetupAction("Verify files",()=>_ = Run(async()=>{
       int changed=await Task.Run(()=>receipt.Files.Count(f=>{
        var file=Path.Combine(receipt.Root,SafeRelative(f.Key));Guard(file);
        return !File.Exists(file)||!Paths.Equals(Digest(file),f.Value);
@@ -247,10 +252,10 @@ partial class Manager{
      var asset=latest.assets[pick.SelectedIndex];_=Run(()=>ReviewRunner(s,latest.tag_name,asset,target,checkFirst));
     }
     var externalNative=s.Family=="Suspect Native"&&p!=null&&(!Paths.Equals(p.Exe,"suspect-native.exe")||!cfg.Builds.Any(b=>Paths.Equals(b.Root,p.Dir)&&b.Source==s.Repo));
-    row.Children.Add(BuildButton("Check VirusTotal",()=>Start(newer&&!externalNative?p:null,true)));
+    row.Children.Add(SetupAction("Check VirusTotal",()=>Start(newer&&!externalNative?p:null,true)));
     if(newer&&externalNative)Line("Use New copy to keep the externally managed engine and its metadata intact.",Brushes.Wheat);
-    else if(newer)row.Children.Add(BuildButton("Update",()=>Start(p)));
-    row.Children.Add(BuildButton(p==null?"Install…":"New copy…",()=>Start(null)));
+    else if(newer)row.Children.Add(SetupAction("Update",()=>Start(p)));
+    row.Children.Add(SetupAction(p==null?"Install…":"New copy…",()=>Start(null)));
    }
    void AddCard()=>BuildCards.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(27,34,57)),Child=panel,CornerRadius=new CornerRadius(9),Padding=new Thickness(16,12,16,12),Margin=new Thickness(0,0,8,9)});
    AddCard();

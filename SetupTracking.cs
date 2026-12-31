@@ -146,7 +146,7 @@ partial class Manager {
   }
  }
  void SetupHistory(object sender,RoutedEventArgs e){
-  if(busy||profile==null)return;
+  if((busy&&SetupIdle)||profile==null)return;
   var logs=cfg.Setups.Where(x=>Paths.Equals(x.Runner,profile.Runner)).Reverse().ToList();
   var lines=logs.SelectMany(x=>new[]{$"{x.When.ToLocalTime():g}   {x.Source}   {x.Version}   /   exit {x.ExitCode}",x.Installer}
     .Concat(x.Files.Select(f=>$"{f.Change}   {f.Path}   {f.Hash}")).Append("")).ToArray();

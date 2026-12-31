@@ -107,6 +107,33 @@ partial class Manager:Window{
   File.WriteAllText(Settings+".tmp",JsonSerializer.Serialize(cfg));File.Move(Settings+".tmp",Settings,true);
  }
  void Say(string s){if(!Dispatcher.CheckAccess()){Dispatcher.Invoke(()=>Say(s));return;}Log.AppendText($"{DateTime.Now:HH:mm:ss}   {s}\n");Log.ScrollToEnd();}
+ public static readonly DependencyProperty SetupIdleProperty=DependencyProperty.Register(nameof(SetupIdle),typeof(bool),typeof(Manager),new PropertyMetadata(true));
+ public bool SetupIdle=>(bool)GetValue(SetupIdleProperty);
+ void SetupPhase(Profile runner,string phase){
+  SetValue(SetupIdleProperty,false);
+  LaunchButton.IsEnabled=CoverButton.IsEnabled=false;
+  UpdateControls();
+  SetupStatus.Text=phase+"   /   "+runner.Label;
+  SetupStatus.Visibility=Visibility.Visible;
+  Body.IsHitTestVisible=true;
+  System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,System.Windows.Input.KeyboardNavigationMode.Continue);
+ }
+ void EndSetup(){
+  if(SetupIdle)return;
+  Body.IsHitTestVisible=!busy;
+  System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,busy?System.Windows.Input.KeyboardNavigationMode.None:System.Windows.Input.KeyboardNavigationMode.Continue);
+  if(busy)System.Windows.Input.Keyboard.ClearFocus();
+  SetupStatus.Visibility=Visibility.Collapsed;
+  SetupStatus.Text="";
+  SetValue(SetupIdleProperty,true);
+  CoverButton.IsEnabled=Rows.SelectedItem!=null;
+  UpdateControls();
+  LaunchButton.IsEnabled=profile!=null;
+ }
+ async Task ReadOnlyAction(Func<Task> work){
+  if(SetupIdle){await Run(work);return;}
+  try{await work();}catch(Exception e){Say("Unable to load details / "+Failure(e));}
+ }
  async Task Run(Func<Task> work){
   if(busy)return;
   busy=Busy.IsIndeterminate=true;Body.IsHitTestVisible=false;System.Windows.Input.KeyboardNavigation.SetTabNavigation(Body,System.Windows.Input.KeyboardNavigationMode.None);System.Windows.Input.Keyboard.ClearFocus();
@@ -208,7 +235,7 @@ partial class Manager:Window{
  static string Stamp(string p)=>p+File.GetLastWriteTimeUtc(p).Ticks+":"+new FileInfo(p).Length;
  void RefreshAfterInstall(){
   ReadLocal();
-  if(!online)View(false);
+  if(!online){View(false);if(BuildPage.Visibility==Visibility.Visible)BuildMode(true);}
  }
  static ScrollViewer? ListScroll(DependencyObject parent){
   if(parent is ScrollViewer scroll)return scroll;
@@ -264,12 +291,12 @@ partial class Manager:Window{
  void Selected(object s,SelectionChangedEventArgs e){Hero(Rows.SelectedItem as Item);UpdateDetails();UpdateControls();}
  void ShowLocal(object s,RoutedEventArgs e){
   BuildMode(false);
-  if(busy)return;
+  if(busy){if(!SetupIdle)View(false);return;}
   linking=null;
   try{ReadLocal();}catch(Exception ex){Say(ex.Message);}
   View(false);
  }
- void ShowOnline(object s,RoutedEventArgs e){BuildMode(false);linking=null;View(true);if(cached||DateTime.UtcNow>=freshUntil)Catalog(s,e);}
+ void ShowOnline(object s,RoutedEventArgs e){BuildMode(false);linking=null;View(true);if(!busy&&(cached||DateTime.UtcNow>=freshUntil))Catalog(s,e);}
  Item Pick()=>Rows.SelectedItem as Item??throw new Exception("Select a row first.");
  Profile Ready(){
   var p=profile??throw new Exception("Select a launcher.");Guard(p.Dir);

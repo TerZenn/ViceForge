@@ -124,17 +124,22 @@ partial class Manager {
    var origin=repo==""?"Local import":repo;
    if(!Preview("External installer",$"{origin} / {Path.GetFileName(path)}\n{p.Label} / {p.Runner}\nThe complete archive will be staged, including any nested ZIPs. The installer can run other files and change your PC. Select the runner shown above. Vice Forge Launcher records changes in its mod folders. Setup can modify other paths and shared files outside ViceForge's control.",
     new[]{choice,"SHA-256 "+hash,lastBatch.Single(x=>Paths.Equals(x.Hash,hash)).Result.Text,"Companion files are not individually verified. Only proceed if you trust the entire bundle.","", "Bundle contents"}.Concat(files.Keys).ToArray(),"Run installer",false,out _))return false;
+   SetupPhase(p,"Preparing installer");
    await Task.Run(()=>StageSupport(files,choice,temp));
    if(Ready()!=p||await FileHashAsync(exe)!=hash)throw new IOException("Installer or profile changed.");
    Say("Setup / "+choice+" / "+p.Label+" / "+p.Runner);
+   SetupPhase(p,"Recording existing files");
    Say("Recording existing mod files for "+p.Runner);
    var payload=await Task.Run(()=>files.Keys.Select(n=>PayloadId(n,Digest(Path.Combine(temp.FullName,n)))).ToHashSet(Paths));
    var before=await Task.Run(()=>Snapshot(p));
    if(Ready()!=p||await FileHashAsync(exe)!=hash)throw new IOException("Installer or profile changed.");
    using var process=Process.Start(start)??throw new IOException("Installer could not start.");
    Say("Complete setup in the installer window. Vice Forge Launcher will wait.");
+   SetupPhase(p,"Waiting for external installer");
    await process.WaitForExitAsync();
    Notice(this,"Wait for all setup windows to finish, then click OK to record changes in "+p.Runner+".","Finish tracking setup",MessageBoxButton.OK,MessageBoxImage.Information);
+   SetupPhase(p,"Recording installed files");
+   Say("Recording installed files for "+p.Runner);
    var changes=await Task.Run(()=>Difference(before,Snapshot(p),payload));
    ReadLocal(false);
    var log=new SetupLog(p.Runner,repo==""?"Local / "+Path.GetFileName(path):repo,tag,choice,DateTime.UtcNow,process.ExitCode,changes);
@@ -142,7 +147,10 @@ partial class Manager {
    RefreshAfterInstall();
    Say($"Setup exit {process.ExitCode}. Added {changes.Count(f=>f.Change=="Added")} files. See Setup history for details.");
    if(process.ExitCode!=0)throw new IOException($"External setup failed / {choice} / {p.Runner} / exit {process.ExitCode} (0x{process.ExitCode:X8}). The program supplied no further explanation to Vice Forge. Check its window and Setup history. Changes recorded without cleanup ownership.");
-  }finally{CleanupImport(temp);}
+  }finally{
+   try{await Task.Run(()=>CleanupImport(temp));}
+   finally{EndSetup();}
+  }
   return false;
  }
 }

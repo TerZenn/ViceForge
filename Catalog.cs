@@ -24,7 +24,7 @@ partial class Manager{
   return new Item{Stats=Ranking.Read(node),Description=PortText(node),ListingId=id,Name=string.IsNullOrWhiteSpace(name)?id:name,Repo=key,Art=CoverField(node),Hints=Targets(node),Detail=detail,State=ValidRepo(key)?"Portwatch":GitLab(key)?"GitLab":"Listing only"};
  }
  void OpenListing(object sender,RoutedEventArgs args){
-  if(busy||Rows.SelectedItem is not Item item||item.ListingId==""&&item.AvId=="")return;
+  if((busy&&SetupIdle)||Rows.SelectedItem is not Item item||item.ListingId==""&&item.AvId=="")return;
   if(item.AvId!=""&&item.ListingId!=""&&sender is Button button){
    var menu=new ContextMenu{PlacementTarget=button};
    foreach(var site in new[]{"Portwatch","aVIary"}){

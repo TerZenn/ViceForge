@@ -75,7 +75,7 @@
    <Path Stroke="#D1E4F8" StrokeThickness="1.4" Data="M1,1 L12,12 M12,1 L1,12" Width="13" Height="13"/>
   </Button>
  </StackPanel>
- <Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Name="Detect" Click="Discover" Content="Find launchers"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Name="VtButton" Content="VirusTotal &amp; keys" Click="VirusTotal" ToolTip="Reports, GitHub and GitLab tokens, and VirusTotal API key"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Click="Refresh" Content="Refresh"/>
+ <Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Name="Detect" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="Discover" Content="Find launchers"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" Name="VtButton" Content="VirusTotal &amp; keys" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="VirusTotal" ToolTip="Reports, GitHub and GitLab tokens, and VirusTotal API key"/><Button DockPanel.Dock="Right" Padding="12,9" WindowChrome.IsHitTestVisibleInChrome="True" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="Refresh" Content="Refresh"/>
  <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
   <StackPanel Name="Brand" Orientation="Horizontal" Background="Transparent" WindowChrome.IsHitTestVisibleInChrome="True" MouseLeftButtonDown="BrandClick"><Image Source="ViceForge.png" Height="50" Width="50" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,9,0"/>
   <TextBlock FontFamily="Segoe UI" VerticalAlignment="Center" FontStyle="Italic" FontSize="29" FontWeight="Black" Padding="0,0,6,2"><Run Foreground="#FF69AF">Vice </Run><Run Foreground="#52F1E4">Forge</Run></TextBlock>
@@ -86,16 +86,16 @@
 <Grid Grid.Row="1" Name="Body"><Grid.ColumnDefinitions><ColumnDefinition Width="225"/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
 <DockPanel>
  <TextBlock DockPanel.Dock="Top" Foreground="#61E5DE" Margin="0,0,0,12" Text="LAUNCHER PROFILES" FontWeight="SemiBold" FontSize="12"/>
- <Button DockPanel.Dock="Top" Content="+  Add unlisted runner" ToolTip="Select the runner executable" Padding="6,6" Margin="0,0,0,10" Foreground="#8EDDDC" Click="ChooseExe"/>
+ <Button DockPanel.Dock="Top" Content="+  Add unlisted runner" ToolTip="Select the runner executable" Padding="6,6" Margin="0,0,0,10" Foreground="#8EDDDC" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="ChooseExe"/>
  <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-  <Button Name="HiddenButton" Content="Hidden launchers" Visibility="Collapsed" Click="ShowHidden" ToolTip="Restore a hidden launcher" Margin="0,0,0,8" Padding="6,6" Foreground="#8EDDDC"/>
-  <Button Name="SaveButton" Content="Save source · Choose folder" Click="SaveSettings" Margin="0,0,0,5" Padding="5,7" Foreground="#63EBDD"/>
+  <Button Name="HiddenButton" Content="Hidden launchers" Visibility="Collapsed" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="ShowHidden" ToolTip="Restore a hidden launcher" Margin="0,0,0,8" Padding="6,6" Foreground="#8EDDDC"/>
+  <Button Name="SaveButton" Content="Save source · Choose folder" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="SaveSettings" Margin="0,0,0,5" Padding="5,7" Foreground="#63EBDD"/>
   <Button Name="LaunchButton" Content="▶   Launch" Click="LaunchProfile" IsEnabled="False" Background="#85245F" Margin="0,0,0,5" Padding="8,8"/>
   <Button Name="DefaultButton" Content="Set as default" Click="DefaultLauncher" Margin="0,0,0,5" Padding="10,7"/>
   <Button Content="Open mod folder" Click="OpenModFolder" Margin="0" Padding="10,7"/>
   <TextBlock Name="RootLabel" TextWrapping="Wrap" Foreground="#A8BAD0" FontSize="12" Margin="2,9,0,0"/>
  </StackPanel>
- <ListBox Name="Profiles" SelectionChanged="SelectProfile"><ListBox.ItemTemplate><DataTemplate>
+ <ListBox IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Name="Profiles" SelectionChanged="SelectProfile"><ListBox.ItemTemplate><DataTemplate>
   <DockPanel ToolTip="{Binding Dir}">
    <Button DockPanel.Dock="Right" Content="&#x2212;" ToolTip="Hide this launcher" AutomationProperties.Name="Hide launcher" Click="HideProfile" Foreground="#B7C7DC" Background="Transparent" Padding="5,0" Width="23" Height="23" Margin="3,0,0,0" VerticalAlignment="Center"/>
    <Grid Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center">
@@ -113,13 +113,13 @@
  <Button Name="Local" DockPanel.Dock="Left" Content="Installed" Click="ShowLocal"/>
  <Button Name="BuildTab" DockPanel.Dock="Left" Content="Runners" ToolTip="Browse game builds and manage runner updates" Click="ShowBuilds"/>
  <Button Name="Online" DockPanel.Dock="Left" Content="Discover Mods" Click="ShowOnline"/>
- <Button Name="ImportButton" HorizontalAlignment="Right" Content="＋  Import mod" Padding="12,9" Margin="0" Click="ImportMod" ToolTip="Drop ZIP, 7z, DLL or ASI files here, or click to choose a file."/>
+ <Button Name="ImportButton" HorizontalAlignment="Right" Content="＋  Import mod" Padding="12,9" Margin="0" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="ImportMod" ToolTip="Drop ZIP, 7z, DLL or ASI files here, or click to choose a file."/>
 </DockPanel>
 <Grid><DockPanel Name="BuildPage" Visibility="Collapsed" Margin="0,14,0,0">
  <WrapPanel DockPanel.Dock="Top">
-  <Button Content="Check updates" Click="RefreshBuilds"/>
-  <Button Content="Stats &amp; controls" Click="RunnerTools"/>
-  <Button Content="Save source…" Click="SaveSettings"/>
+  <Button Content="Check updates" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="RefreshBuilds"/>
+  <Button Content="Stats &amp; controls" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="RunnerTools"/>
+  <Button Content="Save source…" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="SaveSettings"/>
  </WrapPanel>
  <WrapPanel DockPanel.Dock="Top" Margin="0,9,0,5">
   <CheckBox Name="OnlyMine" VerticalAlignment="Center" Foreground="#67E3DB" Margin="2,0,18,0" Content="My PC" Click="HardwareChanged" ToolTip="Show matches for this PC. Unknown results are hidden."/>
@@ -167,11 +167,11 @@
  <Button Name="ToolsMenu" Content="Library tools  ▾" Click="MoreActions" HorizontalAlignment="Right"/>
 </DockPanel>
 <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Name="CatalogActions">
- <Button Name="InstallButton" Content="Review &amp; install" Click="Install" Background="#A22768"/>
- <Button Name="PairButton" Content="Link selected" Click="Pair" Background="#A22768"/>
+ <Button Name="InstallButton" Content="Review &amp; install" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="Install" Background="#A22768"/>
+ <Button Name="PairButton" Content="Link selected" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="Pair" Background="#A22768"/>
  <Button Content="Mod page" Click="OpenListing"/>
  <Button Content="Release notes" Click="Release"/>
- <Button Content="Reload" HorizontalAlignment="Right" Margin="0" Click="Catalog"/>
+ <Button Content="Reload" HorizontalAlignment="Right" Margin="0" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="Catalog"/>
 </DockPanel>
 <Border Name="DetailsPane" DockPanel.Dock="Right" Visibility="Collapsed" Width="318" Margin="12,0,0,0" CornerRadius="9" BorderThickness="1" BorderBrush="#414568" Padding="16,13,6,12">
  <Border.Background><LinearGradientBrush EndPoint="0.4,1"><GradientStop Color="#212740"/><GradientStop Offset="1" Color="#121A2B"/></LinearGradientBrush></Border.Background>
@@ -187,7 +187,7 @@
  </ScrollViewer>
 </Border>
 <ListBox Name="Rows" VirtualizingPanel.VirtualizationMode="Standard" SelectionChanged="Selected"><ListBox.ItemTemplate><DataTemplate><DockPanel>
-<ToggleButton DockPanel.Dock="Right" IsChecked="{Binding Enabled,Mode=OneWay}" Visibility="{Binding Switch}" Click="Toggle" Cursor="Hand" ToolTip="Enable or disable this binary"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Name="track" Background="#48586A" Width="44" Height="23" CornerRadius="12"><Ellipse Name="knob" Fill="#BFFFF6" Width="17" Margin="3" HorizontalAlignment="Left"/></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="track" Property="Background" Value="#087D84"/><Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template></ToggleButton>
+<ToggleButton DockPanel.Dock="Right" IsChecked="{Binding Enabled,Mode=OneWay}" Visibility="{Binding Switch}" IsEnabled="{Binding SetupIdle,RelativeSource={RelativeSource AncestorType=Window}}" Click="Toggle" Cursor="Hand" ToolTip="Enable or disable this binary"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Name="track" Background="#48586A" Width="44" Height="23" CornerRadius="12"><Ellipse Name="knob" Fill="#BFFFF6" Width="17" Margin="3" HorizontalAlignment="Left"/></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="track" Property="Background" Value="#087D84"/><Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template></ToggleButton>
 <TextBlock DockPanel.Dock="Right" Text="{Binding State}" VerticalAlignment="Center" Foreground="#74E3E1" Margin="12,0" TextWrapping="Wrap" MaxWidth="230"/>
 <Grid DockPanel.Dock="Left" Width="77" Height="46" Margin="0,0,14,0" ClipToBounds="True">
 <Border CornerRadius="5" Background="{Binding Tint}"/>
@@ -205,6 +205,6 @@
   </ControlTemplate.Triggers>
  </ControlTemplate></GridSplitter.Template>
 </GridSplitter>
-<DockPanel Grid.Row="3"><ProgressBar DockPanel.Dock="Top" Height="3" Name="Busy" Background="#333052" Foreground="#399AF4" BorderThickness="0"><ProgressBar.Template><ControlTemplate TargetType="ProgressBar"><Grid Background="#333052" ClipToBounds="True"><Border Name="Glow" Background="#F558A2" Visibility="Collapsed"/></Grid><ControlTemplate.Triggers><Trigger Property="IsIndeterminate" Value="True"><Setter TargetName="Glow" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ProgressBar.Template></ProgressBar><TextBox Name="Log" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="13" BorderThickness="0"/></DockPanel>
+<DockPanel Grid.Row="3"><TextBlock Name="SetupStatus" DockPanel.Dock="Top" Visibility="Collapsed" Foreground="#66E5EE" FontWeight="SemiBold" Margin="0,0,0,4" TextTrimming="CharacterEllipsis"/><ProgressBar DockPanel.Dock="Top" Height="4" Name="Busy" Background="#333052" Foreground="#F558A2" BorderThickness="0"/><TextBox Name="Log" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="13" BorderThickness="0"/></DockPanel>
 </Grid></Window>
 

@@ -55,7 +55,7 @@ partial class Manager {
    Background=new SolidColorBrush(Color.FromRgb(26,33,54)),Foreground=Brushes.AliceBlue,
    BorderBrush=Brushes.SlateGray,Padding=new Thickness(5),MinWidth=205,Placement=PlacementMode.Top};
   void Add(string title,RoutedEventHandler handler,bool enabled=true,string? help=null){
-   var entry=new MenuItem{Header=title,IsEnabled=enabled,ToolTip=help,Style=(Style)FindResource("OptionEntry")};
+   var entry=new MenuItem{Header=title,IsEnabled=enabled&&(SetupIdle||handler==ShowAssociated||handler==SwitchComponents||handler==SetupHistory),ToolTip=help,Style=(Style)FindResource("OptionEntry")};
    entry.Click+=handler;menu.Items.Add(entry);
   }
   if(mod){
@@ -81,7 +81,7 @@ partial class Manager {
   return menu;
  }
  void MoreActions(object sender,RoutedEventArgs e){
-  if(busy||online)return;
+  if((busy&&SetupIdle)||online)return;
   var menu=LibraryMenu(sender==ModMenu);
   menu.PlacementTarget=(Button)sender;menu.IsOpen=true;
  }

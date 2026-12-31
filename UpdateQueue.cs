@@ -44,13 +44,13 @@ partial class Manager {
   if(SelectedUpdate==null||Rows==null)return;
   var selection=Rows.SelectedItem as Item;
   ModMenu.IsEnabled=selection!=null&&!online;
-  SelectedUpdate.IsEnabled=!online&&selection!=null&&UpdateTarget(selection)!=null;
+  SelectedUpdate.IsEnabled=SetupIdle&&!online&&selection!=null&&UpdateTarget(selection)!=null;
   var count=UpdateQueue().Count;
   AllUpdates.Content=count==0?"Update all":$"Update all ({count})";
-  AllUpdates.IsEnabled=profile!=null&&installed.Any(Updatable);
+  AllUpdates.IsEnabled=SetupIdle&&profile!=null&&installed.Any(Updatable);
  }
  async Task ReviewOne(Item target,bool batch=false){
-  if(online||!installed.Contains(target))throw new IOException("Select a linked mod or the VISE runner.");
+  if((online&&!batch)||!installed.Contains(target))throw new IOException("Select a linked mod or the VISE runner.");
   target=UpdateTarget(target)??throw new IOException("No linked update target. Use Discover Mods to review the runner bundle.");
   if(!target.Core){
    GuardShared(target);
